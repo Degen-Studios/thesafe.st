@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: safest_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: safest_user
+      POSTGRES_PASSWORD: safest_password
+      POSTGRES_DB: safest_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./infrastructure/pg_data:/var/lib/postgresql/data
+      - ./infrastructure/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U safest_user" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  valkey:
+    image: valkey/valkey:7.2
+    container_name: safest_valkey
+    restart: always
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile.api
+    container_name: safest_api
+    restart: always
+    environment:
+      DATABASE_URL: postgres://safest_user:safest_password@postgres:5432/safest_db
+      VALKEY_HOST: valkey
+      BASE_RPC_URL: http://your-base-rpc-url
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
