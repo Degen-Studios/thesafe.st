@@ -17,7 +17,10 @@ CREATE TABLE tokens (
     name VARCHAR(100) NOT NULL,
     creator_address CHAR(42) NOT NULL,
     deployment_block BIGINT NOT NULL,
-    chain_id INTEGER NOT NULL
+    deployment_timestamp BIGINT NOT NULL,
+    lockup_period BIGINT NOT NULL,
+    initial_supply NUMERIC(78, 0) NOT NULL,
+    chain_id BIGINT NOT NULL
 );
 
 -- Replicate the on-chain "Purchase Lots" for instant dashboard calculation
