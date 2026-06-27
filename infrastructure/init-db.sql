@@ -3,8 +3,6 @@ CREATE USER safest_user WITH PASSWORD 'safest_password';
 CREATE DATABASE safest_db;
 GRANT ALL PRIVILEGES ON DATABASE safest_db TO safest_user;
 
-\c safest_db;
-
 -- Track every token launched via the Factory
 CREATE TABLE tokens (
     address CHAR(42) PRIMARY KEY,
