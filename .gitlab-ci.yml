@@ -1,0 +1,84 @@
+# .gitlab-ci.yml
+# CI/CD pipeline for TheSafe.st monorepo (hygiene ratchets + Foundry build, test, and Base fork jobs).
+
+stages:
+  - lint
+  - test
+  - fork
+
+variables:
+  FOUNDRY_PROFILE: "default"
+
+hygiene:
+  stage: lint
+  image: alpine:3.21
+  before_script:
+    - apk add --no-cache bash grep findutils coreutils
+  script:
+    - bash scripts/check-hygiene.sh
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+contracts:build-and-test:
+  stage: test
+  image:
+    name: ghcr.io/foundry-rs/foundry:latest
+    entrypoint: [""]
+  needs:
+    - job: hygiene
+  cache:
+    key:
+      files:
+        - packages/contracts/scripts/install-deps.sh
+        - packages/contracts/foundry.toml
+    paths:
+      - packages/contracts/lib/
+      - packages/contracts/cache/
+      - packages/contracts/out/
+  before_script:
+    - sh packages/contracts/scripts/install-deps.sh
+  script:
+    - cd packages/contracts
+    - forge build --sizes | tee contract-sizes.txt
+    - forge test --no-match-path "test/fork/*" -vv
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - packages/contracts/contract-sizes.txt
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+contracts:fork-base:
+  stage: fork
+  image:
+    name: ghcr.io/foundry-rs/foundry:latest
+    entrypoint: [""]
+  needs:
+    - job: contracts:build-and-test
+  cache:
+    key:
+      files:
+        - packages/contracts/scripts/install-deps.sh
+        - packages/contracts/foundry.toml
+    paths:
+      - packages/contracts/lib/
+      - packages/contracts/cache/
+      - packages/contracts/out/
+  before_script:
+    - sh packages/contracts/scripts/install-deps.sh
+  script:
+    - cd packages/contracts
+    - export BASE_MAINNET_RPC_URL="${BASE_MAINNET_RPC_URL:-https://mainnet.base.org}"
+    - export BASE_SEPOLIA_RPC_URL="${BASE_SEPOLIA_RPC_URL:-https://sepolia.base.org}"
+    - forge test --match-path "test/fork/*" -vv
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: manual
+      allow_failure: true
