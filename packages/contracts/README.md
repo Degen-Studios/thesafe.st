@@ -46,14 +46,21 @@ Chain admission is hard-coded on `block.chainid` with zero admin override:
 ```bash
 cd packages/contracts
 
+# Install exact pinned Foundry dependencies on a fresh clone
+bash scripts/install-deps.sh
+
 # Compile and inspect EIP-170 runtime/initcode margins
 forge build --sizes
 
-# Run full unit, fuzz (1,000 runs), and stateful invariant (128 runs x 64 depth) suites
-forge test -vv
+# Run offline unit, fuzz (1,000 runs), and stateful invariant (128 runs x 64 depth) suites
+forge test --no-match-path "test/fork/*" -vv
 
 # Run stateful invariant suite only
 forge test --match-path "test/invariant/*" -vv
+
+# Run live Base Mainnet (8453) and Base Sepolia (84532) fork tests
+BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepolia.base.org \
+  forge test --match-path "test/fork/*" -vv
 
 # Deterministic cross-chain deployment via Arachnid CREATE2 (0x4e59b44847b379578588920cA78FbF26c0B4956C)
 PLATFORM_TREASURY=0x... forge script script/DeployProtocol.s.sol:DeployProtocol --rpc-url $RPC_URL --broadcast
