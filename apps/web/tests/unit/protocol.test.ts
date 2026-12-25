@@ -6,9 +6,13 @@ import { encodeErrorResult, parseEther } from 'viem';
 import { ABIS } from '../../src/lib/protocol/abis.ts';
 import {
 	ceilDiv,
+	CURVE_PRESETS,
+	curveSpotPricePerMillion,
 	estimateCurveBuy,
 	estimateCurveSell,
 	explorerAddressUrl,
+	formatChartPrice,
+	INITIAL_VIRTUAL_TOKENS_MILLIONS,
 	PROTOCOL_CONSTANTS
 } from '../../src/lib/protocol/chains.ts';
 import {
@@ -61,6 +65,32 @@ describe('bonding curve math', () => {
 		assert.equal(largeSell.exceedsImpactCap, true);
 		assert.ok(largeSell.priceImpactBps > PROTOCOL_CONSTANTS.maxPriceImpactBps);
 	});
+
+	it('curveSpotPricePerMillion matches CurveMathLib Y0 = 25/24 * 1B and 25x graduation ramp', () => {
+		// Micro preset: v0 = 1.5 ETH, Y0 = 1041.666667M => launch price = 0.00144 ETH per 1M tokens.
+		const microLaunch = curveSpotPricePerMillion(1.5, 0);
+		assert.ok(Math.abs(microLaunch - 1.5 / INITIAL_VIRTUAL_TOKENS_MILLIONS) < 1e-12);
+		assert.ok(Math.abs(microLaunch - 0.00144) < 1e-12);
+
+		// Every preset reaches exact 25.00x spot multiple at its graduation target (4 * v0).
+		for (const preset of CURVE_PRESETS) {
+			const p0 = curveSpotPricePerMillion(preset.virtualEth, 0);
+			const pGrad = curveSpotPricePerMillion(preset.virtualEth, preset.targetEth);
+			assert.ok(Math.abs(pGrad / p0 - 25) < 1e-9, `expected 25x ramp for ${preset.key}`);
+		}
+	});
+
+	it('formatChartPrice widens precision on tight trade spans so Y-axis ticks stay distinct', () => {
+		const minP = 0.001465;
+		const maxP = 0.00147;
+		const span = maxP - minP;
+		const low = formatChartPrice(minP, span);
+		const mid = formatChartPrice(minP + span * 0.5, span);
+		const high = formatChartPrice(maxP, span);
+		assert.equal(new Set([low, mid, high]).size, 3);
+		assert.equal(formatChartPrice(0.036, 0.036), '0.03600');
+		assert.equal(formatChartPrice(0.25, 0.25), '0.2500');
+	});
 });
 
 describe('Solidity revert decoder', () => {
@@ -105,14 +135,35 @@ describe('Solidity revert decoder', () => {
 		}
 	});
 
-	it('handles MetaMask rejection, insufficient gas, and fallback errors cleanly', () => {
+	it('handles MetaMask rejection, 4100 re-auth, multi-line viem shortMessage, and fallback errors cleanly', () => {
 		assert.equal(
 			decodeProtocolError({ code: 4001, message: 'User rejected the request.' }),
 			'Transaction cancelled in wallet.'
 		);
 		assert.match(
+			decodeProtocolError({
+				code: 4100,
+				message: 'The requested account and/or method has not been authorized by the user.'
+			}),
+			/re-authorization on this network/i
+		);
+		assert.match(
 			decodeProtocolError(new Error('insufficient funds for gas * price + value')),
 			/Insufficient ETH/i
+		);
+		assert.equal(
+			decodeProtocolError({
+				shortMessage:
+					'The contract function "launchToken" reverted with the following reason:\nSmart account paymaster gas limit exceeded\n\nContract Call:\naddress: 0x5a01'
+			}),
+			'The contract function "launchToken" reverted with the following reason: Smart account paymaster gas limit exceeded'
+		);
+		assert.equal(
+			decodeProtocolError({
+				shortMessage: 'The contract function "launchToken" reverted with the following reason:',
+				details: 'execution reverted: intrinsic gas too low'
+			}),
+			'execution reverted: intrinsic gas too low'
 		);
 		assert.equal(
 			decodeProtocolError({ shortMessage: 'RPC node temporarily unavailable' }),
