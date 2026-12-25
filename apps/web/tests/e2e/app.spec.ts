@@ -476,6 +476,142 @@ async function installMockApiAndWallet(
 			})
 		})
 	);
+
+	const verifiedChainPayload = {
+		verified: true,
+		classification: 'verified_sibling',
+		source: 'on_chain_rpc_only',
+		chainId: 84532,
+		chainName: 'Base Sepolia',
+		explorerUrl: 'https://sepolia.basescan.org',
+		address: GRAD_TOKEN,
+		blockNumber: 76_495_512,
+		chainTimestamp: NOW_SEC,
+		verifiedAtUnix: NOW_SEC,
+		registry: {
+			siblingRegistry: '0xcdf4ea2c5e1de034c07c2a0af60c7411f4c79151',
+			tokenFactory: '0x5a01d9602f6387f870d19af430e1cb9faa013048',
+			hookBound: true,
+			zeroAdminFactory: true,
+			appendOnly: true
+		},
+		launch: {
+			token: GRAD_TOKEN,
+			name: 'Sealed Aegis',
+			symbol: 'AEGS',
+			deployer: MOCK_WALLET,
+			venue: 'UniswapV4',
+			preset: 'Micro',
+			curve: GRAD_LAUNCH.curve,
+			lpAdapter: GRAD_LAUNCH.lp_adapter,
+			feeDisbursement: GRAD_LAUNCH.fdc,
+			treasury: GRAD_LAUNCH.treasury,
+			boostVault: GRAD_LAUNCH.boost_vault,
+			governor: GRAD_LAUNCH.governor,
+			deployedAtTimestamp: GRAD_LAUNCH.deployed_timestamp
+		},
+		invariants: {
+			registeredInSiblingRegistry: true,
+			fixedSupplyVerified: true,
+			initialSupply: '1000000000000000000000000000',
+			currentTotalSupply: '991000000000000000000000000',
+			whaleWallBps: 100,
+			openingWalletCapBps: 50,
+			openingPerBlockCapBps: 50,
+			maxPriceImpactBps: 300,
+			lockupPeriodSeconds: 7 * 86_400,
+			buyCreatorFeeBps: 100,
+			sellCreatorFeeBps: 100,
+			buysNeverClosed: true,
+			graduated: true,
+			ethRaised: '6000000000000000000',
+			graduationTarget: '6000000000000000000',
+			lpSealed: true,
+			sealedPositionId: '98765',
+			t2CircuitBreakerActive: false,
+			t2PausedUntil: 0,
+			currentOwner: MOCK_WALLET,
+			creatorPayoutAddress: MOCK_WALLET
+		},
+		siblings: [],
+		message: 'Verified official SafeSuperToken suite registered in the immutable SiblingRegistry.',
+		compliance:
+			'Rug-resistant by verifiable on-chain design, never risk-free. Market, liquidity, and smart-contract risks remain.'
+	};
+
+	await page.route(`**/api/v1/verify/84532/${GRAD_TOKEN}`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			headers: {
+				'access-control-allow-origin': '*',
+				'cache-control': 'public, max-age=15'
+			},
+			body: JSON.stringify(verifiedChainPayload)
+		})
+	);
+
+	await page.route('**/api/v1/verify/84532/0x000000000000000000000000000000000000dEaD', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			headers: {
+				'access-control-allow-origin': '*',
+				'cache-control': 'public, max-age=15'
+			},
+			body: JSON.stringify({
+				verified: false,
+				classification: 'unofficial',
+				source: 'on_chain_rpc_only',
+				chainId: 84532,
+				chainName: 'Base Sepolia',
+				explorerUrl: 'https://sepolia.basescan.org',
+				address: '0x000000000000000000000000000000000000dead',
+				blockNumber: 76_495_513,
+				verifiedAtUnix: NOW_SEC,
+				siblings: [],
+				message:
+					'Address is NOT registered in the canonical append-only SiblingRegistry on this chain.',
+				compliance: verifiedChainPayload.compliance
+			})
+		})
+	);
+
+	await page.route(`**/api/v1/verify/${GRAD_TOKEN}`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			headers: {
+				'access-control-allow-origin': '*',
+				'cache-control': 'public, max-age=15'
+			},
+			body: JSON.stringify({
+				address: GRAD_TOKEN,
+				verifiedOnAnyChain: true,
+				verifiedChains: [84532],
+				source: 'on_chain_rpc_only',
+				verifiedAtUnix: NOW_SEC,
+				compliance: verifiedChainPayload.compliance,
+				results: [
+					verifiedChainPayload,
+					{
+						verified: false,
+						classification: 'chain_not_deployed',
+						source: 'on_chain_rpc_only',
+						chainId: 8453,
+						chainName: 'Base',
+						explorerUrl: 'https://basescan.org',
+						address: GRAD_TOKEN,
+						verifiedAtUnix: NOW_SEC,
+						siblings: [],
+						message:
+							'TheSafe.st factory is not yet deployed on this chain (audited mainnet gated).',
+						compliance: verifiedChainPayload.compliance
+					}
+				]
+			})
+		})
+	);
 }
 
 test('explorer renders launches, dynamic chain footer, verifier validation, and OG metadata', async ({
@@ -648,13 +784,50 @@ test('standalone /whitepaper renders themed markdown spec, TOC navigation, table
 	expect(pageErrors).toEqual([]);
 });
 
+test('public /verify portal displays verified sibling proofs, unofficial warnings, and scanner API snippet', async ({
+	page
+}) => {
+	const pageErrors: Error[] = [];
+	page.on('pageerror', (err) => pageErrors.push(err));
+	await installMockApiAndWallet(page);
+
+	await page.goto(`/verify?address=${GRAD_TOKEN}&chain=84532`);
+	const verdict = page.getByTestId('verify-verdict-card');
+	await expect(verdict).toContainText('VERIFIED OFFICIAL SIBLING');
+	await expect(verdict).toContainText('Sealed Aegis / $AEGS');
+	await expect(verdict).toContainText('on_chain_rpc_only');
+	await expect(page.getByText('Sealed NFT Position #98765')).toBeVisible();
+	await expect(page.getByTestId('scanner-integration-card')).toContainText(
+		`/api/v1/verify/84532/${GRAD_TOKEN}`
+	);
+
+	// Test unofficial address check
+	await page.getByRole('button', { name: /Unofficial Address/i }).click();
+	await expect(verdict).toContainText('UNOFFICIAL / NOT REGISTERED');
+	await expect(verdict).toContainText('NOT in SiblingRegistry'.toUpperCase());
+
+	// Test cross-chain scan
+	await page.locator('#verifier-address-input').fill(GRAD_TOKEN);
+	await page.locator('#verifier-chain-select').selectOption('all');
+	await page.getByRole('button', { name: 'Verify On-Chain' }).click();
+	await expect(page.getByTestId('cross-chain-summary')).toContainText('VERIFIED ON 1 CHAIN(S)');
+	expect(pageErrors).toEqual([]);
+});
+
 test('mobile viewport has zero horizontal overflow, keyboard focus works, and 404 renders branded page', async ({
 	page
 }) => {
 	await installMockApiAndWallet(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 
-	for (const route of ['/', '/launch', '/whitepaper', `/token/84532/${GRAD_TOKEN}`]) {
+	for (const route of [
+		'/',
+		'/launch',
+		'/verify',
+		`/verify?address=${GRAD_TOKEN}&chain=84532`,
+		'/whitepaper',
+		`/token/84532/${GRAD_TOKEN}`
+	]) {
 		await page.goto(route);
 		await page.waitForLoadState('networkidle');
 		const overflow = await page.evaluate(

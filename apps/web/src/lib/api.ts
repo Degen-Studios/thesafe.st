@@ -229,6 +229,91 @@ export interface StreamEvent {
 	payload: Record<string, unknown>;
 }
 
+export interface RegistryProof {
+	siblingRegistry: string;
+	tokenFactory: string;
+	hookBound: boolean;
+	zeroAdminFactory: boolean;
+	appendOnly: boolean;
+}
+
+export interface VerifiedLaunchSuite {
+	token: string;
+	name: string;
+	symbol: string;
+	deployer: string;
+	venue: string;
+	preset: string;
+	curve: string;
+	lpAdapter: string;
+	feeDisbursement: string;
+	treasury: string;
+	boostVault: string;
+	governor: string;
+	deployedAtTimestamp: number;
+}
+
+export interface OnChainInvariants {
+	registeredInSiblingRegistry: boolean;
+	fixedSupplyVerified: boolean;
+	initialSupply: string;
+	currentTotalSupply: string;
+	whaleWallBps: number;
+	openingWalletCapBps: number;
+	openingPerBlockCapBps: number;
+	maxPriceImpactBps: number;
+	lockupPeriodSeconds: number;
+	buyCreatorFeeBps: number;
+	sellCreatorFeeBps: number;
+	buysNeverClosed: boolean;
+	graduated: boolean;
+	ethRaised: string;
+	graduationTarget: string;
+	lpSealed: boolean;
+	sealedPositionId: string | null;
+	t2CircuitBreakerActive: boolean;
+	t2PausedUntil: number;
+	currentOwner: string;
+	creatorPayoutAddress: string;
+}
+
+export interface SiblingCheck {
+	chainId: number;
+	chainName: string;
+	explorerUrl: string;
+	verified: boolean;
+	address: string;
+}
+
+export interface ChainVerifyResponse {
+	verified: boolean;
+	classification: 'verified_sibling' | 'unofficial' | 'chain_not_deployed' | 'rpc_unavailable' | string;
+	source: string;
+	chainId: number;
+	chainName: string;
+	explorerUrl: string;
+	address: string;
+	blockNumber?: number;
+	chainTimestamp?: number;
+	verifiedAtUnix: number;
+	registry?: RegistryProof;
+	launch?: VerifiedLaunchSuite;
+	invariants?: OnChainInvariants;
+	siblings: SiblingCheck[];
+	message: string;
+	compliance: string;
+}
+
+export interface CrossChainVerifyResponse {
+	address: string;
+	verifiedOnAnyChain: boolean;
+	verifiedChains: number[];
+	source: string;
+	verifiedAtUnix: number;
+	compliance: string;
+	results: ChainVerifyResponse[];
+}
+
 async function fetchJson<T>(path: string): Promise<T> {
 	const resp = await fetch(`${API_BASE_URL}${path}`, {
 		headers: { Accept: 'application/json' }
@@ -305,6 +390,19 @@ export async function getLaunchEvents(
 		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/${category}`
 	);
 	return data.events;
+}
+
+export function verifyTokenOnChain(
+	chainId: number,
+	address: string
+): Promise<ChainVerifyResponse> {
+	return fetchJson<ChainVerifyResponse>(
+		`/api/v1/verify/${chainId}/${encodeURIComponent(address)}`
+	);
+}
+
+export function verifyTokenAcrossChains(address: string): Promise<CrossChainVerifyResponse> {
+	return fetchJson<CrossChainVerifyResponse>(`/api/v1/verify/${encodeURIComponent(address)}`);
 }
 
 const SSE_EVENT_TYPES = [

@@ -3,6 +3,7 @@
 
 pub mod launches;
 pub mod stream;
+pub mod verify;
 pub mod wallet;
 
 use std::fmt;
@@ -26,9 +27,21 @@ use crate::state::AppState;
 /// Builds the complete TheSafe.st v1 HTTP + SSE router.
 pub fn build_router(state: AppState) -> Router {
     let cors = build_cors(&state.config.cors_origin);
+    let public_verify_cors = CorsLayer::new()
+        .allow_methods([Method::GET, Method::OPTIONS])
+        .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::CACHE_CONTROL])
+        .allow_origin(Any);
     let rate_limiter = state.rate_limiter.clone();
 
-    Router::new()
+    let public_verify_router = Router::new()
+        .route(
+            "/api/v1/verify/{chain_id}/{address}",
+            get(verify::verify_on_chain),
+        )
+        .route("/api/v1/verify/{address}", get(verify::verify_across_chains))
+        .layer(public_verify_cors);
+
+    let app_router = Router::new()
         .route("/health", get(health))
         .route("/health/ready", get(health_ready))
         .route("/api/v1/chains", get(list_chains))
@@ -58,11 +71,14 @@ pub fn build_router(state: AppState) -> Router {
             get(launches::list_governance),
         )
         .route("/api/v1/events/stream", get(stream::stream_events))
+        .layer(cors);
+
+    app_router
+        .merge(public_verify_router)
         .layer(middleware::from_fn_with_state(
             rate_limiter,
             rate_limit_middleware,
         ))
-        .layer(cors)
         .layer(middleware::from_fn(security_headers_middleware))
         .layer(TraceLayer::new_for_http())
         .with_state(state)

@@ -36,7 +36,7 @@
 				<span>TheSafe<span class="text-primary">.st</span></span>
 			</a>
 
-			<nav class="flex items-center gap-1 text-sm font-medium">
+			<nav class="flex flex-wrap items-center gap-1 text-sm font-medium">
 				<a
 					href="/"
 					class="rounded-lg px-3 py-1.5 transition {currentPath === '/'
@@ -52,6 +52,14 @@
 						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 				>
 					Launch Token
+				</a>
+				<a
+					href="/verify"
+					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/verify')
+						? 'bg-base-300 text-primary'
+						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
+				>
+					Verify
 				</a>
 				<a
 					href="/whitepaper"

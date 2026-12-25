@@ -7,17 +7,19 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 ## Repository Layout
 
 - [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
-- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and pre-audit report ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), and Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)).
+- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and `v1.0.0-rc1` freeze handoff ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)), Genesis Community Token governance charter ([docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), Solana SVM architecture blueprint ([docs/SOLANA_ARCHITECTURE.md](docs/SOLANA_ARCHITECTURE.md)), and Creator Social Attestation spec ([docs/SOCIAL_ATTESTATION_SPEC.md](docs/SOCIAL_ATTESTATION_SPEC.md)).
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
 - [fly.toml](fly.toml) : Fly.io deployment manifest for the always-on `safest-api` Rust indexer and HTTP/SSE service (`shared-cpu-1x`, 256MB, `iad`).
 - [scripts/check-hygiene.sh](scripts/check-hygiene.sh) : Mechanical CI ratchet enforcing the 750-line file cap, line-1 workspace path headers, prose punctuation rules, and rug-resistant compliance wording.
+- [scripts/check-live-health.sh](scripts/check-live-health.sh) : Synthetic uptime and readiness probe verifying `/health/ready`, all public frontend routes (`/`, `/launch`, `/whitepaper`, `/verify`), and live on-chain RPC verification of the reference Base Sepolia token (`$SSLD`).
 
 ## Live Public Staging Environment
 
 - **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (also [https://www.thesafe.st](https://www.thesafe.st) and preview [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev))
 - **Launch Wizard (Audited Base Sepolia v1):** [https://thesafe.st/launch](https://thesafe.st/launch)
+- **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...`)
 - **Standalone Protocol Whitepaper:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered directly from [docs/WHITEPAPER.md](docs/WHITEPAPER.md))
 - **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st`, `www.thesafe.st`, and `thesafest-web.flyingmongoose.workers.dev`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
@@ -84,6 +86,7 @@ cargo run --bin safest-api
 Key API routes:
 - `GET /health` (liveness, loaded chains, active SSE count, and per-chain indexer health/lag)
 - `GET /health/ready` (readiness gate: returns `503` if PostgreSQL is unreachable or any enabled indexer chain exceeds `INDEXER_STALE_SECONDS`)
+- `GET /api/v1/verify/{chain_id}/{address}` and `GET /api/v1/verify/{address}` (public read-only, strictly on-chain Multicall3 sibling & invariant verification with zero PostgreSQL reads, `Access-Control-Allow-Origin: *`, and `Cache-Control: public, max-age=15` for external scanners, wallets, and aggregators; see Whitepaper section 8.7)
 - `GET /api/v1/chains`
 - `GET /api/v1/launches` (supports `chain_id`, `venue`, `graduated`, `sort=recent|volume`, `limit`)
 - `GET /api/v1/launches/{chain_id}/{token}` (returns indexed suite + live Multicall3 safety verification, FDC pending creator tokens, and live CTO proposals)
@@ -151,10 +154,11 @@ PUBLIC_API_URL=https://api.thesafe.st cf deploy
 
 ## Verification & CI Pipeline
 
-GitLab CI (`.gitlab-ci.yml`) runs five automated gates on every branch and merge request, plus a manual live-fork job:
+GitLab CI (`.gitlab-ci.yml`) runs five automated gates on every branch and merge request, plus a manual live-fork job and a scheduled live uptime monitor:
 1. `hygiene`: `bash scripts/check-hygiene.sh`
 2. `contracts:build-and-test`: `forge build --sizes` and `forge test --no-match-path "test/fork/*"`
 3. `api:clippy-and-test`: `cargo clippy --all-targets -- -D warnings` and `cargo test`
 4. `web:check-and-build`: `pnpm install --frozen-lockfile && pnpm check && pnpm test:unit && pnpm build`
 5. `web:e2e-playwright`: `pnpm install --frozen-lockfile && pnpm build && pnpm test:e2e` (Chromium via `mcr.microsoft.com/playwright:v1.66.1-noble`)
-6. `contracts:fork-base` (manual): full lifecycle fork validation against live Base Mainnet (`8453`, V2 + V4 graduation), live Robinhood Chain (`4663`, V4 + `ArbSys` opening caps), deployed Base Sepolia (`84532`) singletons, and 3-chain Arachnid CREATE2 address parity (`cd packages/contracts && BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepolia.base.org ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-path "test/fork/*"`).
+6. `contracts:fork-base` (manual, skipped on `MONITOR_ONLY=true` schedules): full lifecycle fork validation against live Base Mainnet (`8453`, V2 + V4 graduation), live Robinhood Chain (`4663`, V4 + `ArbSys` opening caps), deployed Base Sepolia (`84532`) singletons, and 3-chain Arachnid CREATE2 address parity (`cd packages/contracts && BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepolia.base.org ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-path "test/fork/*"`).
+7. `ops:health-monitor` (scheduled / manual): runs `bash scripts/check-live-health.sh` against live `https://thesafe.st` and `https://api.thesafe.st` to alert on API readiness, frontend availability, or on-chain verifier regressions.

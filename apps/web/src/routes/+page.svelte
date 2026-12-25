@@ -190,6 +190,12 @@
 			{#if verifyError}
 				<p class="mt-1.5 text-xs text-error">{verifyError}</p>
 			{/if}
+			<div class="mt-2.5 flex items-center justify-between border-t border-base-300/70 pt-2 text-[11px]">
+				<span class="text-base-content/60">Zero-DB scanner &amp; cross-chain API</span>
+				<a href="/verify" class="font-mono font-semibold text-primary hover:underline">
+					Open /verify &rarr;
+				</a>
+			</div>
 		</form>
 	</div>
 </section>
