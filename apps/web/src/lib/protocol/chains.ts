@@ -1,0 +1,252 @@
+// apps/web/src/lib/protocol/chains.ts
+import {
+	createPublicClient,
+	defineChain,
+	http,
+	type Chain,
+	type Hex,
+	type PublicClient
+} from 'viem';
+import { base, baseSepolia } from 'viem/chains';
+
+export const robinhoodChain = defineChain({
+	id: 4663,
+	name: 'Robinhood Chain',
+	nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+	rpcUrls: {
+		default: { http: ['https://rpc.robinhoodchain.com'] }
+	}
+});
+
+export const anvilLocal = defineChain({
+	id: 31337,
+	name: 'Anvil Local',
+	nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+	rpcUrls: {
+		default: { http: ['http://127.0.0.1:8545'] }
+	}
+});
+
+export const SUPPORTED_CHAINS: readonly Chain[] = [
+	baseSepolia,
+	base,
+	robinhoodChain,
+	anvilLocal
+] as const;
+
+export function getChainById(chainId: number): Chain {
+	const found = SUPPORTED_CHAINS.find((c) => c.id === chainId);
+	return found ?? baseSepolia;
+}
+
+export interface CurvePreset {
+	readonly key: string;
+	readonly label: string;
+	readonly preset: 0 | 1 | 2;
+	readonly virtualEth: number;
+	readonly targetEth: number;
+	readonly summary: string;
+}
+
+export const CURVE_PRESETS: readonly CurvePreset[] = [
+	{
+		key: 'micro',
+		label: 'Micro',
+		preset: 0,
+		virtualEth: 1.5,
+		targetEth: 6,
+		summary: '1.5 ETH virtual / 6 ETH graduation'
+	},
+	{
+		key: 'standard',
+		label: 'Standard',
+		preset: 1,
+		virtualEth: 3,
+		targetEth: 12,
+		summary: '3 ETH virtual / 12 ETH graduation (default)'
+	},
+	{
+		key: 'deep',
+		label: 'Deep',
+		preset: 2,
+		virtualEth: 6,
+		targetEth: 24,
+		summary: '6 ETH virtual / 24 ETH graduation'
+	}
+] as const;
+
+export const PROTOCOL_CONSTANTS = {
+	totalSupply: 1_000_000_000n * 10n ** 18n,
+	bpsDenominator: 10_000n,
+	platformFeeBps: 20n,
+	liquidityFeeBps: 30n,
+	holderBoostFeeBps: 10n,
+	burnFeeBps: 30n,
+	minLockupDays: 3,
+	maxLockupDays: 14,
+	defaultLockupDays: 7,
+	maxCreatorFeeBps: 200,
+	defaultCreatorFeeBps: 100,
+	minTradeEth: 0.0001,
+	minTradeWei: 100_000_000_000_000n,
+	maxPriceImpactBps: 300,
+	whaleWallBps: 100,
+	openingMaxWalletBps: 50,
+	openingMaxTxBps: 25
+} as const;
+
+const publicClientCache = new Map<number, PublicClient>();
+
+export function getPublicClient(chainId: number): PublicClient {
+	const cached = publicClientCache.get(chainId);
+	if (cached) return cached;
+
+	const chain = getChainById(chainId);
+	const rpcOverride =
+		chainId === 84532
+			? (import.meta.env.PUBLIC_BASE_SEPOLIA_RPC_URL as string | undefined)
+			: chainId === 8453
+				? (import.meta.env.PUBLIC_BASE_MAINNET_RPC_URL as string | undefined)
+				: undefined;
+
+	const client = createPublicClient({
+		chain,
+		transport: http(rpcOverride || undefined)
+	});
+	publicClientCache.set(chainId, client);
+	return client;
+}
+
+const WEI = 10n ** 18n;
+
+export function parseBigIntSafe(value: string | number | bigint | null | undefined): bigint {
+	if (typeof value === 'bigint') return value;
+	if (typeof value === 'number') return BigInt(Math.trunc(value));
+	if (!value) return 0n;
+	try {
+		return BigInt(value.split('.')[0]);
+	} catch {
+		return 0n;
+	}
+}
+
+export function formatEth(weiInput: bigint | string | null | undefined, decimals = 4): string {
+	const wei = parseBigIntSafe(weiInput);
+	const negative = wei < 0n;
+	const abs = negative ? -wei : wei;
+	const whole = abs / WEI;
+	const frac = abs % WEI;
+	let fracStr = frac.toString().padStart(18, '0').slice(0, decimals).replace(/0+$/, '');
+	const sign = negative ? '-' : '';
+	return fracStr.length > 0 ? `${sign}${whole}.${fracStr}` : `${sign}${whole}`;
+}
+
+export function formatToken(weiInput: bigint | string | null | undefined): string {
+	const wei = parseBigIntSafe(weiInput);
+	const whole = Number(wei / WEI);
+	if (whole >= 1_000_000) return `${(whole / 1_000_000).toFixed(2)}M`;
+	if (whole >= 1_000) return `${(whole / 1_000).toFixed(2)}K`;
+	return formatEth(wei, 2);
+}
+
+export function shortenAddress(addr: string | null | undefined, leading = 6, trailing = 4): string {
+	if (!addr) return '';
+	if (addr.length <= leading + trailing + 2) return addr;
+	return `${addr.slice(0, leading)}...${addr.slice(-trailing)}`;
+}
+
+const EXPLORER_URLS: Record<number, string> = {
+	[baseSepolia.id]: 'https://sepolia.basescan.org',
+	[base.id]: 'https://basescan.org'
+};
+
+export function explorerAddressUrl(chainId: number, addr: string): string | null {
+	const root = EXPLORER_URLS[chainId];
+	return root ? `${root}/address/${addr}` : null;
+}
+
+export function explorerTxUrl(chainId: number, txHash: Hex | string): string | null {
+	const root = EXPLORER_URLS[chainId];
+	return root ? `${root}/tx/${txHash}` : null;
+}
+
+export interface CurveTradeEstimate {
+	readonly outputWei: bigint;
+	readonly priceImpactBps: number;
+	readonly exceedsImpactCap: boolean;
+}
+
+/**
+ * Estimates bonding curve buy output net of frozen ETH fees (platform 20 + POL 30 + boost 10 + creator)
+ * and the 30 bps direct token burn, plus constant-product spot price impact in basis points.
+ */
+export function estimateCurveBuy(
+	ethInWei: bigint,
+	virtualEth: bigint,
+	virtualToken: bigint,
+	buyCreatorFeeBps: number
+): CurveTradeEstimate {
+	if (ethInWei <= 0n || virtualEth <= 0n || virtualToken <= 0n) {
+		return { outputWei: 0n, priceImpactBps: 0, exceedsImpactCap: false };
+	}
+	const totalEthFeeBps =
+		PROTOCOL_CONSTANTS.platformFeeBps +
+		PROTOCOL_CONSTANTS.liquidityFeeBps +
+		PROTOCOL_CONSTANTS.holderBoostFeeBps +
+		BigInt(buyCreatorFeeBps);
+	const netEth =
+		(ethInWei * (PROTOCOL_CONSTANTS.bpsDenominator - totalEthFeeBps)) /
+		PROTOCOL_CONSTANTS.bpsDenominator;
+	const denom = virtualEth + netEth;
+	const grossTokens = (virtualToken * netEth) / denom;
+	const netTokens =
+		(grossTokens * (PROTOCOL_CONSTANTS.bpsDenominator - PROTOCOL_CONSTANTS.burnFeeBps)) /
+		PROTOCOL_CONSTANTS.bpsDenominator;
+	const impactBps = Number((netEth * PROTOCOL_CONSTANTS.bpsDenominator) / denom);
+	return {
+		outputWei: netTokens,
+		priceImpactBps: impactBps,
+		exceedsImpactCap: impactBps > PROTOCOL_CONSTANTS.maxPriceImpactBps
+	};
+}
+
+/**
+ * Estimates bonding curve sell ETH output net of the 30 bps direct token burn and frozen ETH fees.
+ */
+export function estimateCurveSell(
+	tokensInWei: bigint,
+	virtualEth: bigint,
+	virtualToken: bigint,
+	sellCreatorFeeBps: number
+): CurveTradeEstimate {
+	if (tokensInWei <= 0n || virtualEth <= 0n || virtualToken <= 0n) {
+		return { outputWei: 0n, priceImpactBps: 0, exceedsImpactCap: false };
+	}
+	const netTokens =
+		(tokensInWei * (PROTOCOL_CONSTANTS.bpsDenominator - PROTOCOL_CONSTANTS.burnFeeBps)) /
+		PROTOCOL_CONSTANTS.bpsDenominator;
+	const denom = virtualToken + netTokens;
+	const grossEth = (virtualEth * netTokens) / denom;
+	const totalEthFeeBps =
+		PROTOCOL_CONSTANTS.platformFeeBps +
+		PROTOCOL_CONSTANTS.liquidityFeeBps +
+		PROTOCOL_CONSTANTS.holderBoostFeeBps +
+		BigInt(sellCreatorFeeBps);
+	const netEth =
+		(grossEth * (PROTOCOL_CONSTANTS.bpsDenominator - totalEthFeeBps)) /
+		PROTOCOL_CONSTANTS.bpsDenominator;
+	const impactBps = Number((netTokens * PROTOCOL_CONSTANTS.bpsDenominator) / denom);
+	return {
+		outputWei: netEth,
+		priceImpactBps: impactBps,
+		exceedsImpactCap: impactBps > PROTOCOL_CONSTANTS.maxPriceImpactBps
+	};
+}
+
+export function venueLabel(venue: number): string {
+	return venue === 0 ? 'Uniswap V4' : 'Uniswap V2';
+}
+
+export function presetLabel(preset: number): string {
+	return CURVE_PRESETS[preset]?.label ?? 'Standard';
+}

@@ -1,0 +1,263 @@
+// apps/api/src/config.rs
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Parsed chain infrastructure configuration inside packages/contracts/deployments/<chain_id>.json.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainConfigSection {
+    pub opening_per_block_cap_bps: u16,
+    pub pool_manager: String,
+    pub position_manager: String,
+    pub v2_factory: String,
+    pub v2_router: String,
+    pub weth: String,
+}
+
+/// Parsed deployment manifest produced by DeployProtocol.s.sol.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainManifest {
+    pub arachnid_create2: String,
+    pub bootstrapper: String,
+    pub chain_config: ChainConfigSection,
+    pub chain_id: u64,
+    pub contracts: HashMap<String, String>,
+    pub deployed_at_block: u64,
+    pub platform_treasury: String,
+    pub salts: HashMap<String, String>,
+}
+
+impl ChainManifest {
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let raw = fs::read_to_string(path)
+            .map_err(|e| ConfigError::Io(format!("failed to read {}: {e}", path.display())))?;
+        serde_json::from_str(&raw)
+            .map_err(|e| ConfigError::Parse(format!("invalid manifest {}: {e}", path.display())))
+    }
+
+    pub fn contract(&self, name: &str) -> Option<&str> {
+        self.contracts.get(name).map(String::as_str)
+    }
+
+    pub fn required_contract(&self, name: &str) -> Result<&str, ConfigError> {
+        self.contract(name)
+            .ok_or_else(|| ConfigError::Parse(format!("manifest {} missing contract {name}", self.chain_id)))
+    }
+}
+
+/// Static per-chain metadata for admitted TheSafe.st v1 chains.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChainMeta {
+    pub chain_id: u64,
+    pub name: &'static str,
+    pub explorer_url: &'static str,
+    pub rpc_env_var: &'static str,
+    pub default_rpc_url: &'static str,
+}
+
+pub const CHAINS: &[ChainMeta] = &[
+    ChainMeta {
+        chain_id: 8453,
+        name: "Base",
+        explorer_url: "https://basescan.org",
+        rpc_env_var: "BASE_MAINNET_RPC_URL",
+        default_rpc_url: "https://mainnet.base.org",
+    },
+    ChainMeta {
+        chain_id: 84532,
+        name: "Base Sepolia",
+        explorer_url: "https://sepolia.basescan.org",
+        rpc_env_var: "BASE_SEPOLIA_RPC_URL",
+        default_rpc_url: "https://sepolia.base.org",
+    },
+    ChainMeta {
+        chain_id: 4663,
+        name: "Robinhood Chain",
+        explorer_url: "",
+        rpc_env_var: "ROBINHOOD_RPC_URL",
+        default_rpc_url: "",
+    },
+    ChainMeta {
+        chain_id: 31337,
+        name: "Anvil Local",
+        explorer_url: "",
+        rpc_env_var: "ANVIL_RPC_URL",
+        default_rpc_url: "http://127.0.0.1:8545",
+    },
+];
+
+pub fn chain_meta(chain_id: u64) -> Option<ChainMeta> {
+    CHAINS.iter().copied().find(|m| m.chain_id == chain_id)
+}
+
+pub fn chain_name(chain_id: u64) -> &'static str {
+    chain_meta(chain_id).map_or("Unknown", |m| m.name)
+}
+
+impl ChainMeta {
+    /// Resolves RPC URL: environment override first, then public fallback if defined.
+    pub fn rpc_url(&self) -> Option<String> {
+        if let Some(val) = env::var(self.rpc_env_var)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+        {
+            return Some(val);
+        }
+        if self.default_rpc_url.is_empty() {
+            return None;
+        }
+        Some(self.default_rpc_url.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ConfigError {
+    #[error("io: {0}")]
+    Io(String),
+    #[error("parse: {0}")]
+    Parse(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppConfig {
+    pub database_url: String,
+    pub valkey_url: String,
+    pub host: String,
+    pub port: u16,
+    pub poll_interval_ms: u64,
+    pub log_chunk_size: u64,
+    pub finality_confirmations: u64,
+    pub cors_origin: String,
+    pub indexer_enabled: bool,
+    pub deployments_dir: PathBuf,
+}
+
+impl AppConfig {
+    pub fn from_env() -> Self {
+        Self {
+            database_url: env_or(
+                "DATABASE_URL",
+                "postgres://safest_user:safest_password@127.0.0.1:5432/safest_db",
+            ),
+            valkey_url: env_or("VALKEY_URL", "redis://127.0.0.1:6379"),
+            host: env_or("HOST", "0.0.0.0"),
+            port: env_or("PORT", "8080").parse().unwrap_or(8080),
+            poll_interval_ms: env_or("POLL_INTERVAL_MS", "4000").parse().unwrap_or(4000),
+            log_chunk_size: env_or("LOG_CHUNK_SIZE", "180").parse().unwrap_or(180),
+            finality_confirmations: env_or("FINALITY_CONFIRMATIONS", "2")
+                .parse()
+                .unwrap_or(2),
+            cors_origin: env_or("CORS_ORIGIN", "*"),
+            indexer_enabled: env_or("INDEXER_ENABLED", "true")
+                .eq_ignore_ascii_case("true"),
+            deployments_dir: resolve_deployments_dir(),
+        }
+    }
+
+    /// Loads every <chain_id>.json manifest found in the deployments directory.
+    pub fn load_manifests(&self) -> Result<HashMap<u64, ChainManifest>, ConfigError> {
+        let dir = &self.deployments_dir;
+        if !dir.is_dir() {
+            return Err(ConfigError::Io(format!(
+                "deployments directory not found: {}",
+                dir.display()
+            )));
+        }
+        let mut out = HashMap::new();
+        for entry in
+            fs::read_dir(dir).map_err(|e| ConfigError::Io(format!("read_dir failed: {e}")))?
+        {
+            let path = entry.map_err(|e| ConfigError::Io(format!("read_dir entry: {e}")))?;
+            let is_json = path
+                .path()
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+            if !is_json {
+                continue;
+            }
+            let manifest = ChainManifest::load(&path.path())?;
+            out.insert(manifest.chain_id, manifest);
+        }
+        Ok(out)
+    }
+}
+
+fn env_or(key: &str, default: &str) -> String {
+    env::var(key)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| default.to_string())
+}
+
+fn resolve_deployments_dir() -> PathBuf {
+    if let Some(dir) = env::var("DEPLOYMENTS_DIR")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+    {
+        return PathBuf::from(dir);
+    }
+    for candidate in [
+        "packages/contracts/deployments",
+        "../../packages/contracts/deployments",
+    ] {
+        let path = Path::new(candidate);
+        if path.is_dir() {
+            return path.to_path_buf();
+        }
+    }
+    PathBuf::from("packages/contracts/deployments")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_checked_in_base_sepolia_manifest() {
+        let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/contracts/deployments/84532.json");
+        let manifest = ChainManifest::load(&manifest_path).expect("checked-in 84532.json parses");
+        assert_eq!(manifest.chain_id, 84532);
+        assert_eq!(manifest.deployed_at_block, 76_276_149);
+        assert_eq!(manifest.chain_config.opening_per_block_cap_bps, 50);
+        assert_eq!(
+            manifest.contract("tokenFactory"),
+            Some("0x3369A8109B6c3A660271176EE621f04634372564")
+        );
+        assert_eq!(
+            manifest.contract("siblingRegistry"),
+            Some("0xDC68Dd14A7eF50d46338a672d49427AAFa51B619")
+        );
+        assert_eq!(
+            manifest.contract("safeSuperHook"),
+            Some("0xdA81225c404b2232036984693c65bcc7eaE7f0cC")
+        );
+    }
+
+    #[test]
+    fn manifest_rejects_bad_json() {
+        let err = serde_json::from_str::<ChainManifest>("{\"chainId\": 84532}")
+            .expect_err("missing fields should fail");
+        assert!(err.to_string().contains("missing field"));
+    }
+
+    #[test]
+    fn chain_metadata_mapping() {
+        assert_eq!(chain_name(8453), "Base");
+        assert_eq!(chain_name(84532), "Base Sepolia");
+        assert_eq!(chain_name(4663), "Robinhood Chain");
+        assert_eq!(chain_name(31337), "Anvil Local");
+        assert_eq!(chain_name(999999), "Unknown");
+
+        let meta = chain_meta(84532).expect("84532 known");
+        assert_eq!(meta.rpc_env_var, "BASE_SEPOLIA_RPC_URL");
+        assert_eq!(meta.default_rpc_url, "https://sepolia.base.org");
+        assert_eq!(meta.explorer_url, "https://sepolia.basescan.org");
+    }
+}

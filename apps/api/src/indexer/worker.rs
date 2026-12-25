@@ -1,0 +1,282 @@
+// apps/api/src/indexer/worker.rs
+//! Reorg-safe chunked log polling and SiblingRegistry sync worker for a single EVM chain.
+
+use std::collections::{HashMap, HashSet};
+use std::str::FromStr;
+use std::time::Duration;
+
+use alloy::primitives::{Address, B256, U256};
+use alloy::providers::{Provider, ProviderBuilder};
+use alloy::rpc::types::Filter;
+use anyhow::{Context, Result};
+use sea_orm::ActiveValue;
+use serde_json::json;
+use tracing::{debug, info, warn};
+
+use crate::abi::{BondingCurve, SafeSuperToken, SiblingRegistry};
+use crate::config::ChainManifest;
+use crate::db::entities::launches;
+use crate::db::repo::{self, normalize_hex, u256_to_bigdecimal};
+use crate::indexer::handlers::{
+    SuiteRole, fmt_addr, fmt_b256, handle_singleton_log, handle_suite_log, u256_to_i64,
+};
+use crate::state::{AppState, StreamEvent};
+
+fn parse_addr(s: &str) -> Result<Address> {
+    Address::from_str(s).with_context(|| format!("invalid EVM address: {s}"))
+}
+
+pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url: String) {
+    let chain_id = manifest.chain_id;
+    let poll = Duration::from_millis(state.config.poll_interval_ms.max(500));
+    info!(chain_id, rpc = %rpc_url, "starting chain indexer worker");
+
+    loop {
+        if let Err(err) = poll_once(&state, &manifest, &rpc_url).await {
+            warn!(chain_id, error = format!("{err:#}"), "indexer poll iteration failed; retrying");
+        }
+        tokio::time::sleep(poll).await;
+    }
+}
+
+async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) -> Result<()> {
+    let Some(db) = state.db.as_ref() else {
+        return Ok(());
+    };
+    let chain_id = manifest.chain_id;
+    let chain_id_i64 = i64::try_from(chain_id)?;
+
+    let url = rpc_url.parse().context("invalid RPC URL")?;
+    let provider = ProviderBuilder::new().connect_http(url);
+
+    let head = provider.get_block_number().await.context("get_block_number")?;
+    let safe_head = head.saturating_sub(state.config.finality_confirmations);
+
+    let last_indexed = repo::get_last_indexed_block(db, chain_id_i64)
+        .await?
+        .unwrap_or_else(|| i64::try_from(manifest.deployed_at_block).unwrap_or(0).saturating_sub(1));
+    let mut cursor = u64::try_from(last_indexed.max(0)).unwrap_or(0).saturating_add(1);
+
+    let registry_addr = parse_addr(manifest.required_contract("siblingRegistry")?)?;
+    let hook_addr = parse_addr(manifest.required_contract("safeSuperHook")?)?;
+    let factory_addr = parse_addr(manifest.required_contract("tokenFactory")?)?;
+
+    // Sync launches directly via SiblingRegistry enumeration in case public RPCs pruned logs.
+    sync_registry_launches(state, &provider, chain_id, registry_addr).await?;
+
+    if cursor > safe_head {
+        return Ok(());
+    }
+
+    let chunk = state.config.log_chunk_size.max(10);
+    let max_blocks_per_tick = chunk.saturating_mul(5);
+    let tick_end = safe_head.min(cursor.saturating_add(max_blocks_per_tick).saturating_sub(1));
+
+    while cursor <= tick_end {
+        let to_block = tick_end.min(cursor.saturating_add(chunk).saturating_sub(1));
+        debug!(chain_id, from = cursor, to = to_block, "scanning block chunk");
+
+        // 1. Scan protocol singletons
+        let singleton_filter = Filter::new()
+            .address(vec![factory_addr, registry_addr, hook_addr])
+            .from_block(cursor)
+            .to_block(to_block);
+        let singleton_logs = provider
+            .get_logs(&singleton_filter)
+            .await
+            .context("singleton get_logs")?;
+        for log in singleton_logs {
+            handle_singleton_log(state, &provider, chain_id, registry_addr, &log).await?;
+        }
+
+        // 2. Scan all tracked suites on this chain
+        let suites = repo::list_tracked_suites(db, chain_id_i64).await?;
+        if !suites.is_empty() {
+            let mut lookup: HashMap<Address, (String, SuiteRole)> = HashMap::new();
+            let mut addresses: Vec<Address> = Vec::with_capacity(suites.len() * 6);
+            for s in &suites {
+                let entries = [
+                    (&s.curve, SuiteRole::Curve),
+                    (&s.lp_adapter, SuiteRole::LpAdapter),
+                    (&s.fdc, SuiteRole::Fdc),
+                    (&s.treasury, SuiteRole::Treasury),
+                    (&s.boost_vault, SuiteRole::BoostVault),
+                    (&s.governor, SuiteRole::Governor),
+                ];
+                for (raw_addr, role) in entries {
+                    if let Ok(addr) = parse_addr(raw_addr) {
+                        lookup.insert(addr, (s.token.clone(), role));
+                        addresses.push(addr);
+                    }
+                }
+            }
+
+            for batch in addresses.chunks(120) {
+                let suite_filter = Filter::new()
+                    .address(batch.to_vec())
+                    .from_block(cursor)
+                    .to_block(to_block);
+                let logs = provider.get_logs(&suite_filter).await.context("suite get_logs")?;
+                for log in logs {
+                    if let Some((token, role)) = lookup.get(&log.address()) {
+                        handle_suite_log(state, chain_id, token, *role, &log).await?;
+                    }
+                }
+            }
+        }
+
+        repo::update_last_indexed_block(db, chain_id_i64, i64::try_from(to_block)?).await?;
+        cursor = to_block.saturating_add(1);
+    }
+
+    Ok(())
+}
+
+async fn sync_registry_launches<P: Provider>(
+    state: &AppState,
+    provider: &P,
+    chain_id: u64,
+    registry_addr: Address,
+) -> Result<()> {
+    let Some(db) = state.db.as_ref() else {
+        return Ok(());
+    };
+    let registry = SiblingRegistry::new(registry_addr, provider);
+    let count_u256 = registry
+        .launchCount()
+        .call()
+        .await
+        .context("registry.launchCount")?;
+    let count = usize::try_from(count_u256).unwrap_or(0);
+    if count == 0 {
+        return Ok(());
+    }
+
+    let existing = repo::list_tracked_suites(db, i64::try_from(chain_id)?).await?;
+    if existing.len() >= count {
+        return Ok(());
+    }
+
+    let known_ids: HashSet<String> = existing.into_iter().map(|l| l.launch_id).collect();
+    for idx in 0..count {
+        let launch_id = registry.launchIdAt(U256::from(idx)).call().await?;
+        let launch_id_hex = normalize_hex(&fmt_b256(launch_id));
+        if known_ids.contains(&launch_id_hex) {
+            continue;
+        }
+        hydrate_and_store_launch(state, provider, chain_id, registry_addr, launch_id, 0).await?;
+    }
+    Ok(())
+}
+
+/// Fetches immutable suite parameters on-chain via SiblingRegistry + SafeSuperToken and stores them.
+pub async fn hydrate_and_store_launch<P: Provider>(
+    state: &AppState,
+    provider: &P,
+    chain_id: u64,
+    registry_addr: Address,
+    launch_id: B256,
+    deployed_block: u64,
+) -> Result<()> {
+    let Some(db) = state.db.as_ref() else {
+        return Ok(());
+    };
+    let registry = SiblingRegistry::new(registry_addr, provider);
+    let rec = registry
+        .getLaunch(launch_id)
+        .call()
+        .await
+        .context("registry.getLaunch")?;
+    if rec.token.is_zero() {
+        return Ok(());
+    }
+
+    let token_contract = SafeSuperToken::new(rec.token, provider);
+    let name = token_contract
+        .name()
+        .call()
+        .await
+        .unwrap_or_else(|_| "Unknown".into());
+    let symbol = token_contract
+        .symbol()
+        .call()
+        .await
+        .unwrap_or_else(|_| "UNK".into());
+    let lockup = token_contract.lockupPeriod().call().await.unwrap_or_default();
+    let buy_fee = token_contract
+        .buyCreatorFeeBps()
+        .call()
+        .await
+        .unwrap_or_default();
+    let sell_fee = token_contract
+        .sellCreatorFeeBps()
+        .call()
+        .await
+        .unwrap_or_default();
+    let graduated = token_contract.graduated().call().await.unwrap_or(false);
+    let v2_pair_addr = token_contract
+        .v2Pair()
+        .call()
+        .await
+        .unwrap_or(Address::ZERO);
+
+    let curve_contract = BondingCurve::new(rec.curve, provider);
+    let eth_raised = curve_contract.ethRaised().call().await.unwrap_or_default();
+
+    let token_hex = normalize_hex(&fmt_addr(rec.token));
+    let launch_id_hex = normalize_hex(&fmt_b256(launch_id));
+    let v2_pair = if v2_pair_addr.is_zero() {
+        None
+    } else {
+        Some(normalize_hex(&fmt_addr(v2_pair_addr)))
+    };
+
+    let model = launches::ActiveModel {
+        chain_id: ActiveValue::Set(i64::try_from(chain_id)?),
+        launch_id: ActiveValue::Set(launch_id_hex.clone()),
+        token: ActiveValue::Set(token_hex.clone()),
+        name: ActiveValue::Set(name.clone()),
+        symbol: ActiveValue::Set(symbol.clone()),
+        curve: ActiveValue::Set(normalize_hex(&fmt_addr(rec.curve))),
+        lp_adapter: ActiveValue::Set(normalize_hex(&fmt_addr(rec.lpAdapter))),
+        fdc: ActiveValue::Set(normalize_hex(&fmt_addr(rec.feeDisbursement))),
+        treasury: ActiveValue::Set(normalize_hex(&fmt_addr(rec.treasury))),
+        boost_vault: ActiveValue::Set(normalize_hex(&fmt_addr(rec.boostVault))),
+        governor: ActiveValue::Set(normalize_hex(&fmt_addr(rec.governor))),
+        deployer: ActiveValue::Set(normalize_hex(&fmt_addr(rec.deployer))),
+        venue: ActiveValue::Set(i16::from(rec.venue)),
+        preset: ActiveValue::Set(i16::from(rec.preset)),
+        lockup_period: ActiveValue::Set(u256_to_i64(lockup)),
+        buy_creator_fee_bps: ActiveValue::Set(i16::try_from(buy_fee).unwrap_or(0)),
+        sell_creator_fee_bps: ActiveValue::Set(i16::try_from(sell_fee).unwrap_or(0)),
+        graduated: ActiveValue::Set(graduated),
+        graduated_at: ActiveValue::Set(None),
+        v4_pool_id: ActiveValue::Set(None),
+        v2_pair: ActiveValue::Set(v2_pair),
+        eth_raised: ActiveValue::Set(u256_to_bigdecimal(eth_raised)),
+        volume_eth: ActiveValue::Set(u256_to_bigdecimal(U256::ZERO)),
+        trade_count: ActiveValue::Set(0),
+        deployed_block: ActiveValue::Set(i64::try_from(deployed_block)?),
+        deployed_timestamp: ActiveValue::Set(u256_to_i64(rec.timestamp)),
+    };
+
+    repo::upsert_launch(db, model).await?;
+    state
+        .events
+        .publish(StreamEvent {
+            event_type: "launch_registered".into(),
+            chain_id,
+            token: Some(token_hex),
+            tx_hash: None,
+            block_number: deployed_block,
+            payload: json!({
+                "launchId": launch_id_hex,
+                "name": name,
+                "symbol": symbol,
+                "venue": rec.venue,
+                "preset": rec.preset,
+            }),
+        })
+        .await;
+    Ok(())
+}

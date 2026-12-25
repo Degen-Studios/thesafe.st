@@ -1,0 +1,36 @@
+# infrastructure/Dockerfile.api
+# Multi-stage production build for the TheSafe.st v1 Rust Event Indexer & Axum API.
+
+FROM rust:1-slim-bookworm AS builder
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock* ./
+COPY apps/api ./apps/api
+COPY packages/contracts/abi ./packages/contracts/abi
+COPY packages/contracts/deployments ./packages/contracts/deployments
+COPY infrastructure/init-db.sql ./infrastructure/init-db.sql
+
+RUN cargo build --release --bin safest-api
+
+FROM debian:bookworm-slim AS runtime
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/safest-api /usr/local/bin/safest-api
+COPY packages/contracts/deployments /app/packages/contracts/deployments
+
+ENV HOST=0.0.0.0
+ENV PORT=8080
+ENV DEPLOYMENTS_DIR=/app/packages/contracts/deployments
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+
+CMD ["safest-api"]

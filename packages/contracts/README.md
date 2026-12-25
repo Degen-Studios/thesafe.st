@@ -63,8 +63,33 @@ BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepol
   forge test --match-path "test/fork/*" -vv
 
 # Deterministic cross-chain deployment via Arachnid CREATE2 (0x4e59b44847b379578588920cA78FbF26c0B4956C)
-PLATFORM_TREASURY=0x... forge script script/DeployProtocol.s.sol:DeployProtocol --rpc-url $RPC_URL --broadcast
+# Writes deployments/<chainId>.json automatically (set WRITE_MANIFEST=false for dry-runs)
+PLATFORM_TREASURY=0x... BOOTSTRAPPER=0x... forge script script/DeployProtocol.s.sol:DeployProtocol \
+  --rpc-url $RPC_URL --sender 0x... --account safest-sepolia --broadcast
+
+# Export canonical ABI-only JSON files to packages/contracts/abi/ (consumed by apps/api and apps/web)
+./scripts/export-abis.sh
+
+# Verify all 8 deployed contracts (Etherscan V2 / BaseScan, Blockscout, Sourcify) + on-chain sanity checks
+./scripts/verify-deployment.sh 84532 all
 ```
+
+## Live Deployments
+
+### Base Sepolia (`84532`, block `76276149`)
+
+Manifest: [`deployments/84532.json`](./deployments/84532.json) (all 8 contracts verified on BaseScan).
+
+| Contract | Address | BaseScan |
+| --- | --- | --- |
+| `TokenDeployer` | `0xe3158303B804108D5EB11A9c51C6dDb1618400aB` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xe3158303b804108d5eb11a9c51c6ddb1618400ab#code) |
+| `CurveDeployer` | `0x4Ed5b000f2261DC3bC4F9045fbfdBf21874Fb4e6` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x4ed5b000f2261dc3bc4f9045fbfdbf21874fb4e6#code) |
+| `AdapterDeployer` | `0xf1AB37CEa3c510d8e7CcAd8F67e287b47Ea809fE` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xf1ab37cea3c510d8e7ccad8f67e287b47ea809fe#code) |
+| `TreasuryDeployer` | `0x4099bD39A30D1Ef29cF6Fa21D6E4873D146a154a` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x4099bd39a30d1ef29cf6fa21d6e4873d146a154a#code) |
+| `GovernanceDeployer` | `0x14d4Dc7c0227eb13040c72d4ffB99A2F4b4d851a` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x14d4dc7c0227eb13040c72d4ffb99a2f4b4d851a#code) |
+| `TokenFactory` | `0x3369A8109B6c3A660271176EE621f04634372564` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x3369a8109b6c3a660271176ee621f04634372564#code) |
+| `SiblingRegistry` | `0xDC68Dd14A7eF50d46338a672d49427AAFa51B619` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xdc68dd14a7ef50d46338a672d49427aafa51b619#code) |
+| `SafeSuperHook` (`0x30CC`) | `0xdA81225c404b2232036984693c65bcc7eaE7f0cC` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xda81225c404b2232036984693c65bcc7eae7f0cc#code) |
 
 ## Security Guarantees and Residual Risks
 

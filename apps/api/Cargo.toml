@@ -1,0 +1,48 @@
+# apps/api/Cargo.toml
+[package]
+name = "safest-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+alloy = { version = "2.9.1", default-features = false, features = [
+    "std",
+    "contract",
+    "eips",
+    "network",
+    "providers",
+    "reqwest-rustls-tls",
+    "rpc-types-eth",
+    "serde",
+    "sol-types",
+    "transport-http",
+    "transports",
+] }
+anyhow = "1.0"
+axum = { version = "0.8.9", features = ["macros"] }
+bigdecimal = { version = "0.4.11", features = ["serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+futures-util = "0.3"
+redis = { version = "1.8.5", features = ["tokio-comp", "connection-manager"] }
+sea-orm = { version = "2.0.4", features = [
+    "sqlx-postgres",
+    "runtime-tokio-rustls",
+    "macros",
+    "with-bigdecimal",
+    "with-chrono",
+    "with-json",
+] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.44", features = ["full"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+tower-http = { version = "0.7.1", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

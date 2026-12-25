@@ -1,13 +1,22 @@
 # .gitlab-ci.yml
-# CI/CD pipeline for TheSafe.st monorepo (hygiene ratchets + Foundry build, test, and Base fork jobs).
+# CI/CD pipeline for TheSafe.st monorepo (hygiene ratchets, Foundry contracts, Rust API, and fork jobs).
 
 stages:
   - lint
   - test
   - fork
 
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
 variables:
   FOUNDRY_PROFILE: "default"
+  CARGO_TERM_COLOR: "always"
 
 hygiene:
   stage: lint
@@ -47,6 +56,51 @@ contracts:build-and-test:
     expire_in: 7 days
     paths:
       - packages/contracts/contract-sizes.txt
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+api:clippy-and-test:
+  stage: test
+  image: rust:1-slim-bookworm
+  needs:
+    - job: hygiene
+  cache:
+    key:
+      files:
+        - apps/api/Cargo.toml
+        - Cargo.lock
+    paths:
+      - target/
+  before_script:
+    - rustup component add clippy
+    - apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates
+  script:
+    - cargo clippy --all-targets -- -D warnings
+    - cargo test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+web:check-and-build:
+  stage: test
+  image: node:22-bookworm
+  needs:
+    - job: hygiene
+  cache:
+    key:
+      files:
+        - apps/web/pnpm-lock.yaml
+    paths:
+      - apps/web/.pnpm-store/
+  before_script:
+    - npm install -g pnpm@12
+    - pnpm config set store-dir "${CI_PROJECT_DIR}/apps/web/.pnpm-store"
+  script:
+    - cd apps/web
+    - pnpm install --frozen-lockfile
+    - pnpm check
+    - pnpm build
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'

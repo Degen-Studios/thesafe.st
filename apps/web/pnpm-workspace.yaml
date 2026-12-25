@@ -1,0 +1,4 @@
+# apps/web/pnpm-workspace.yaml
+allowBuilds:
+  esbuild: true
+  workerd: true

@@ -26,6 +26,9 @@ contract DeployProtocol is Script {
     /// @notice Canonical Arachnid deterministic deployment proxy.
     address internal constant ARACHNID_CREATE2 = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
 
+    /// @notice Foundry's default script sender; rejected as bootstrapper on live chains.
+    address internal constant FOUNDRY_DEFAULT_SENDER = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38;
+
     /// @notice Exact Uniswap V4 hook permission flags for SafeSuperHook (0x30CC).
     uint160 internal constant HOOK_FLAGS = uint160(
         Hooks.BEFORE_INITIALIZE_FLAG | Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_SWAP_FLAG
@@ -42,6 +45,8 @@ contract DeployProtocol is Script {
 
     error Create2DeployFailed();
     error HookSaltNotFound();
+    error InvalidTreasury();
+    error InvalidBootstrapper();
 
     struct DeploymentManifest {
         address tokenDeployer;
@@ -58,6 +63,12 @@ contract DeployProtocol is Script {
     function run() external returns (DeploymentManifest memory m) {
         address platformTreasury = vm.envAddress("PLATFORM_TREASURY");
         address bootstrapper = vm.envOr("BOOTSTRAPPER", msg.sender);
+
+        if (platformTreasury == address(0)) revert InvalidTreasury();
+        if (bootstrapper == address(0)) revert InvalidBootstrapper();
+        if (block.chainid != ChainConfigLib.ANVIL_LOCAL && bootstrapper == FOUNDRY_DEFAULT_SENDER) {
+            revert InvalidBootstrapper();
+        }
 
         // Fail early if running on an unadmitted chain (zero silent misconfiguration).
         ChainConfigLib.ChainConfig memory cfg = ChainConfigLib.current();
@@ -78,6 +89,11 @@ contract DeployProtocol is Script {
         console2.log("SiblingRegistry:    ", m.siblingRegistry);
         console2.log("SafeSuperHook:      ", m.safeSuperHook);
         console2.logBytes32(m.hookSalt);
+
+        if (vm.envOr("WRITE_MANIFEST", true)) {
+            string memory path = _writeManifest(m, cfg, platformTreasury, bootstrapper);
+            console2.log("Wrote manifest:", path);
+        }
     }
 
     /// @notice Deploys the complete protocol suite via Arachnid CREATE2 and binds the
@@ -153,5 +169,53 @@ contract DeployProtocol is Script {
 
         (bool ok,) = ARACHNID_CREATE2.call(abi.encodePacked(salt, initCode));
         if (!ok || deployed.code.length == 0) revert Create2DeployFailed();
+    }
+
+    /// @dev Serializes the full deployment manifest to ./deployments/<chainId>.json.
+    function _writeManifest(
+        DeploymentManifest memory m,
+        ChainConfigLib.ChainConfig memory cfg,
+        address platformTreasury,
+        address bootstrapper
+    ) internal returns (string memory path) {
+        vm.createDir("./deployments", true);
+        path = string.concat("./deployments/", vm.toString(block.chainid), ".json");
+
+        vm.serializeAddress("chainConfig", "poolManager", cfg.poolManager);
+        vm.serializeAddress("chainConfig", "positionManager", cfg.positionManager);
+        vm.serializeAddress("chainConfig", "v2Factory", cfg.v2Factory);
+        vm.serializeAddress("chainConfig", "v2Router", cfg.v2Router);
+        vm.serializeAddress("chainConfig", "weth", cfg.weth);
+        string memory cfgJson =
+            vm.serializeUint("chainConfig", "openingPerBlockCapBps", cfg.openingPerBlockCapBps);
+
+        vm.serializeAddress("contracts", "tokenDeployer", m.tokenDeployer);
+        vm.serializeAddress("contracts", "curveDeployer", m.curveDeployer);
+        vm.serializeAddress("contracts", "adapterDeployer", m.adapterDeployer);
+        vm.serializeAddress("contracts", "treasuryDeployer", m.treasuryDeployer);
+        vm.serializeAddress("contracts", "governanceDeployer", m.governanceDeployer);
+        vm.serializeAddress("contracts", "tokenFactory", m.tokenFactory);
+        vm.serializeAddress("contracts", "siblingRegistry", m.siblingRegistry);
+        string memory contractsJson =
+            vm.serializeAddress("contracts", "safeSuperHook", m.safeSuperHook);
+
+        vm.serializeBytes32("salts", "tokenDeployer", SALT_TOKEN_DEPLOYER);
+        vm.serializeBytes32("salts", "curveDeployer", SALT_CURVE_DEPLOYER);
+        vm.serializeBytes32("salts", "adapterDeployer", SALT_ADAPTER_DEPLOYER);
+        vm.serializeBytes32("salts", "treasuryDeployer", SALT_TREASURY_DEPLOYER);
+        vm.serializeBytes32("salts", "governanceDeployer", SALT_GOVERNANCE_DEPLOYER);
+        vm.serializeBytes32("salts", "tokenFactory", SALT_TOKEN_FACTORY);
+        string memory saltsJson = vm.serializeBytes32("salts", "safeSuperHook", m.hookSalt);
+
+        vm.serializeUint("root", "chainId", block.chainid);
+        vm.serializeUint("root", "deployedAtBlock", block.number);
+        vm.serializeAddress("root", "arachnidCreate2", ARACHNID_CREATE2);
+        vm.serializeAddress("root", "platformTreasury", platformTreasury);
+        vm.serializeAddress("root", "bootstrapper", bootstrapper);
+        vm.serializeString("root", "chainConfig", cfgJson);
+        vm.serializeString("root", "contracts", contractsJson);
+        string memory finalJson = vm.serializeString("root", "salts", saltsJson);
+
+        vm.writeJson(finalJson, path);
     }
 }

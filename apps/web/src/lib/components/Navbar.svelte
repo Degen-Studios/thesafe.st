@@ -1,0 +1,111 @@
+<!-- apps/web/src/lib/components/Navbar.svelte -->
+<script lang="ts">
+	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+
+	import { getChainById, shortenAddress, SUPPORTED_CHAINS } from '#lib/protocol/chains.ts';
+	import { wallet } from '#lib/wallet.svelte.ts';
+
+	let currentPath = $derived(page.url.pathname);
+	let activeChain = $derived(getChainById(wallet.selectedChainId));
+
+	onMount(() => {
+		void wallet.reconnectSilently();
+	});
+
+	function handleChainSelect(event: Event) {
+		const target = event.currentTarget as HTMLSelectElement;
+		const id = Number.parseInt(target.value, 10);
+		wallet.selectedChainId = id;
+		if (wallet.isConnected && wallet.chainId !== id) {
+			void wallet.switchChain(id);
+		}
+	}
+</script>
+
+<header class="sticky top-0 z-40 border-b border-base-300/80 bg-base-100/90 backdrop-blur-md">
+	<div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+		<div class="flex items-center gap-6">
+			<a href="/" class="flex items-center gap-2.5 text-lg font-bold tracking-tight">
+				<span
+					class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/40 bg-primary/15 font-mono text-sm text-primary"
+				>
+					S1
+				</span>
+				<span>TheSafe<span class="text-primary">.st</span></span>
+			</a>
+
+			<nav class="flex items-center gap-1 text-sm font-medium">
+				<a
+					href="/"
+					class="rounded-lg px-3 py-1.5 transition {currentPath === '/'
+						? 'bg-base-300 text-primary'
+						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
+				>
+					Explore
+				</a>
+				<a
+					href="/launch"
+					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/launch')
+						? 'bg-base-300 text-primary'
+						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
+				>
+					Launch Token
+				</a>
+			</nav>
+		</div>
+
+		<div class="flex items-center gap-2.5">
+			<select
+				aria-label="Select EVM network"
+				class="select select-sm w-auto border-base-300 bg-base-200 font-mono text-xs"
+				value={wallet.selectedChainId}
+				onchange={handleChainSelect}
+			>
+				{#each SUPPORTED_CHAINS as chain}
+					<option value={chain.id}>
+						{chain.name} ({chain.id})
+					</option>
+				{/each}
+			</select>
+
+			{#if wallet.isConnected}
+				{#if wallet.wrongNetwork}
+					<button
+						class="btn btn-warning btn-sm font-mono text-xs"
+						onclick={() => wallet.switchChain(wallet.selectedChainId)}
+					>
+						Switch to {activeChain.name}
+					</button>
+				{/if}
+				<div class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-3 py-1.5">
+					<span class="h-2 w-2 rounded-full bg-primary"></span>
+					<span class="font-mono text-xs text-base-content">
+						{shortenAddress(wallet.address)}
+					</span>
+					<button
+						class="ml-1 text-xs text-base-content/60 hover:text-error"
+						onclick={() => wallet.disconnect()}
+						title="Disconnect wallet"
+					>
+						Disconnect
+					</button>
+				</div>
+			{:else}
+				<button
+					class="btn btn-primary btn-sm font-semibold"
+					disabled={wallet.connecting}
+					onclick={() => wallet.connect()}
+				>
+					{wallet.connecting ? 'Connecting...' : 'Connect Wallet'}
+				</button>
+			{/if}
+		</div>
+	</div>
+
+	{#if wallet.error}
+		<div class="border-t border-error/30 bg-error/10 px-4 py-1.5 text-center text-xs text-error">
+			{wallet.error}
+		</div>
+	{/if}
+</header>
