@@ -1,4 +1,7 @@
 .cecli*
+.env
+.env.*
+!.env.example
 packages/contracts/out/
 packages/contracts/cache/
 packages/contracts/broadcast/

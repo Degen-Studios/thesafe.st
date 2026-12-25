@@ -1,0 +1,623 @@
+[
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "platformTreasury_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "tokenDeployer_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "curveDeployer_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "adapterDeployer_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "treasuryDeployer_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "governanceDeployer_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "bootstrapper_",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
+    "inputs": [],
+    "name": "adapterDeployer",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "hook_",
+        "type": "address"
+      }
+    ],
+    "name": "bindHook",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "curveDeployer",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "name": "deployerNonce",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "getDeployParams",
+    "outputs": [
+      {
+        "components": [
+          {
+            "internalType": "string",
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "internalType": "string",
+            "name": "symbol",
+            "type": "string"
+          },
+          {
+            "internalType": "address",
+            "name": "factory",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "deployer",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "token",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "curve",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "lpAdapter",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "feeDisbursement",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "treasury",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "platformTreasury",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "boostVault",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "governor",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "poolManager",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "positionManager",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "hook",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "v2Factory",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "v2Router",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "weth",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "chainId",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint16",
+            "name": "openingPerBlockCapBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint256",
+            "name": "lockupPeriod",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint16",
+            "name": "buyCreatorFeeBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint16",
+            "name": "sellCreatorFeeBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "enum SafetyConstants.CurvePreset",
+            "name": "preset",
+            "type": "uint8"
+          },
+          {
+            "internalType": "enum SafetyConstants.VenueType",
+            "name": "venue",
+            "type": "uint8"
+          },
+          {
+            "internalType": "address",
+            "name": "creatorPayoutAddress",
+            "type": "address"
+          }
+        ],
+        "internalType": "struct SafetyConstants.DeployParams",
+        "name": "",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "governanceDeployer",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "hook",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "string",
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "internalType": "string",
+            "name": "symbol",
+            "type": "string"
+          },
+          {
+            "internalType": "uint256",
+            "name": "lockupPeriod",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint16",
+            "name": "buyCreatorFeeBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint16",
+            "name": "sellCreatorFeeBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "enum SafetyConstants.CurvePreset",
+            "name": "preset",
+            "type": "uint8"
+          },
+          {
+            "internalType": "enum SafetyConstants.VenueType",
+            "name": "venue",
+            "type": "uint8"
+          },
+          {
+            "internalType": "address",
+            "name": "creatorPayoutAddress",
+            "type": "address"
+          }
+        ],
+        "internalType": "struct SafetyConstants.LaunchParams",
+        "name": "params",
+        "type": "tuple"
+      }
+    ],
+    "name": "launchToken",
+    "outputs": [],
+    "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "platformTreasury",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "deployer",
+        "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "nonce",
+        "type": "uint256"
+      },
+      {
+        "internalType": "string",
+        "name": "name_",
+        "type": "string"
+      },
+      {
+        "internalType": "string",
+        "name": "symbol_",
+        "type": "string"
+      },
+      {
+        "internalType": "enum SafetyConstants.VenueType",
+        "name": "venue",
+        "type": "uint8"
+      }
+    ],
+    "name": "predictSuite",
+    "outputs": [
+      {
+        "internalType": "bytes32",
+        "name": "launchId",
+        "type": "bytes32"
+      },
+      {
+        "components": [
+          {
+            "internalType": "address",
+            "name": "token",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "curve",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "lpAdapter",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "feeDisbursement",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "treasury",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "boostVault",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "governor",
+            "type": "address"
+          }
+        ],
+        "internalType": "struct TokenFactory.SuiteAddresses",
+        "name": "suite",
+        "type": "tuple"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "address",
+            "name": "poolManager",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "positionManager",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "v2Factory",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "v2Router",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "weth",
+            "type": "address"
+          },
+          {
+            "internalType": "uint16",
+            "name": "openingPerBlockCapBps",
+            "type": "uint16"
+          }
+        ],
+        "internalType": "struct ChainConfigLib.ChainConfig",
+        "name": "cfg",
+        "type": "tuple"
+      }
+    ],
+    "name": "setTestConfig",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "siblingRegistry",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "tokenDeployer",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "treasuryDeployer",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "hook",
+        "type": "address"
+      }
+    ],
+    "name": "HookBound",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "bytes32",
+        "name": "launchId",
+        "type": "bytes32"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "deployer",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "TokenLaunched",
+    "type": "event"
+  },
+  {
+    "inputs": [],
+    "name": "AddressMismatch",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ChainNotAdmitted",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "HookAlreadyBound",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "HookNotBound",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidCreatorFee",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidHook",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidLockupPeriod",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidMetadata",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidTestConfig",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NoActiveDeployment",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ReentrancyGuardReentrantCall",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "TestConfigNotSet",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "TestInjectionOnlyOnAnvil",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "Unauthorized",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "VenueNotSupportedOnChain",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ZeroAddress",
+    "type": "error"
+  }
+]
