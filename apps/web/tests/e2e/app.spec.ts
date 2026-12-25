@@ -1,0 +1,640 @@
+// apps/web/tests/e2e/app.spec.ts
+import { expect, test, type Page } from '@playwright/test';
+import { encodeErrorResult } from 'viem';
+
+import { ABIS } from '../../src/lib/protocol/abis.ts';
+
+const MOCK_WALLET = '0x1111111111111111111111111111111111111111';
+const PREGRAD_TOKEN = '0x2222222222222222222222222222222222222222';
+const GRAD_TOKEN = '0x3333333333333333333333333333333333333333';
+const ZERO_ADDR = '0x0000000000000000000000000000000000000000';
+
+const NOW_SEC = Math.floor(Date.now() / 1000);
+
+const PREGRAD_LAUNCH = {
+	chain_id: 84532,
+	launch_id: '0x' + 'aa'.repeat(32),
+	token: PREGRAD_TOKEN,
+	name: 'Vault Guardian',
+	symbol: 'VGRD',
+	curve: '0x2222222222222222222222222222222222222201',
+	lp_adapter: '0x2222222222222222222222222222222222222202',
+	fdc: '0x2222222222222222222222222222222222222203',
+	treasury: '0x2222222222222222222222222222222222222204',
+	boost_vault: '0x2222222222222222222222222222222222222205',
+	governor: '0x2222222222222222222222222222222222222206',
+	deployer: MOCK_WALLET,
+	venue: 0,
+	preset: 1,
+	lockup_period: 7 * 86_400,
+	buy_creator_fee_bps: 100,
+	sell_creator_fee_bps: 100,
+	graduated: false,
+	graduated_at: null,
+	v4_pool_id: null,
+	v2_pair: null,
+	eth_raised: '4200000000000000000',
+	volume_eth: '5100000000000000000',
+	trade_count: 2,
+	deployed_block: 76_495_100,
+	deployed_timestamp: NOW_SEC - 300
+};
+
+const GRAD_LAUNCH = {
+	...PREGRAD_LAUNCH,
+	launch_id: '0x' + 'bb'.repeat(32),
+	token: GRAD_TOKEN,
+	name: 'Sealed Aegis',
+	symbol: 'AEGS',
+	curve: '0x3333333333333333333333333333333333333301',
+	lp_adapter: '0x3333333333333333333333333333333333333302',
+	fdc: '0x3333333333333333333333333333333333333303',
+	treasury: '0x3333333333333333333333333333333333333304',
+	boost_vault: '0x3333333333333333333333333333333333333305',
+	governor: '0x3333333333333333333333333333333333333306',
+	preset: 0,
+	graduated: true,
+	graduated_at: NOW_SEC - 7200,
+	v4_pool_id: '0x' + 'cc'.repeat(32),
+	eth_raised: '6000000000000000000',
+	volume_eth: '9500000000000000000',
+	trade_count: 14,
+	deployed_timestamp: NOW_SEC - 20 * 86_400
+};
+
+async function installMockApiAndWallet(
+	page: Page,
+	opts?: { simulateRevertHex?: string }
+) {
+	await page.addInitScript(
+		({ account, revertHex }) => {
+			let connected = false;
+			let currentChainHex = '0x14a34'; // 84532 Base Sepolia
+			const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+
+			const provider = {
+				isMetaMask: true,
+				async request({ method, params }: { method: string; params?: unknown[] }) {
+					if (method === 'eth_requestAccounts') {
+						connected = true;
+						return [account];
+					}
+					if (method === 'eth_accounts') {
+						return connected ? [account] : [];
+					}
+					if (method === 'eth_chainId') return currentChainHex;
+					if (method === 'wallet_switchEthereumChain') {
+						const target = (params?.[0] as { chainId?: string } | undefined)?.chainId;
+						if (target) currentChainHex = target;
+						return null;
+					}
+					if (method === 'eth_call' && revertHex) {
+						const err = new Error('execution reverted') as Error & { data?: string };
+						err.data = revertHex;
+						throw err;
+					}
+					return '0x0';
+				},
+				on(event: string, cb: (...args: unknown[]) => void) {
+					if (!listeners.has(event)) listeners.set(event, new Set());
+					listeners.get(event)!.add(cb);
+				},
+				removeListener(event: string, cb: (...args: unknown[]) => void) {
+					listeners.get(event)?.delete(cb);
+				}
+			};
+
+			(window as unknown as { ethereum?: unknown }).ethereum = provider;
+			window.addEventListener('eip6963:requestProvider', () => {
+				window.dispatchEvent(
+					new CustomEvent('eip6963:announceProvider', {
+						detail: Object.freeze({
+							info: {
+								uuid: '00000000-0000-4000-8000-000000000001',
+								name: 'Mock MetaMask',
+								icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>',
+								rdns: 'io.metamask.mock'
+							},
+							provider
+						})
+					})
+				);
+			});
+		},
+		{ account: MOCK_WALLET, revertHex: opts?.simulateRevertHex ?? null }
+	);
+
+	// Intercept JSON-RPC calls when testing simulated reverts on curve.buy().
+	if (opts?.simulateRevertHex) {
+		await page.route('https://sepolia.base.org/**', async (route) => {
+			const req = route.request();
+			const payload = req.postDataJSON() as { id?: number; method?: string } | undefined;
+			if (payload?.method === 'eth_call') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						jsonrpc: '2.0',
+						id: payload.id ?? 1,
+						error: { code: 3, message: 'execution reverted', data: opts.simulateRevertHex }
+					})
+				});
+			}
+			return route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ jsonrpc: '2.0', id: payload?.id ?? 1, result: '0x14a34' })
+			});
+		});
+	}
+
+	await page.route('**/api/v1/events/stream', (route) =>
+		route.fulfill({
+			status: 200,
+			headers: {
+				'content-type': 'text/event-stream',
+				'cache-control': 'no-cache'
+			},
+			body: ': keep-alive\n\n'
+		})
+	);
+
+	await page.route('**/health', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				status: 'ok',
+				service: 'safest-api',
+				version: '0.1.0',
+				database: 'connected',
+				chainsLoaded: 1,
+				sseSubscribers: 1,
+				sseConnections: 1,
+				cacheEntries: 2,
+				indexerHealth: [
+					{
+						chainId: 84532,
+						name: 'Base Sepolia',
+						headBlock: 76_495_500,
+						lastIndexedBlock: 76_495_498,
+						lagBlocks: 2,
+						lastPollUnix: NOW_SEC,
+						lastSuccessUnix: NOW_SEC,
+						stale: false
+					}
+				]
+			})
+		})
+	);
+
+	await page.route('**/api/v1/chains', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				chains: [
+					{
+						chainId: 84532,
+						name: 'Base Sepolia',
+						explorerUrl: 'https://sepolia.basescan.org',
+						deployed: true,
+						v4Enabled: true,
+						v2Enabled: false,
+						openingPerBlockCapBps: 50,
+						tokenFactory: '0x5a01D9602F6387f870D19af430e1CB9faA013048',
+						siblingRegistry: '0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151',
+						safeSuperHook: '0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC',
+						deployedAtBlock: 76_494_946,
+						lastIndexedBlock: 76_495_498
+					}
+				]
+			})
+		})
+	);
+
+	await page.route(/\/api\/v1\/launches(\?.*)?$/, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				launches: [PREGRAD_LAUNCH, GRAD_LAUNCH],
+				count: 2
+			})
+		})
+	);
+
+	await page.route(`**/api/v1/launches/84532/${PREGRAD_TOKEN}`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				launch: PREGRAD_LAUNCH,
+				externalSiblings: [],
+				safety: {
+					classification: 'rug_resistant_verified',
+					registeredInSiblingRegistry: true,
+					fixedSupplyVerified: true,
+					totalSupply: '998500000000000000000000000',
+					lpSealed: false,
+					sealedPositionId: null,
+					zeroAdminFactory: true,
+					whaleWallBps: 100,
+					maxPriceImpactBps: 300,
+					t2CircuitBreakerActive: false,
+					t2PausedUntil: '0',
+					tradingNeverPaused: true
+				},
+				live: {
+					ethRaised: '4200000000000000000',
+					graduationTarget: '12000000000000000000',
+					virtualEthReserve: '7200000000000000000',
+					virtualTokenReserve: '416666666000000000000000000',
+					graduated: false,
+					fdcCreatorFeeWindowBps: '10000',
+					fdcCreatorEthBalance: '42000000000000000',
+					fdcPolEthBalance: '12600000000000000',
+					fdcPolTokenBalance: '0',
+					fdcPendingCreatorTokens: '0',
+					treasuryBalance: '2100000000000000',
+					treasuryLastActionTs: '0',
+					boostHolderPool: '4200000000000000',
+					boostCreatorPool: '0',
+					boostActiveQuarter: '0',
+					boostActiveCreatorBps: '0',
+					boostQuarterUpdates: '1',
+					boostVeteranPaused: false,
+					ctoCurrentOwner: MOCK_WALLET,
+					ctoPayoutAddress: MOCK_WALLET,
+					ctoPendingPayoutAddress: ZERO_ADDR,
+					ctoPendingPayoutExecuteAfter: '0',
+					ctoProposalCount: '0',
+					ctoLastTakeoverTs: '0',
+					chainTimestamp: String(NOW_SEC),
+					ctoProposals: []
+				}
+			})
+		})
+	);
+
+	await page.route(`**/api/v1/launches/84532/${GRAD_TOKEN}`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				launch: GRAD_LAUNCH,
+				externalSiblings: [],
+				safety: {
+					classification: 'rug_resistant_verified',
+					registeredInSiblingRegistry: true,
+					fixedSupplyVerified: true,
+					totalSupply: '991000000000000000000000000',
+					lpSealed: true,
+					sealedPositionId: '98765',
+					zeroAdminFactory: true,
+					whaleWallBps: 100,
+					maxPriceImpactBps: 300,
+					t2CircuitBreakerActive: false,
+					t2PausedUntil: '0',
+					tradingNeverPaused: true
+				},
+				live: {
+					ethRaised: '6000000000000000000',
+					graduationTarget: '6000000000000000000',
+					virtualEthReserve: '7500000000000000000',
+					virtualTokenReserve: '200000000000000000000000000',
+					graduated: true,
+					fdcCreatorFeeWindowBps: '10000',
+					fdcCreatorEthBalance: '150000000000000000',
+					fdcPolEthBalance: '90000000000000000',
+					fdcPolTokenBalance: '0',
+					fdcPendingCreatorTokens: '125000000000000000000000',
+					treasuryBalance: '80000000000000000',
+					treasuryLastActionTs: String(NOW_SEC - 3600),
+					boostHolderPool: '60000000000000000',
+					boostCreatorPool: '25000000000000000',
+					boostActiveQuarter: '0',
+					boostActiveCreatorBps: '100',
+					boostQuarterUpdates: '3',
+					boostVeteranPaused: false,
+					ctoCurrentOwner: MOCK_WALLET,
+					ctoPayoutAddress: MOCK_WALLET,
+					ctoPendingPayoutAddress: ZERO_ADDR,
+					ctoPendingPayoutExecuteAfter: '0',
+					ctoProposalCount: '3',
+					ctoLastTakeoverTs: '0',
+					chainTimestamp: String(NOW_SEC),
+					ctoProposals: [
+						{
+							id: 3,
+							candidate: '0x4444444444444444444444444444444444444444',
+							snapshotTs: String(NOW_SEC - 86_400),
+							voteEndsAt: String(NOW_SEC + 6 * 86_400),
+							expiresAt: String(NOW_SEC + 13 * 86_400),
+							forVotes: '5000000000000000000000000',
+							againstVotes: '1000000000000000000000000',
+							executed: false,
+							status: 'active'
+						},
+						{
+							id: 2,
+							candidate: '0x5555555555555555555555555555555555555555',
+							snapshotTs: String(NOW_SEC - 9 * 86_400),
+							voteEndsAt: String(NOW_SEC - 2 * 86_400),
+							expiresAt: String(NOW_SEC + 5 * 86_400),
+							forVotes: '180000000000000000000000000',
+							againstVotes: '5000000000000000000000000',
+							executed: false,
+							status: 'executable'
+						},
+						{
+							id: 1,
+							candidate: '0x6666666666666666666666666666666666666666',
+							snapshotTs: String(NOW_SEC - 20 * 86_400),
+							voteEndsAt: String(NOW_SEC - 13 * 86_400),
+							expiresAt: String(NOW_SEC - 6 * 86_400),
+							forVotes: '120000000000000000000000000',
+							againstVotes: '10000000000000000000000000',
+							executed: false,
+							status: 'expired'
+						}
+					]
+				}
+			})
+		})
+	);
+
+	await page.route('**/api/v1/launches/84532/*/trades', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				trades: [
+					{
+						id: 2,
+						chain_id: 84532,
+						token: PREGRAD_TOKEN,
+						side: 'buy',
+						trader: MOCK_WALLET,
+						eth_amount: '50000000000000000',
+						token_amount: '15000000000000000000000000',
+						impact_bps: 120,
+						tx_hash: '0x' + '12'.repeat(32),
+						log_index: 1,
+						block_number: 76_495_200,
+						block_timestamp: NOW_SEC - 120
+					},
+					{
+						id: 1,
+						chain_id: 84532,
+						token: PREGRAD_TOKEN,
+						side: 'sell',
+						trader: MOCK_WALLET,
+						eth_amount: '18000000000000000',
+						token_amount: '5000000000000000000000000',
+						impact_bps: 45,
+						tx_hash: '0x' + '34'.repeat(32),
+						log_index: 2,
+						block_number: 76_495_260,
+						block_timestamp: NOW_SEC - 60
+					}
+				]
+			})
+		})
+	);
+
+	await page.route(/\/api\/v1\/launches\/84532\/[^/]+\/(liquidity|boost|governance)$/, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ events: [] })
+		})
+	);
+
+	await page.route(`**/api/v1/launches/84532/${PREGRAD_TOKEN}/wallet/*`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				chainId: 84532,
+				token: PREGRAD_TOKEN,
+				address: MOCK_WALLET,
+				totalBalance: '5000000000000000000000000',
+				freeBalance: '2000000000000000000000000',
+				sellableBalance: '2500000000000000000000000',
+				lockedBalance: '2500000000000000000000000',
+				unlockedPercentBps: 5000,
+				activeBucketCount: '2',
+				lockupPeriodSeconds: String(7 * 86_400),
+				tenureSeconds: String(15 * 86_400),
+				rampDiscountBps: 5000,
+				ctoMinAgeMet: true,
+				twab14d: '4500000000000000000000000',
+				chainTimestamp: String(NOW_SEC),
+				pendingCurvePayout: '0',
+				pendingDexPayout: '0',
+				dexPayoutContract: '0x87aa018d5d7ababca7a98334e58a72c7c54b70cc',
+				cohorts: [
+					{
+						epochId: 0,
+						cohortBalance: '5000000000000000000000000',
+						windowStart: String(NOW_SEC - 3600),
+						windowEnd: String(NOW_SEC + 47 * 3600),
+						committed: false,
+						claimed: false,
+						forfeited: false
+					}
+				]
+			})
+		})
+	);
+
+	await page.route(`**/api/v1/launches/84532/${GRAD_TOKEN}/wallet/*`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				chainId: 84532,
+				token: GRAD_TOKEN,
+				address: MOCK_WALLET,
+				totalBalance: '8000000000000000000000000',
+				freeBalance: '8000000000000000000000000',
+				sellableBalance: '8000000000000000000000000',
+				lockedBalance: '0',
+				unlockedPercentBps: 10000,
+				activeBucketCount: '0',
+				lockupPeriodSeconds: String(7 * 86_400),
+				tenureSeconds: String(20 * 86_400),
+				rampDiscountBps: 5000,
+				ctoMinAgeMet: true,
+				twab14d: '8000000000000000000000000',
+				chainTimestamp: String(NOW_SEC),
+				pendingCurvePayout: '12500000000000000',
+				pendingDexPayout: '25000000000000000',
+				dexPayoutContract: '0x87aa018d5d7ababca7a98334e58a72c7c54b70cc',
+				cohorts: []
+			})
+		})
+	);
+}
+
+test('explorer renders launches, dynamic chain footer, verifier validation, and OG metadata', async ({
+	page
+}) => {
+	const pageErrors: Error[] = [];
+	page.on('pageerror', (err) => pageErrors.push(err));
+	await installMockApiAndWallet(page);
+
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: /Rug-Resistant/i })).toBeVisible();
+	await expect(page.getByText('Vault Guardian')).toBeVisible();
+	await expect(page.getByText('Sealed Aegis')).toBeVisible();
+
+	// OpenGraph + Twitter card tags
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+		'content',
+		'https://thesafe.st/og-image.png'
+	);
+	await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+		'content',
+		'summary_large_image'
+	);
+
+	// Dynamic chain footer reacts to chain selector changes
+	const footer = page.getByTestId('protocol-footer');
+	await expect(footer).toContainText('Base Sepolia');
+	await expect(footer).toContainText('Factory 0x5a01');
+
+	const chainSelect = page.getByLabel('Select EVM network');
+	await chainSelect.selectOption('8453');
+	await expect(footer).toContainText('Base (8453): Pre-Launch (Audited Mainnet Gated)');
+
+	await chainSelect.selectOption('4663');
+	await expect(footer).toContainText('Robinhood Chain (4663): Pre-Launch (Audited Mainnet Gated)');
+
+	await chainSelect.selectOption('84532');
+	await expect(footer).toContainText('Factory 0x5a01');
+
+	// Direct on-chain verifier validation
+	await page.locator('#token-verify-input').fill('not-an-address');
+	await page.getByRole('button', { name: 'Verify' }).click();
+	await expect(page.getByText(/valid 0x EVM SafeSuperToken address/i)).toBeVisible();
+
+	expect(pageErrors).toEqual([]);
+});
+
+test('launch wizard validates inputs, switches presets, and disables V2 on Base Sepolia', async ({
+	page
+}) => {
+	await installMockApiAndWallet(page);
+	await page.goto('/launch');
+
+	await expect(page.getByRole('heading', { name: /Launch a SafeSuperToken Suite/i })).toBeVisible();
+	await page.getByRole('button', { name: /Micro/i }).click();
+	await page.getByRole('button', { name: /Deep/i }).click();
+
+	const v2Button = page.getByRole('button', { name: /Uniswap V2/i });
+	await expect(v2Button).toBeDisabled();
+	await expect(v2Button).toContainText('DISABLED ON CHAIN');
+
+	// Lockup slider updates displayed days
+	const lockupSlider = page.locator('input[type="range"]').first();
+	await lockupSlider.fill('14');
+	await expect(page.getByText('14 days', { exact: true })).toBeVisible();
+});
+
+test('pre-grad token dashboard renders SVG chart, impact cap, decoded revert error, and boost commit', async ({
+	page
+}) => {
+	const revertHex = encodeErrorResult({
+		abi: ABIS.safeSuperToken,
+		errorName: 'OpeningTxCapExceeded'
+	});
+	await installMockApiAndWallet(page, { simulateRevertHex: revertHex });
+	await page.goto(`/token/84532/${PREGRAD_TOKEN}`);
+
+	await expect(page.getByText('RUG-RESISTANT VERIFIED')).toBeVisible();
+	const chart = page.getByTestId('curve-price-chart');
+	await expect(chart.locator('svg[role="img"]')).toBeVisible();
+	await chart.getByRole('button', { name: /Trade Prices/i }).click();
+	await expect(chart.locator('svg[role="img"] circle')).toHaveCount(2);
+
+	// Connect mock wallet
+	await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
+	await expect(page.getByText('0x1111...1111').first()).toBeVisible();
+	await expect(page.getByText('Commit Open (0-42h)')).toBeVisible();
+
+	// Oversized buy trips 3.00% impact cap guard
+	const spendInput = page.locator('input[inputmode="decimal"]').first();
+	await spendInput.fill('2');
+	await expect(page.getByText(/\/ 3\.00% max/i)).toHaveClass(/text-error/);
+	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeDisabled();
+
+	// Normal buy simulates an OpeningTxCapExceeded revert -> decoded into human-readable message
+	await spendInput.fill('0.002');
+	await page.getByRole('button', { name: /Buy VGRD on Curve/i }).click();
+	await expect(page.getByText(/Opening phase tx cap: single buys are limited to 0\.25%/i)).toBeVisible();
+});
+
+test('graduated token dashboard renders Uniswap deep-link, FDC queue, pull-payout CTA, and CTO proposals', async ({
+	page
+}) => {
+	await installMockApiAndWallet(page);
+	await page.goto(`/token/84532/${GRAD_TOKEN}`);
+
+	await expect(page.getByTestId('graduated-dex-panel')).toBeVisible();
+	await expect(page.getByTestId('uniswap-swap-cta')).toHaveAttribute(
+		'href',
+		`https://app.uniswap.org/swap?chain=base_sepolia&inputCurrency=NATIVE&outputCurrency=${GRAD_TOKEN}`
+	);
+	await expect(page.getByTestId('sealed-pool-link')).toHaveAttribute(
+		'href',
+		/sepolia\.basescan\.org\/nft\/.*\/98765/
+	);
+	await expect(page.getByTestId('fdc-queued-tokens')).toContainText('125.00K AEGS');
+
+	// Connect wallet to expose pull-fallback pending payout claims
+	await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
+	const pullBanner = page.getByTestId('pending-pull-payout-banner');
+	await expect(pullBanner).toBeVisible();
+	await expect(pullBanner).toContainText('Claim Curve ETH (0.0125 ETH)');
+	await expect(pullBanner).toContainText('Claim DEX ETH (0.025 ETH)');
+
+	// Live CTO proposal cards with status badges and contextual actions
+	const cards = page.getByTestId('cto-proposal-cards');
+	await expect(cards).toContainText('Proposal #3');
+	await expect(cards).toContainText('ACTIVE');
+	await expect(cards).toContainText('Proposal #2');
+	await expect(cards).toContainText('EXECUTABLE');
+	await expect(cards).toContainText('Proposal #1');
+	await expect(cards).toContainText('EXPIRED > 7d');
+	await expect(cards.getByRole('button', { name: 'Execute Proposal #2' })).toBeVisible();
+});
+
+test('mobile viewport has zero horizontal overflow, keyboard focus works, and 404 renders branded page', async ({
+	page
+}) => {
+	await installMockApiAndWallet(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+
+	for (const route of ['/', '/launch', `/token/84532/${GRAD_TOKEN}`]) {
+		await page.goto(route);
+		await page.waitForLoadState('networkidle');
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - window.innerWidth
+		);
+		expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(1);
+	}
+
+	// Keyboard tab reaches interactive navigation
+	await page.goto('/');
+	await page.keyboard.press('Tab');
+	const activeTag = await page.evaluate(() => document.activeElement?.tagName ?? '');
+	expect(['A', 'BUTTON', 'INPUT', 'SELECT']).toContain(activeTag);
+
+	// Branded custom 404 boundary
+	const resp = await page.goto('/nonexistent-route-phase4');
+	expect(resp?.status()).toBe(404);
+	await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Return to Explorer' })).toBeVisible();
+});

@@ -1,17 +1,42 @@
 // apps/api/src/state.rs
-//! Shared application state and the in-process / Valkey event bus.
+//! Shared application state, indexer health tracking, and the in-process / Valkey event bus.
 
 use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
+use chrono::Utc;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use tracing::warn;
 
+use crate::cache::RpcCache;
 use crate::config::{AppConfig, ChainManifest};
+use crate::middleware::{RateLimiter, SseLimiter};
 
 /// Valkey / Redis pub/sub channel that carries live protocol events.
 pub const EVENTS_CHANNEL: &str = "safest:events";
+
+/// Default upper bound on cached Multicall3 entries per cache table.
+pub const DEFAULT_CACHE_MAX_ENTRIES: usize = 512;
+
+/// Default upper bound on tracked client IP buckets in the HTTP rate limiter.
+pub const DEFAULT_RATE_LIMIT_MAX_IPS: usize = 4096;
+
+/// Per-chain indexer heartbeat and lag telemetry reported by `/health` and `/health/ready`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndexerChainHealth {
+    pub head_block: u64,
+    pub last_indexed_block: u64,
+    pub lag_blocks: u64,
+    pub last_poll_unix: i64,
+    pub last_success_unix: Option<i64>,
+    pub last_error: Option<String>,
+}
+
+pub type IndexerHealthMap = Arc<RwLock<HashMap<u64, IndexerChainHealth>>>;
 
 /// A single protocol event pushed to SSE subscribers and Valkey pub/sub.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,17 +53,32 @@ pub struct StreamEvent {
 }
 
 /// Fan-out event hub backed by an in-process broadcast channel and optional Valkey pub/sub.
+/// Automatically invalidates cached Multicall3 entries for the affected token on publish.
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<StreamEvent>,
     redis: Option<redis::aio::ConnectionManager>,
+    rpc_cache: Option<RpcCache>,
 }
 
 impl EventBus {
     #[must_use]
     pub fn new(capacity: usize, redis: Option<redis::aio::ConnectionManager>) -> Self {
+        Self::with_cache(capacity, redis, None)
+    }
+
+    #[must_use]
+    pub fn with_cache(
+        capacity: usize,
+        redis: Option<redis::aio::ConnectionManager>,
+        rpc_cache: Option<RpcCache>,
+    ) -> Self {
         let (tx, _) = broadcast::channel(capacity);
-        Self { tx, redis }
+        Self {
+            tx,
+            redis,
+            rpc_cache,
+        }
     }
 
     #[must_use]
@@ -51,8 +91,13 @@ impl EventBus {
         self.tx.subscribe()
     }
 
-    /// Publishes an event to Valkey (best-effort) and local SSE subscribers.
+    /// Invalidates cached token telemetry/wallet data, publishes to Valkey (best-effort),
+    /// and fans out to local SSE subscribers.
     pub async fn publish(&self, event: StreamEvent) {
+        if let (Some(cache), Some(token)) = (&self.rpc_cache, event.token.as_deref()) {
+            cache.invalidate_token(event.chain_id, token);
+        }
+
         if let Some(mut conn) = self.redis.clone() {
             match serde_json::to_string(&event) {
                 Ok(payload) => {
@@ -81,4 +126,42 @@ pub struct AppState {
     pub config: AppConfig,
     pub manifests: HashMap<u64, ChainManifest>,
     pub events: EventBus,
+    pub rpc_cache: RpcCache,
+    pub rate_limiter: RateLimiter,
+    pub sse_limiter: SseLimiter,
+    pub indexer_health: IndexerHealthMap,
+    pub started_at_unix: i64,
+}
+
+impl AppState {
+    #[must_use]
+    pub fn from_config(
+        db: Option<DatabaseConnection>,
+        config: AppConfig,
+        manifests: HashMap<u64, ChainManifest>,
+        redis: Option<redis::aio::ConnectionManager>,
+    ) -> Self {
+        let rpc_cache = RpcCache::new(
+            Duration::from_millis(config.rpc_cache_ttl_ms),
+            DEFAULT_CACHE_MAX_ENTRIES,
+        );
+        let rate_limiter = RateLimiter::new(
+            config.rate_limit_per_min,
+            config.rate_limit_burst,
+            DEFAULT_RATE_LIMIT_MAX_IPS,
+        );
+        let sse_limiter = SseLimiter::new(config.sse_max_connections, config.sse_max_per_ip);
+        let events = EventBus::with_cache(256, redis, Some(rpc_cache.clone()));
+        Self {
+            db,
+            config,
+            manifests,
+            events,
+            rpc_cache,
+            rate_limiter,
+            sse_limiter,
+            indexer_health: Arc::new(RwLock::new(HashMap::new())),
+            started_at_unix: Utc::now().timestamp(),
+        }
+    }
 }

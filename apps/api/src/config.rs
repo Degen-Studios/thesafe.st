@@ -135,6 +135,12 @@ pub struct AppConfig {
     pub cors_origin: String,
     pub indexer_enabled: bool,
     pub deployments_dir: PathBuf,
+    pub rpc_cache_ttl_ms: u64,
+    pub rate_limit_per_min: u32,
+    pub rate_limit_burst: u32,
+    pub sse_max_connections: usize,
+    pub sse_max_per_ip: usize,
+    pub indexer_stale_seconds: u64,
 }
 
 impl AppConfig {
@@ -156,6 +162,20 @@ impl AppConfig {
             indexer_enabled: env_or("INDEXER_ENABLED", "true")
                 .eq_ignore_ascii_case("true"),
             deployments_dir: resolve_deployments_dir(),
+            rpc_cache_ttl_ms: env_or("RPC_CACHE_TTL_MS", "5000")
+                .parse()
+                .unwrap_or(5000),
+            rate_limit_per_min: env_or("RATE_LIMIT_PER_MIN", "120")
+                .parse()
+                .unwrap_or(120),
+            rate_limit_burst: env_or("RATE_LIMIT_BURST", "30").parse().unwrap_or(30),
+            sse_max_connections: env_or("SSE_MAX_CONNECTIONS", "256")
+                .parse()
+                .unwrap_or(256),
+            sse_max_per_ip: env_or("SSE_MAX_PER_IP", "8").parse().unwrap_or(8),
+            indexer_stale_seconds: env_or("INDEXER_STALE_SECONDS", "120")
+                .parse()
+                .unwrap_or(120),
         }
     }
 

@@ -9,23 +9,28 @@ use std::fmt;
 
 use axum::extract::State;
 use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use chrono::Utc;
 use serde::Serialize;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
-use crate::config::{CHAINS, chain_meta};
+use crate::config::{CHAINS, chain_meta, chain_name};
 use crate::db::repo;
+use crate::middleware::{rate_limit_middleware, security_headers_middleware};
 use crate::state::AppState;
 
 /// Builds the complete TheSafe.st v1 HTTP + SSE router.
 pub fn build_router(state: AppState) -> Router {
     let cors = build_cors(&state.config.cors_origin);
+    let rate_limiter = state.rate_limiter.clone();
 
     Router::new()
         .route("/health", get(health))
+        .route("/health/ready", get(health_ready))
         .route("/api/v1/chains", get(list_chains))
         .route("/api/v1/launches", get(launches::list_launches))
         .route(
@@ -53,7 +58,12 @@ pub fn build_router(state: AppState) -> Router {
             get(launches::list_governance),
         )
         .route("/api/v1/events/stream", get(stream::stream_events))
+        .layer(middleware::from_fn_with_state(
+            rate_limiter,
+            rate_limit_middleware,
+        ))
         .layer(cors)
+        .layer(middleware::from_fn(security_headers_middleware))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -136,6 +146,22 @@ impl IntoResponse for ApiError {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct IndexerHealthView {
+    chain_id: u64,
+    name: String,
+    head_block: u64,
+    last_indexed_block: u64,
+    lag_blocks: u64,
+    last_poll_unix: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_success_unix: Option<i64>,
+    stale: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_error: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct HealthResponse {
     status: &'static str,
     service: &'static str,
@@ -143,25 +169,92 @@ struct HealthResponse {
     database: &'static str,
     chains_loaded: usize,
     sse_subscribers: usize,
+    sse_connections: usize,
+    cache_entries: usize,
+    indexer_health: Vec<IndexerHealthView>,
+}
+
+async fn evaluate_health(state: &AppState) -> (bool, bool, HealthResponse) {
+    let db_ok = match state.db.as_ref() {
+        Some(db) => db.ping().await.is_ok(),
+        None => false,
+    };
+    let db_status = if db_ok { "connected" } else { "offline" };
+
+    let now_unix = Utc::now().timestamp();
+    let stale_limit = i64::try_from(state.config.indexer_stale_seconds).unwrap_or(120);
+    let snapshot = state
+        .indexer_health
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+
+    let mut chain_ids: Vec<u64> = state.manifests.keys().copied().collect();
+    chain_ids.sort_unstable();
+
+    let mut any_stale = false;
+    let mut indexer_health = Vec::with_capacity(chain_ids.len());
+    for chain_id in chain_ids {
+        let entry = snapshot.get(&chain_id).cloned().unwrap_or_default();
+        let active_chain = state.config.indexer_enabled
+            && db_ok
+            && chain_meta(chain_id).and_then(|m| m.rpc_url()).is_some();
+        let stale = if !active_chain {
+            false
+        } else if let Some(last_ok) = entry.last_success_unix {
+            now_unix.saturating_sub(last_ok) > stale_limit
+        } else {
+            now_unix.saturating_sub(state.started_at_unix) > stale_limit
+        };
+        if stale {
+            any_stale = true;
+        }
+        indexer_health.push(IndexerHealthView {
+            chain_id,
+            name: chain_name(chain_id).to_string(),
+            head_block: entry.head_block,
+            last_indexed_block: entry.last_indexed_block,
+            lag_blocks: entry.lag_blocks,
+            last_poll_unix: entry.last_poll_unix,
+            last_success_unix: entry.last_success_unix,
+            stale,
+            last_error: entry.last_error,
+        });
+    }
+
+    let status = if db_ok && !any_stale {
+        "ok"
+    } else {
+        "degraded"
+    };
+
+    let body = HealthResponse {
+        status,
+        service: "safest-api",
+        version: env!("CARGO_PKG_VERSION"),
+        database: db_status,
+        chains_loaded: state.manifests.len(),
+        sse_subscribers: state.events.subscriber_count(),
+        sse_connections: state.sse_limiter.active_connections(),
+        cache_entries: state.rpc_cache.total_entries(),
+        indexer_health,
+    };
+    (db_ok, any_stale, body)
 }
 
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
-    let db_status = if state.db.is_some() {
-        "connected"
+    let (_, _, body) = evaluate_health(&state).await;
+    (StatusCode::OK, Json(body))
+}
+
+async fn health_ready(State(state): State<AppState>) -> impl IntoResponse {
+    let (db_ok, any_stale, body) = evaluate_health(&state).await;
+    let status = if db_ok && !any_stale {
+        StatusCode::OK
     } else {
-        "offline"
+        StatusCode::SERVICE_UNAVAILABLE
     };
-    (
-        StatusCode::OK,
-        Json(HealthResponse {
-            status: "ok",
-            service: "safest-api",
-            version: env!("CARGO_PKG_VERSION"),
-            database: db_status,
-            chains_loaded: state.manifests.len(),
-            sse_subscribers: state.events.subscriber_count(),
-        }),
-    )
+    (status, Json(body))
 }
 
 #[derive(Serialize)]

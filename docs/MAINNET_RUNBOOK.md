@@ -9,7 +9,7 @@
 Complete every item before broadcasting a single mainnet transaction:
 
 - [ ] **External Audit Sign-Off:** Independent audit of the frozen commit documented in [AUDIT_SCOPE.md](AUDIT_SCOPE.md) completed with all Critical, High, and Medium findings resolved and re-verified.
-- [ ] **Green CI & Live 3-Chain Fork Verification:** `hygiene`, `contracts:build-and-test`, `api:clippy-and-test`, `web:check-and-build`, and live `contracts:fork-base` (covering `8453`, `4663`, and `84532`) all green on the exact release commit.
+- [ ] **Green CI, Playwright QA & Live 3-Chain Fork Verification:** `hygiene`, `contracts:build-and-test`, `api:clippy-and-test`, `web:check-and-build` (including `pnpm test:unit`), `web:e2e-playwright`, local `bash scripts/verify-full-lifecycle-e2e.sh`, and live `contracts:fork-base` (covering `8453`, `4663`, and `84532`) all green on the exact release commit.
 - [ ] **Final `PLATFORM_TREASURY` Multisig (Safe):**
   - Deploy a Safe multisig (e.g. `2-of-3` or `3-of-5`) to the **exact same deterministic address** on both Base Mainnet (`8453`) and Robinhood Chain (`4663`).
   - **Why identical treasury address matters:** `TokenFactory` and `SafeSuperHook` take `platformTreasury` as a constructor argument, which is hashed into the Arachnid CREATE2 initcode. Using the identical `PLATFORM_TREASURY` and `BOOTSTRAPPER` addresses on both chains guarantees **byte-for-byte identical protocol singleton addresses and identical child suite addresses** across Base (`8453`) and Robinhood Chain (`4663`).
@@ -223,10 +223,17 @@ fly secrets set --app thesafest-api \
 # Deploy updated image embedding deployments/{8453,4663,84532}.json
 fly deploy --app thesafest-api --ha=false
 
-# Verify live health and loaded chain manifests
+# Verify live health, readiness (DB + indexer lag), and loaded chain manifests
 curl -fsS https://api.thesafe.st/health | jq .
+curl -fsS https://api.thesafe.st/health/ready | jq .
 curl -fsS https://api.thesafe.st/api/v1/chains | jq .
 ```
+
+Production API operational defaults (`fly.toml` / env overrides):
+- `RPC_CACHE_TTL_MS=5000`: 5s bounded Multicall3 cache (auto-invalidated on new indexed events)
+- `RATE_LIMIT_PER_MIN=120` and `RATE_LIMIT_BURST=30`: per-IP API rate limiting (`429` + `Retry-After`)
+- `SSE_MAX_CONNECTIONS=256` and `SSE_MAX_PER_IP=8`: global and per-IP SSE stream caps
+- `INDEXER_STALE_SECONDS=120`: `/health/ready` staleness threshold returning `503` if any enabled chain stalls
 
 ### 6.3 Cloudflare Workers Frontend (`thesafest-web`)
 

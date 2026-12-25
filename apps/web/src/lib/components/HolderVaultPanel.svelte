@@ -18,6 +18,7 @@
 		parseBigIntSafe,
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
+	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let {
@@ -234,7 +235,7 @@
 			saltHex = generateSalt();
 			onRefresh?.();
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : 'Commit transaction failed.';
+			errorMsg = decodeProtocolError(err, 'Commit transaction failed.');
 		} finally {
 			busy = false;
 		}
@@ -275,7 +276,7 @@
 			manualSaltInput = '';
 			onRefresh?.();
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : 'Reveal transaction failed.';
+			errorMsg = decodeProtocolError(err, 'Reveal transaction failed.');
 		} finally {
 			busy = false;
 		}

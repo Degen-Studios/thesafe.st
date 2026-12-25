@@ -81,19 +81,26 @@ cargo run --bin safest-api
 ```
 
 Key API routes:
-- `GET /health`
+- `GET /health` (liveness, loaded chains, active SSE count, and per-chain indexer health/lag)
+- `GET /health/ready` (readiness gate: returns `503` if PostgreSQL is unreachable or any enabled indexer chain exceeds `INDEXER_STALE_SECONDS`)
 - `GET /api/v1/chains`
 - `GET /api/v1/launches` (supports `chain_id`, `venue`, `graduated`, `sort=recent|volume`, `limit`)
-- `GET /api/v1/launches/{chain_id}/{token}` (returns indexed suite + live RPC safety verification & telemetry)
-- `GET /api/v1/launches/{chain_id}/{token}/wallet/{address}` (free/sellable/locked balances, TWAB tenure, boost cohorts)
+- `GET /api/v1/launches/{chain_id}/{token}` (returns indexed suite + live Multicall3 safety verification, FDC pending creator tokens, and live CTO proposals)
+- `GET /api/v1/launches/{chain_id}/{token}/wallet/{address}` (free/sellable/locked balances, TWAB tenure, boost cohorts, and pull-fallback `pendingPayouts`)
 - `GET /api/v1/launches/{chain_id}/{token}/{trades|liquidity|boost|governance}`
-- `GET /api/v1/events/stream` (Server-Sent Events with 15s keep-alive)
+- `GET /api/v1/events/stream` (Server-Sent Events with 15s keep-alive and bounded global/per-IP connection caps)
+
+API hardening & operational env vars (see [apps/api/.env.example](apps/api/.env.example)):
+- `RPC_CACHE_TTL_MS` (default `5000`): bounded TTL cache for Multicall3 launch telemetry and wallet reads, auto-invalidated on new indexed events
+- `RATE_LIMIT_PER_MIN` (default `120`) and `RATE_LIMIT_BURST` (default `30`): per-IP token-bucket limiter returning `429` with `Retry-After` (`/health` and `/health/ready` exempt)
+- `SSE_MAX_CONNECTIONS` (default `256`) and `SSE_MAX_PER_IP` (default `8`): RAII-enforced global and per-IP SSE stream caps
+- `INDEXER_STALE_SECONDS` (default `120`): staleness threshold for `/health/ready`
 
 Note: Base Sepolia's public RPC (`https://sepolia.base.org`) enforces a 200-block `eth_getLogs` range cap (`LOG_CHUNK_SIZE` defaults to `180`). Live token telemetry and wallet position endpoints batch their on-chain reads through canonical `Multicall3` (`0xcA11bde05977b3631167028862bE2a173976CA11`) for atomic single-block snapshots and low RPC request volume.
 
 ### 3. SvelteKit Frontend (`apps/web/`)
 
-Features EIP-6963 multi-wallet discovery (selecting directly among MetaMask, Phantom, Rabby, or other installed wallets without `window.ethereum` collisions), live `TokenFactory.predictSuite()` CREATE2 address previews, EIP-7825 gas-cap protection on launch deployment, opening-phase and lockup sell guards, 48-hour Birthday Boost commit-reveal UI, and full `ProtocolActionsPanel` controls (`FDC.collect`, `FDC.addSealedLiquidity`, `FDC.withdrawCreatorEth`, `AutonomousTreasury.executeTreasuryAction`, `AutonomousTreasury.pokeCircuitBreaker`, `BoostVault.postUpdate`, `BoostVault.claimVestedCreatorBonus`, `BoostVault.sweepExpiredEpoch`, and `CTOGovernor` payout timelock queue/execute plus community takeover propose/vote/execute).
+Features EIP-6963 multi-wallet discovery (selecting directly among MetaMask, Phantom, Rabby, or other installed wallets without `window.ethereum` collisions), live `TokenFactory.predictSuite()` CREATE2 address previews, EIP-7825 gas-cap protection on launch deployment, opening-phase and lockup sell guards, accessible inline SVG bonding-curve & trade spot-price chart, structured custom Solidity revert decoding, graduated Uniswap deep-link CTAs, 48-hour Birthday Boost commit-reveal UI, and full `ProtocolActionsPanel` controls (`FDC.collect`, `FDC.addSealedLiquidity`, `FDC.withdrawCreatorEth`, `AutonomousTreasury.executeTreasuryAction`, `AutonomousTreasury.pokeCircuitBreaker`, `BoostVault.postUpdate`, `BoostVault.claimVestedCreatorBonus`, `BoostVault.sweepExpiredEpoch`, pull-fallback `claimPendingPayout`, and `CTOGovernor` payout timelock queue/execute plus live community takeover proposal cards with inline Vote/Execute).
 
 ```bash
 cd apps/web
@@ -101,8 +108,18 @@ pnpm install
 cp .env.example .env
 pnpm dev          # Local Vite dev server
 pnpm check        # svelte-kit sync + svelte-check
+pnpm test:unit    # Node native TypeScript unit tests (revert decoder, curve math, DEX links)
 pnpm build        # Production Cloudflare Worker + Static Assets build
+pnpm test:e2e     # Deterministic Playwright UI & mocked-API browser suite
 pnpm run cf:build # Cloudflare cf CLI build using cloudflare.config.ts
+```
+
+### 4. Local Full-Lifecycle E2E Verification (Anvil + Postgres + Rust API + Playwright)
+
+Run the self-contained local full-stack E2E harness (spawns an ephemeral Anvil node, etches local `Multicall3`, deploys and graduates a Micro V4 suite, executes a real V4 swap, triggers `FDC.collect`, warps +15 days to submit CTO Proposal #1, starts an isolated ephemeral Postgres container and `safest-api`, and runs Playwright assertions against the live stack before tearing everything down):
+
+```bash
+bash scripts/verify-full-lifecycle-e2e.sh
 ```
 
 ## Public Staging Deployment (Fly.io + Neon + Cloudflare `cf`)
@@ -133,9 +150,10 @@ PUBLIC_API_URL=https://api.thesafe.st cf deploy
 
 ## Verification & CI Pipeline
 
-GitLab CI (`.gitlab-ci.yml`) runs four automated gates on every branch and merge request, plus a manual live-fork job:
+GitLab CI (`.gitlab-ci.yml`) runs five automated gates on every branch and merge request, plus a manual live-fork job:
 1. `hygiene`: `bash scripts/check-hygiene.sh`
 2. `contracts:build-and-test`: `forge build --sizes` and `forge test --no-match-path "test/fork/*"`
 3. `api:clippy-and-test`: `cargo clippy --all-targets -- -D warnings` and `cargo test`
-4. `web:check-and-build`: `pnpm install --frozen-lockfile && pnpm check && pnpm build`
-5. `contracts:fork-base` (manual): full lifecycle fork validation against live Base Mainnet (`8453`, V2 + V4 graduation), live Robinhood Chain (`4663`, V4 + `ArbSys` opening caps), deployed Base Sepolia (`84532`) singletons, and 3-chain Arachnid CREATE2 address parity (`cd packages/contracts && BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepolia.base.org ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-path "test/fork/*"`).
+4. `web:check-and-build`: `pnpm install --frozen-lockfile && pnpm check && pnpm test:unit && pnpm build`
+5. `web:e2e-playwright`: `pnpm install --frozen-lockfile && pnpm build && pnpm test:e2e` (Chromium via `mcr.microsoft.com/playwright:v1.66.1-noble`)
+6. `contracts:fork-base` (manual): full lifecycle fork validation against live Base Mainnet (`8453`, V2 + V4 graduation), live Robinhood Chain (`4663`, V4 + `ArbSys` opening caps), deployed Base Sepolia (`84532`) singletons, and 3-chain Arachnid CREATE2 address parity (`cd packages/contracts && BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepolia.base.org ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-path "test/fork/*"`).
