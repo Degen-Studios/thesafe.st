@@ -549,9 +549,12 @@ contract SafeSuperHook is IHooks, ISafeSuperHook, ReentrancyGuardTransient {
         }
     }
 
-    /// @dev Sends ETH via gas-capped push call and credits pull storage on failure so swaps never DoS.
+    /// @dev Sends ETH via gas-capped, return-bomb-proof push call and credits pull storage on failure.
     function _pushOrCredit(address recipient, uint256 amount) private {
-        (bool ok,) = recipient.call{value: amount, gas: 20_000}("");
+        bool ok;
+        assembly {
+            ok := call(20000, recipient, amount, 0, 0, 0, 0)
+        }
         if (!ok) {
             pendingPayouts[recipient] += amount;
             emit PayoutCredited(recipient, amount);

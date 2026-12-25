@@ -138,6 +138,8 @@ library SafetyConstants {
     uint256 internal constant CTO_MIN_HOLDING_AGE = 14 days;
     /// @notice CTO vote duration.
     uint256 internal constant CTO_VOTE_DURATION = 7 days;
+    /// @notice Grace window to execute a passed CTO proposal after voting ends.
+    uint256 internal constant CTO_EXECUTION_WINDOW = 7 days;
     /// @notice Circulating-supply quorum for CTO proposals (10%).
     uint256 internal constant CTO_QUORUM_BPS = 1000;
     /// @notice Minimum TWAB threshold to propose a successor (0.5%).
@@ -229,6 +231,7 @@ library SafetyConstants {
         address hook;
         address v2Factory;
         address v2Router;
+        address v2Pair;
         address weth;
         // Chain the suite is deploying on.
         uint256 chainId;

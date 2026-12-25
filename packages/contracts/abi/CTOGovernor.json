@@ -139,6 +139,19 @@
   },
   {
     "inputs": [],
+    "name": "lastTakeoverTimestamp",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "pendingPayoutAddress",
     "outputs": [
       {
@@ -417,7 +430,17 @@
   },
   {
     "inputs": [],
+    "name": "ProposalExpired",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "ProposalNotFound",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "ProposalSuperseded",
     "type": "error"
   },
   {

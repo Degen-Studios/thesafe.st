@@ -191,6 +191,11 @@
           },
           {
             "internalType": "address",
+            "name": "v2Pair",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
             "name": "weth",
             "type": "address"
           },

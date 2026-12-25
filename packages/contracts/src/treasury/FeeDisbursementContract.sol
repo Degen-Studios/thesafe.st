@@ -92,6 +92,7 @@ contract FeeDisbursementContract is IFeeDisbursement, IUnlockCallback, Reentranc
     uint256 public creatorEthBalance;
     uint256 public polEthBalance;
     uint256 public polTokenBalance;
+    uint256 public pendingCreatorTokens;
 
     // ------------------------------------------------------------------
     // Constructor (zero arguments for cross-chain CREATE2 parity)
@@ -171,10 +172,20 @@ contract FeeDisbursementContract is IFeeDisbursement, IUnlockCallback, Reentranc
         uint256 tokenCreatorShare = (tokenFees * creatorBps) / SafetyConstants.BPS_DENOMINATOR;
         uint256 tokenToPol = tokenFees - tokenCreatorShare;
 
-        // Creator is always paid in ETH, never tokens.
-        if (tokenCreatorShare > 0) {
+        pendingCreatorTokens += tokenCreatorShare;
+
+        // Creator is always paid in ETH, never tokens. Cap single V4 swap to <= ~2.4% impact.
+        uint256 toSwap = pendingCreatorTokens;
+        if (toSwap > 0 && venue == SafetyConstants.VenueType.UniswapV4) {
+            (, uint256 maxTokSwap) = _maxV4SwapAmounts();
+            if (maxTokSwap > 0 && toSwap > maxTokSwap) {
+                toSwap = maxTokSwap;
+            }
+        }
+        if (toSwap > 0) {
             if (minEthOutFromTokenFees == 0) revert ZeroAmount();
-            uint256 swappedEth = _swapTokensForEth(tokenCreatorShare, minEthOutFromTokenFees);
+            pendingCreatorTokens -= toSwap;
+            uint256 swappedEth = _swapTokensForEth(toSwap, minEthOutFromTokenFees);
             ethToCreator += swappedEth;
         }
 
@@ -191,17 +202,22 @@ contract FeeDisbursementContract is IFeeDisbursement, IUnlockCallback, Reentranc
         if (minTokensOut == 0 || minLiquidity == 0) revert ZeroAmount();
         if (polEthBalance < SafetyConstants.FDC_MIN_ACTION_ETH) revert BelowActionFloor();
 
+        uint256 ethAction = polEthBalance;
         if (venue == SafetyConstants.VenueType.UniswapV4) {
             _requireWithinTwapBand();
+            (uint256 maxEthSwap,) = _maxV4SwapAmounts();
+            if (maxEthSwap > 0 && ethAction > maxEthSwap * 2) {
+                ethAction = maxEthSwap * 2;
+            }
         }
 
-        // Swap 50% of POL ETH to tokens to pair with remaining POL ETH + existing POL tokens.
-        uint256 ethToSwap = polEthBalance / 2;
+        // Swap 50% of this chunk's POL ETH to tokens to pair with remaining chunk ETH + POL tokens.
+        uint256 ethToSwap = ethAction / 2;
         uint256 tokensBought = _swapEthForTokens(ethToSwap, minTokensOut);
         polEthBalance -= ethToSwap;
         polTokenBalance += tokensBought;
 
-        uint256 ethToAdd = polEthBalance;
+        uint256 ethToAdd = ethAction - ethToSwap;
         uint256 tokToAdd = polTokenBalance;
 
         uint256 ethBefore = address(this).balance;
@@ -338,6 +354,19 @@ contract FeeDisbursementContract is IFeeDisbursement, IUnlockCallback, Reentranc
         uint256 maxDevWad =
             (SafetyConstants.T1_TWAP_BAND_BPS * SafetyConstants.WAD) / SafetyConstants.BPS_DENOMINATOR;
         if (devWad > maxDevWad) revert TwapDeviationTooHigh();
+    }
+
+    /// @dev Computes safe single-swap ETH/token ceilings (~1.20% of active V4 depth, <= ~2.41% impact)
+    ///      so large accumulated POL or fee balances can never brick FDC against the 3% hook cap.
+    function _maxV4SwapAmounts() private view returns (uint256 maxEthSwap, uint256 maxTokSwap) {
+        PoolId pid = _poolKey().toId();
+        (uint160 sqrtPriceX96,,,) = IPoolManager(poolManager).getSlot0(pid);
+        uint128 liq = IPoolManager(poolManager).getLiquidity(pid);
+        if (sqrtPriceX96 == 0 || liq == 0) return (0, 0);
+        uint256 effEth = Math.mulDiv(uint256(liq), uint256(1) << 96, uint256(sqrtPriceX96));
+        uint256 effTok = Math.mulDiv(uint256(liq), uint256(sqrtPriceX96), uint256(1) << 96);
+        maxEthSwap = Math.mulDiv(effEth, 120, SafetyConstants.BPS_DENOMINATOR);
+        maxTokSwap = Math.mulDiv(effTok, 120, SafetyConstants.BPS_DENOMINATOR);
     }
 
     function _swapEthForTokens(uint256 ethIn, uint256 minTokensOut)

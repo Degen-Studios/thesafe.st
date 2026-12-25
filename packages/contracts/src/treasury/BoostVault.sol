@@ -104,6 +104,8 @@ contract BoostVault is IBoostVault, ReentrancyGuardTransient {
     uint256 public creatorBonusPool;
     uint256 public lastCreatorUpdateTs;
     bool public veteranPaused;
+    bool public hasQualifiedQuarter;
+    uint256 public highestQualifiedQuarter;
     uint256 public nextVestingQuarter;
 
     mapping(uint256 => uint256) public quarterUpdateCount;
@@ -288,9 +290,13 @@ contract BoostVault is IBoostVault, ReentrancyGuardTransient {
         lastCreatorUpdateTs = block.timestamp;
         quarterUpdateCount[qIdx] += 1;
 
-        // Re-qualifying a new quarter restores Veteran eligibility if previously paused.
-        if (veteranPaused && quarterUpdateCount[qIdx] >= SafetyConstants.CREATOR_UPDATES_REQUIRED) {
-            veteranPaused = false;
+        // Track highest qualified quarter and restore Veteran eligibility if previously paused.
+        if (quarterUpdateCount[qIdx] >= SafetyConstants.CREATOR_UPDATES_REQUIRED) {
+            if (!hasQualifiedQuarter || qIdx >= highestQualifiedQuarter) {
+                hasQualifiedQuarter = true;
+                highestQualifiedQuarter = qIdx;
+                veteranPaused = false;
+            }
         }
 
         emit CreatorUpdatePosted(msg.sender, contentHash);
@@ -401,7 +407,9 @@ contract BoostVault is IBoostVault, ReentrancyGuardTransient {
         }
 
         quarterForfeited[quarterIndex] = true;
-        veteranPaused = true;
+        if (!hasQualifiedQuarter || quarterIndex >= highestQualifiedQuarter) {
+            veteranPaused = true;
+        }
 
         uint256 allocated = quarterBonusAllocated[quarterIndex];
         uint256 claimed = quarterBonusClaimed[quarterIndex];

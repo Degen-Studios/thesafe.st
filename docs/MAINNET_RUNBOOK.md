@@ -1,0 +1,260 @@
+# TheSafe.st Mainnet Launch Runbook (Base `8453` & Robinhood Chain `4663`)
+
+> **Zero-Broadcast Policy Until Approved:** Do NOT execute any `--broadcast` command in this runbook until every pre-flight gate in Section 1 is formally signed off and the final `PLATFORM_TREASURY` multisig address is confirmed by the project owner. All contracts are immutable and zero-admin; once deployed, constructor parameters (`PLATFORM_TREASURY`, `BOOTSTRAPPER`, and bytecode) are permanent.
+
+---
+
+## 1. Mandatory Pre-Flight Gates
+
+Complete every item before broadcasting a single mainnet transaction:
+
+- [ ] **External Audit Sign-Off:** Independent audit of the frozen commit documented in [AUDIT_SCOPE.md](AUDIT_SCOPE.md) completed with all Critical, High, and Medium findings resolved and re-verified.
+- [ ] **Green CI & Live 3-Chain Fork Verification:** `hygiene`, `contracts:build-and-test`, `api:clippy-and-test`, `web:check-and-build`, and live `contracts:fork-base` (covering `8453`, `4663`, and `84532`) all green on the exact release commit.
+- [ ] **Final `PLATFORM_TREASURY` Multisig (Safe):**
+  - Deploy a Safe multisig (e.g. `2-of-3` or `3-of-5`) to the **exact same deterministic address** on both Base Mainnet (`8453`) and Robinhood Chain (`4663`).
+  - **Why identical treasury address matters:** `TokenFactory` and `SafeSuperHook` take `platformTreasury` as a constructor argument, which is hashed into the Arachnid CREATE2 initcode. Using the identical `PLATFORM_TREASURY` and `BOOTSTRAPPER` addresses on both chains guarantees **byte-for-byte identical protocol singleton addresses and identical child suite addresses** across Base (`8453`) and Robinhood Chain (`4663`).
+  - Verify `PLATFORM_TREASURY` can accept plain ETH `call{gas: 20_000}("")` OR note that any gas-exceeding push automatically credits `pendingPayouts[PLATFORM_TREASURY]` for permissionless/treasury `claimPendingPayout()` withdrawal on `BondingCurve`, `SafeSuperHook`, and `UniswapV2Adapter`.
+- [ ] **Dedicated `BOOTSTRAPPER` EOA:** Hardware wallet (`--ledger` / `--trezor`) or encrypted Foundry keystore (`cast wallet import`), NEVER a plaintext private key in `.env` or shell history. The `BOOTSTRAPPER` receives zero post-deploy privileges once `TokenFactory.bindHook()` executes inside `DeployProtocol.s.sol`.
+- [ ] **Dedicated RPC Endpoints:** Provision production RPC URLs for Base Mainnet (`BASE_MAINNET_RPC_URL`) and Robinhood Chain (`ROBINHOOD_RPC_URL`) for both deployment and the Fly.io `thesafest-api` indexer, plus a BaseScan API key (`BASESCAN_API_KEY`).
+
+---
+
+## 2. Verified Non-Broadcast Dry-Run Gas & Funding Budget
+
+Measured via live non-broadcast `forge script script/DeployProtocol.s.sol:DeployProtocol` simulations against live mainnet RPCs (covering all 8 Arachnid CREATE2 deployments plus `TokenFactory.bindHook`):
+
+| Chain | Chain ID | Canonical V4 `PoolManager` | Canonical V4 `PositionManager` | Simulated Gas | Observed Max Fee | Simulated Cost | Recommended Deployer Funding |
+| --- | ---: | --- | --- | ---: | ---: | ---: | ---: |
+| **Base Mainnet** | `8453` | `0x498581fF718922c3f8e6A244956aF099B2652b2b` | `0x7C5f5A4bBd8fD63184577525326123B519429bDc` | `37,790,388` | `0.01065 gwei` | `~0.000403 ETH` | `0.01 ETH` |
+| **Robinhood Chain** | `4663` | `0x8366a39CC670B4001A1121B8F6A443A643e40951` | `0x58daec3116aae6D93017bAAea7749052E8a04fA7` | `35,964,801` | `0.04006 gwei` | `~0.001441 ETH` | `0.02 ETH` |
+
+Note: The 5 stateless zero-arg CREATE2 deployers are invariant across every `PLATFORM_TREASURY` and `BOOTSTRAPPER` for the audited v1 bytecode:
+- `TokenDeployer`: `0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a`
+- `CurveDeployer`: `0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15`
+- `AdapterDeployer`: `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84`
+- `TreasuryDeployer`: `0xe35e55283005a49A709623C0b1888CDb17642BB2`
+- `GovernanceDeployer`: `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2`
+
+---
+
+## 3. Step-by-Step Deployment Procedure
+
+### Step 3.1: Final Parity Dry-Run (No Broadcast)
+
+With the real `PLATFORM_TREASURY` and `BOOTSTRAPPER` set in your local shell session (do not commit them to `.env`), verify that both dry-runs output **identical addresses for all 8 contracts and `hookSalt`**:
+
+```bash
+cd packages/contracts
+export PLATFORM_TREASURY="0x<FINAL_SAFE_MULTISIG_ADDRESS>"
+export BOOTSTRAPPER="0x<FINAL_DEPLOYER_EOA_ADDRESS>"
+export BASE_MAINNET_RPC_URL="https://<BASE_MAINNET_RPC>"
+export ROBINHOOD_RPC_URL="https://rpc.mainnet.chain.robinhood.com"
+
+# Dry-run Base Mainnet (8453)
+WRITE_MANIFEST=false forge script script/DeployProtocol.s.sol:DeployProtocol \
+  --rpc-url "$BASE_MAINNET_RPC_URL" \
+  --sender "$BOOTSTRAPPER"
+
+# Dry-run Robinhood Chain (4663)
+WRITE_MANIFEST=false forge script script/DeployProtocol.s.sol:DeployProtocol \
+  --rpc-url "$ROBINHOOD_RPC_URL" \
+  --sender "$BOOTSTRAPPER"
+```
+
+Confirm byte-for-byte equality of `TokenFactory`, `SiblingRegistry`, `SafeSuperHook`, `hookSalt`, and all 5 deployers between the two dry-run logs before proceeding.
+
+### Step 3.2: Broadcast Base Mainnet (`8453`)
+
+```bash
+cd packages/contracts
+WRITE_MANIFEST=true forge script script/DeployProtocol.s.sol:DeployProtocol \
+  --rpc-url "$BASE_MAINNET_RPC_URL" \
+  --account safest-deployer \
+  --sender "$BOOTSTRAPPER" \
+  --broadcast \
+  --slow
+```
+
+(Replace `--account safest-deployer` with `--ledger` or `--trezor` if using a hardware signer.) This writes `packages/contracts/deployments/8453.json`.
+
+### Step 3.3: Broadcast Robinhood Chain (`4663`)
+
+```bash
+cd packages/contracts
+WRITE_MANIFEST=true forge script script/DeployProtocol.s.sol:DeployProtocol \
+  --rpc-url "$ROBINHOOD_RPC_URL" \
+  --account safest-deployer \
+  --sender "$BOOTSTRAPPER" \
+  --broadcast \
+  --slow
+```
+
+This writes `packages/contracts/deployments/4663.json`. Immediately compare `contracts` and `salts` between `deployments/8453.json` and `deployments/4663.json` and verify every address matches identically.
+
+---
+
+## 4. Source Code Verification
+
+Verify all 8 deployed singletons on both explorers and Sourcify so users and auditors can independently inspect exact bytecode matches.
+
+### 4.1 Base Mainnet (`8453`): BaseScan v2 & Sourcify
+
+```bash
+cd packages/contracts
+export BASESCAN_API_KEY="<YOUR_BASESCAN_V2_API_KEY>"
+
+# Stateless zero-arg deployers (repeat for each of the 5 deployers)
+for spec in \
+  "tokenDeployer:src/core/SuiteDeployers.sol:TokenDeployer" \
+  "curveDeployer:src/core/SuiteDeployers.sol:CurveDeployer" \
+  "adapterDeployer:src/core/SuiteDeployers.sol:AdapterDeployer" \
+  "treasuryDeployer:src/core/SuiteDeployers.sol:TreasuryDeployer" \
+  "governanceDeployer:src/core/SuiteDeployers.sol:GovernanceDeployer"; do
+  key="${spec%%:*}"
+  contract="${spec#*:}"
+  addr=$(jq -r ".contracts.${key}" deployments/8453.json)
+  forge verify-contract --chain-id 8453 --watch "$addr" "$contract" --etherscan-api-key "$BASESCAN_API_KEY"
+  forge verify-contract --chain-id 8453 --verifier sourcify "$addr" "$contract"
+done
+
+# TokenFactory
+FACTORY_ADDR=$(jq -r '.contracts.tokenFactory' deployments/8453.json)
+FACTORY_ARGS=$(cast abi-encode "constructor(address,address,address,address,address,address,address)" \
+  "$PLATFORM_TREASURY" \
+  "$(jq -r '.contracts.tokenDeployer' deployments/8453.json)" \
+  "$(jq -r '.contracts.curveDeployer' deployments/8453.json)" \
+  "$(jq -r '.contracts.adapterDeployer' deployments/8453.json)" \
+  "$(jq -r '.contracts.treasuryDeployer' deployments/8453.json)" \
+  "$(jq -r '.contracts.governanceDeployer' deployments/8453.json)" \
+  "$BOOTSTRAPPER")
+forge verify-contract --chain-id 8453 --watch "$FACTORY_ADDR" src/core/TokenFactory.sol:TokenFactory \
+  --constructor-args "$FACTORY_ARGS" --etherscan-api-key "$BASESCAN_API_KEY"
+forge verify-contract --chain-id 8453 --verifier sourcify "$FACTORY_ADDR" src/core/TokenFactory.sol:TokenFactory \
+  --constructor-args "$FACTORY_ARGS"
+
+# SiblingRegistry (deployed by TokenFactory constructor)
+REGISTRY_ADDR=$(jq -r '.contracts.siblingRegistry' deployments/8453.json)
+REGISTRY_ARGS=$(cast abi-encode "constructor(address)" "$FACTORY_ADDR")
+forge verify-contract --chain-id 8453 --watch "$REGISTRY_ADDR" src/core/SiblingRegistry.sol:SiblingRegistry \
+  --constructor-args "$REGISTRY_ARGS" --etherscan-api-key "$BASESCAN_API_KEY"
+forge verify-contract --chain-id 8453 --verifier sourcify "$REGISTRY_ADDR" src/core/SiblingRegistry.sol:SiblingRegistry \
+  --constructor-args "$REGISTRY_ARGS"
+
+# SafeSuperHook
+HOOK_ADDR=$(jq -r '.contracts.safeSuperHook' deployments/8453.json)
+HOOK_ARGS=$(cast abi-encode "constructor(address,address,address)" \
+  "$REGISTRY_ADDR" "$PLATFORM_TREASURY" "0x0000000000000000000000000000000000000000")
+forge verify-contract --chain-id 8453 --watch "$HOOK_ADDR" src/dex/SafeSuperHook.sol:SafeSuperHook \
+  --constructor-args "$HOOK_ARGS" --etherscan-api-key "$BASESCAN_API_KEY"
+forge verify-contract --chain-id 8453 --verifier sourcify "$HOOK_ADDR" src/dex/SafeSuperHook.sol:SafeSuperHook \
+  --constructor-args "$HOOK_ARGS"
+```
+
+### 4.2 Robinhood Chain (`4663`): Blockscout & Sourcify
+
+Run the exact same verification loop against chain `4663` using Blockscout (`https://robinhoodchain.blockscout.com/api/`) and Sourcify:
+
+```bash
+cd packages/contracts
+RH_VERIFIER_URL="https://robinhoodchain.blockscout.com/api/"
+
+for spec in \
+  "tokenDeployer:src/core/SuiteDeployers.sol:TokenDeployer" \
+  "curveDeployer:src/core/SuiteDeployers.sol:CurveDeployer" \
+  "adapterDeployer:src/core/SuiteDeployers.sol:AdapterDeployer" \
+  "treasuryDeployer:src/core/SuiteDeployers.sol:TreasuryDeployer" \
+  "governanceDeployer:src/core/SuiteDeployers.sol:GovernanceDeployer"; do
+  key="${spec%%:*}"
+  contract="${spec#*:}"
+  addr=$(jq -r ".contracts.${key}" deployments/4663.json)
+  forge verify-contract --chain-id 4663 --verifier blockscout --verifier-url "$RH_VERIFIER_URL" --watch "$addr" "$contract"
+  forge verify-contract --chain-id 4663 --verifier sourcify "$addr" "$contract"
+done
+
+# Verify TokenFactory, SiblingRegistry, and SafeSuperHook with identical constructor args
+forge verify-contract --chain-id 4663 --verifier blockscout --verifier-url "$RH_VERIFIER_URL" --watch \
+  "$FACTORY_ADDR" src/core/TokenFactory.sol:TokenFactory --constructor-args "$FACTORY_ARGS"
+forge verify-contract --chain-id 4663 --verifier blockscout --verifier-url "$RH_VERIFIER_URL" --watch \
+  "$REGISTRY_ADDR" src/core/SiblingRegistry.sol:SiblingRegistry --constructor-args "$REGISTRY_ARGS"
+forge verify-contract --chain-id 4663 --verifier blockscout --verifier-url "$RH_VERIFIER_URL" --watch \
+  "$HOOK_ADDR" src/dex/SafeSuperHook.sol:SafeSuperHook --constructor-args "$HOOK_ARGS"
+```
+
+---
+
+## 5. On-Chain Post-Deploy Assertions
+
+Run read-only `cast call` checks on both chains immediately after broadcast:
+
+```bash
+for rpc in "$BASE_MAINNET_RPC_URL" "$ROBINHOOD_RPC_URL"; do
+  echo "=== Checking $rpc ==="
+  cast call "$FACTORY_ADDR" "hook()(address)" --rpc-url "$rpc"
+  cast call "$FACTORY_ADDR" "siblingRegistry()(address)" --rpc-url "$rpc"
+  cast call "$FACTORY_ADDR" "platformTreasury()(address)" --rpc-url "$rpc"
+  cast call "$REGISTRY_ADDR" "factory()(address)" --rpc-url "$rpc"
+  cast call "$HOOK_ADDR" "siblingRegistry()(address)" --rpc-url "$rpc"
+done
+```
+
+Expected results on both chains:
+- `TokenFactory.hook()` equals `HOOK_ADDR` (non-zero; `bindHook` is permanently bricked).
+- `TokenFactory.siblingRegistry()` equals `REGISTRY_ADDR`.
+- `TokenFactory.platformTreasury()` equals `PLATFORM_TREASURY`.
+- `SiblingRegistry.factory()` equals `FACTORY_ADDR`.
+- `SafeSuperHook.siblingRegistry()` equals `REGISTRY_ADDR`.
+
+---
+
+## 6. Production Infrastructure Cutover
+
+### 6.1 Commit Manifests & Re-Export ABIs
+
+Commit `packages/contracts/deployments/8453.json` and `packages/contracts/deployments/4663.json` to `main` via merge request (never commit private keys or RPC URLs).
+
+### 6.2 Fly.io Indexer & API (`thesafest-api`)
+
+```bash
+# Set production RPC secrets (redacted in logs)
+fly secrets set --app thesafest-api \
+  BASE_MAINNET_RPC_URL="https://<DEDICATED_BASE_MAINNET_RPC>" \
+  ROBINHOOD_RPC_URL="https://rpc.mainnet.chain.robinhood.com"
+
+# Deploy updated image embedding deployments/{8453,4663,84532}.json
+fly deploy --app thesafest-api --ha=false
+
+# Verify live health and loaded chain manifests
+curl -fsS https://api.thesafe.st/health | jq .
+curl -fsS https://api.thesafe.st/api/v1/chains | jq .
+```
+
+### 6.3 Cloudflare Workers Frontend (`thesafest-web`)
+
+Verify `cf auth whoami` is on the `degen-studio` profile before deploying:
+
+```bash
+cd apps/web
+PUBLIC_API_URL="https://api.thesafe.st" \
+PUBLIC_DEFAULT_CHAIN_ID="8453" \
+PUBLIC_BASE_MAINNET_RPC_URL="https://<PUBLIC_OR_READ_BASE_RPC>" \
+PUBLIC_ROBINHOOD_RPC_URL="https://rpc.mainnet.chain.robinhood.com" \
+cf deploy --dry-run
+
+# Deploy live once dry-run is clean
+PUBLIC_API_URL="https://api.thesafe.st" \
+PUBLIC_DEFAULT_CHAIN_ID="8453" \
+PUBLIC_BASE_MAINNET_RPC_URL="https://<PUBLIC_OR_READ_BASE_RPC>" \
+PUBLIC_ROBINHOOD_RPC_URL="https://rpc.mainnet.chain.robinhood.com" \
+cf deploy
+```
+
+---
+
+## 7. Post-Launch Smoke Test & Rollback Notes
+
+1. Open [https://thesafe.st/launch](https://thesafe.st/launch), switch wallet to Base (`8453`) and Robinhood Chain (`4663`), and verify deterministic `TokenFactory.predictSuite()` previews match across both chains.
+2. Execute a minimal genesis verification launch (e.g. `Micro` preset with `0.001 ETH` initial buy) and confirm:
+   - Indexer ingests `TokenLaunched` and `BuyExecuted` within 1 polling cycle (`<= 4s`).
+   - SSE stream pushes the new launch live to `/`.
+   - `/token/<chainId>/<address>` renders all safety badges, `Multicall3` telemetry, wallet lockup buckets, and BaseScan / Blockscout explorer links cleanly.
+3. **Immutability / Rollback Boundary:** Smart contracts are immutable and cannot be upgraded or paused. If a frontend or indexer issue occurs after cutover, roll back Fly.io (`fly releases --app thesafest-api` / `fly deploy --image ...`) or Cloudflare Workers (`cf` previous deployment) independently without affecting on-chain funds or trading.
