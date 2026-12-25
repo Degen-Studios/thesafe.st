@@ -16,6 +16,7 @@ Complete every item before broadcasting a single mainnet transaction:
   - Verify `PLATFORM_TREASURY` can accept plain ETH `call{gas: 20_000}("")` OR note that any gas-exceeding push automatically credits `pendingPayouts[PLATFORM_TREASURY]` for permissionless/treasury `claimPendingPayout()` withdrawal on `BondingCurve`, `SafeSuperHook`, and `UniswapV2Adapter`.
 - [ ] **Dedicated `BOOTSTRAPPER` EOA:** Hardware wallet (`--ledger` / `--trezor`) or encrypted Foundry keystore (`cast wallet import`), NEVER a plaintext private key in `.env` or shell history. The `BOOTSTRAPPER` receives zero post-deploy privileges once `TokenFactory.bindHook()` executes inside `DeployProtocol.s.sol`.
 - [ ] **Dedicated RPC Endpoints:** Provision production RPC URLs for Base Mainnet (`BASE_MAINNET_RPC_URL`) and Robinhood Chain (`ROBINHOOD_RPC_URL`) for both deployment and the Fly.io `thesafest-api` indexer, plus a BaseScan API key (`BASESCAN_API_KEY`).
+- [ ] **Genesis Platform Community Token Charter & Config:** Finalize the Genesis `SafeSuperToken` name, ticker, curve preset, lockup period (recommended 7-day default), creator fee rate (0 to 2% in ETH), initial buy budget, and a short public governance charter clearly defining what TWAB holders govern (ecosystem growth, grants, candidate chain/roadmap priorities, SaaS utility perks) versus what remains permanently immutable (every launched token, bonding curve, sealed LP adapter, FDC, T1 treasury, and the buys-never-closed invariant).
 
 ---
 
@@ -257,11 +258,17 @@ cf deploy
 
 ---
 
-## 7. Post-Launch Smoke Test & Rollback Notes
+## 7. Post-Launch Smoke Test, Genesis Community Token & Rollback Notes
 
 1. Open [https://thesafe.st/launch](https://thesafe.st/launch), switch wallet to Base (`8453`) and Robinhood Chain (`4663`), and verify deterministic `TokenFactory.predictSuite()` previews match across both chains.
-2. Execute a minimal genesis verification launch (e.g. `Micro` preset with `0.001 ETH` initial buy) and confirm:
-   - Indexer ingests `TokenLaunched` and `BuyExecuted` within 1 polling cycle (`<= 4s`).
-   - SSE stream pushes the new launch live to `/`.
-   - `/token/<chainId>/<address>` renders all safety badges, `Multicall3` telemetry, wallet lockup buckets, and BaseScan / Blockscout explorer links cleanly.
+2. **Launch the Genesis Platform Community Token (Token #1 on Base Mainnet `8453`):**
+   - **Eat-your-own-cooking invariant:** Launch TheSafe.st's own community and growth-governance token directly through the audited, immutable `TokenFactory` on Base Mainnet (`8453`) under the exact same `SafeSuperToken` rules as every third-party launch (fixed 1B supply, zero team pre-mint, 1% per-chain whale wall, 7-day lockup default, sealed Uniswap V4 LP, ETH-only creator fees, on-chain quarterly `BoostVault.postUpdate` cadence, and `CTOGovernor` TWAB accountability). Do **not** issue a separate looser-rule financing token.
+   - **Single-chain governance anchor (v1):** Keep platform governance canonically anchored on Base Mainnet (`8453`) in v1 so voting never relies on cross-chain messaging or oracles. Any future sibling deployment on Robinhood Chain (`4663`) or Solana must be recorded via `SiblingRegistry` with clear per-chain scope.
+   - **Governance boundary:** TWAB-weighted holders (14-day minimum holding age) govern additive platform surfaces only: ecosystem growth and audit/creator grants (funded from ecosystem/creator ETH inflows, never user token treasuries), candidate chain §8.0 eligibility prioritization, §7.5 SaaS marketing/attestation utility features and holder perks, and opt-in future factory versions. Governance has zero control over any deployed token, curve, sealed LP adapter, FDC, T1 treasury, fee cap, or the buys-never-closed invariant.
+   - **Messaging & compliance:** Position the Genesis token around community governance, ecosystem growth, and platform utility. Never market it as risk-free, rug-proof, or a passive profit/dividend instrument.
+   - **Live verification checklist:** Immediately after broadcasting the Genesis launch and initial buy, confirm:
+     - Indexer ingests `TokenLaunched` and `BuyExecuted` within 1 polling cycle (`<= 4s`).
+     - SSE stream pushes the Genesis launch live to `/`.
+     - `/token/8453/<address>` renders all safety badges, `Multicall3` telemetry, wallet lockup buckets, and BaseScan explorer links cleanly.
+     - Execute and verify the first on-chain creator quarterly update (`BoostVault.postUpdate`) to demonstrate live Birthday Boost accountability.
 3. **Immutability / Rollback Boundary:** Smart contracts are immutable and cannot be upgraded or paused. If a frontend or indexer issue occurs after cutover, roll back Fly.io (`fly releases --app thesafest-api` / `fly deploy --image ...`) or Cloudflare Workers (`cf` previous deployment) independently without affecting on-chain funds or trading.

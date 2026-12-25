@@ -611,13 +611,50 @@ test('graduated token dashboard renders Uniswap deep-link, FDC queue, pull-payou
 	await expect(cards.getByRole('button', { name: 'Execute Proposal #2' })).toBeVisible();
 });
 
+test('standalone /whitepaper renders themed markdown spec, TOC navigation, tables, and code without Google Docs links', async ({
+	page
+}) => {
+	const pageErrors: Error[] = [];
+	page.on('pageerror', (err) => pageErrors.push(err));
+	await installMockApiAndWallet(page);
+
+	await page.goto('/');
+	await page.getByRole('navigation').getByRole('link', { name: 'Whitepaper' }).click();
+	await expect(page).toHaveURL(/\/whitepaper$/);
+
+	await expect(
+		page.getByRole('heading', { name: 'TheSafe.st: SafeSuperToken Whitepaper', level: 1 })
+	).toBeVisible();
+	await expect(page.getByTestId('whitepaper-hero')).toContainText('REVISED 2026-12-25');
+	await expect(page.getByTestId('whitepaper-article')).toContainText('function addLiquidity');
+	await expect(page.getByTestId('whitepaper-article')).toContainText('Document Control');
+
+	// Verify interactive § cross-reference links resolve to in-page anchors
+	const sec11Link = page
+		.getByTestId('whitepaper-hero')
+		.getByRole('link', { name: '§11' })
+		.first();
+	await expect(sec11Link).toHaveAttribute('href', /^#11-document-control/);
+
+	// Verify sticky TOC filters cleanly
+	const toc = page.getByTestId('whitepaper-toc');
+	await expect(toc).toBeVisible();
+	await toc.getByLabel('Filter whitepaper sections').fill('Solana');
+	await expect(toc).toContainText('4.9 Solana LP adapter');
+
+	// Zero external Google Docs links anywhere on the page
+	const googleDocLinks = await page.locator('a[href*="docs.google.com"]').count();
+	expect(googleDocLinks).toBe(0);
+	expect(pageErrors).toEqual([]);
+});
+
 test('mobile viewport has zero horizontal overflow, keyboard focus works, and 404 renders branded page', async ({
 	page
 }) => {
 	await installMockApiAndWallet(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 
-	for (const route of ['/', '/launch', `/token/84532/${GRAD_TOKEN}`]) {
+	for (const route of ['/', '/launch', '/whitepaper', `/token/84532/${GRAD_TOKEN}`]) {
 		await page.goto(route);
 		await page.waitForLoadState('networkidle');
 		const overflow = await page.evaluate(

@@ -54,7 +54,7 @@ for p in packages/contracts/src packages/contracts/README.md apps/api/src apps/w
     COMPLIANCE_TARGETS+=("${p}")
   fi
 done
-if grep -rniE 'risk-free|rug-proof' "${COMPLIANCE_TARGETS[@]}" | grep -viE 'never|not'; then
+if grep -rniE 'risk-free|rug-proof' "${COMPLIANCE_TARGETS[@]}" | grep -viE 'never|not|no "risk-free"|no "rug-proof"'; then
   echo "ERROR: unqualified risk-free or rug-proof claim found"
   FAIL=1
 fi

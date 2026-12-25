@@ -18,7 +18,7 @@ export default defineConfig({
 	],
 	server: {
 		fs: {
-			allow: ['../../packages/contracts']
+			allow: ['../../packages/contracts', '../../docs']
 		}
 	}
 });
