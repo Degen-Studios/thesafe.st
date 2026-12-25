@@ -168,6 +168,7 @@ mod multicall3_abi {
                 payable
                 returns (Result[] memory returnData);
 
+            function getBlockNumber() external view returns (uint256 blockNumber);
             function getCurrentBlockTimestamp() external view returns (uint256 timestamp);
         }
     }

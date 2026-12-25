@@ -106,6 +106,7 @@ where
 pub struct RpcCache {
     pub launch_telemetry: TtlCache<(u64, String), Value>,
     pub wallet_position: TtlCache<(u64, String, String), Value>,
+    pub verify_result: TtlCache<(u64, String), Value>,
 }
 
 impl RpcCache {
@@ -114,21 +115,24 @@ impl RpcCache {
         Self {
             launch_telemetry: TtlCache::new(ttl, max_entries),
             wallet_position: TtlCache::new(ttl, max_entries),
+            verify_result: TtlCache::new(ttl, max_entries),
         }
     }
 
-    /// Evicts cached live telemetry and wallet entries for a given `(chain_id, token)`.
+    /// Evicts cached live telemetry, wallet, and verification entries for `(chain_id, token)`.
     pub fn invalidate_token(&self, chain_id: u64, token: &str) {
         let norm = token.trim().to_ascii_lowercase();
         self.launch_telemetry
             .invalidate_where(|(cid, tok)| *cid == chain_id && tok == &norm);
         self.wallet_position
             .invalidate_where(|(cid, tok, _)| *cid == chain_id && tok == &norm);
+        self.verify_result
+            .invalidate_where(|(cid, tok)| *cid == chain_id && tok == &norm);
     }
 
     #[must_use]
     pub fn total_entries(&self) -> usize {
-        self.launch_telemetry.len() + self.wallet_position.len()
+        self.launch_telemetry.len() + self.wallet_position.len() + self.verify_result.len()
     }
 }
 

@@ -57,6 +57,8 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+				<a href="/verify" class="link-hover font-semibold text-primary">Verify</a>
+				<span class="text-base-content/30">|</span>
 				<a href="/whitepaper" class="link-hover font-semibold text-primary">Whitepaper</a>
 				<span class="text-base-content/30">|</span>
 				{#if activeManifest}

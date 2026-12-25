@@ -56,25 +56,11 @@
 		if (!manifest) return null;
 
 		const client = getPublicClient(targetChain);
-		const launchId = (await client.readContract({
-			address: manifest.contracts.siblingRegistry,
-			abi: ABIS.siblingRegistry,
-			functionName: 'launchIdByToken',
-			args: [tokenAddr]
-		})) as `0x${string}`;
-
-		if (
-			!launchId ||
-			launchId === '0x0000000000000000000000000000000000000000000000000000000000000000'
-		) {
-			return null;
-		}
-
 		const rec = (await client.readContract({
 			address: manifest.contracts.siblingRegistry,
 			abi: ABIS.siblingRegistry,
-			functionName: 'getLaunch',
-			args: [launchId]
+			functionName: 'getLaunchByToken',
+			args: [tokenAddr]
 		})) as {
 			token: Address;
 			curve: Address;
@@ -88,6 +74,15 @@
 			preset: number;
 			timestamp: bigint;
 		};
+
+		if (
+			!rec ||
+			rec.token === zeroAddress ||
+			rec.curve === zeroAddress ||
+			rec.token.toLowerCase() !== tokenAddr.toLowerCase()
+		) {
+			return null;
+		}
 
 		const [name, symbol, totalSupply, lockupPeriod, buyFee, sellFee, boundHook, isGraduated, ethRaised] =
 			(await Promise.all([
@@ -132,7 +127,7 @@
 
 		const launch: LaunchRow = {
 			chain_id: targetChain,
-			launch_id: launchId,
+			launch_id: 'on-chain-direct',
 			token: rec.token,
 			name,
 			symbol,
@@ -318,15 +313,23 @@
 	<a href="/" class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs">
 		&larr; All Launches
 	</a>
-	<button
-		class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
-		onclick={() => {
-			void loadAll();
-			void loadWalletState();
-		}}
-	>
-		Refresh On-Chain Proofs
-	</button>
+	<div class="flex flex-wrap items-center gap-2">
+		<a
+			href={`/verify?address=${encodeURIComponent(tokenParam)}&chain=${chainId}`}
+			class="btn btn-ghost btn-sm border border-primary/40 font-mono text-xs text-primary"
+		>
+			Open Public Verifier
+		</a>
+		<button
+			class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
+			onclick={() => {
+				void loadAll();
+				void loadWalletState();
+			}}
+		>
+			Refresh On-Chain Proofs
+		</button>
+	</div>
 </div>
 
 {#if loading && !detail}

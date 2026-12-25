@@ -1,0 +1,89 @@
+# TheSafe.st Genesis Platform Community Token Charter (Draft for Ratification)
+
+> **Status:** Pre-mainnet governance charter draft implementing [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
+> **Compliance Disclosure:** The Genesis SafeSuperToken is **rug-resistant** by verifiable on-chain design and is **never risk-free**. It is designed strictly for community governance, ecosystem growth, and platform utility, never as a risk-free asset or a passive profit-sharing or dividend instrument.
+
+---
+
+## Article I: "Eat Your Own Cooking" Protocol Invariants
+
+TheSafe.st will not issue a separate, looser-rule team financing or utility token with pre-minted allocations, weakened lockups, or bypassed whale walls. The platform's native community and governance token launches as **Token #1 (Genesis SafeSuperToken)** on audited **Base Mainnet (`8453`)** directly through the canonical, zero-admin `TokenFactory` under the exact same immutable safety invariants as every third-party launch:
+
+1. **Zero Pre-Mint & Fixed 1B Supply:** `1,000,000,000` tokens minted once into the immutable `BondingCurve` with zero team allocation and zero mint authority.
+2. **Per-Chain W1 Whale Wall & Opening Caps:** Permanent `1.00%` wallet cap, `0.50%` opening wallet cap, `0.25%` opening tx cap, `50 bps` per-block Base opening cap, and `3.00%` max single-trade spot price impact.
+3. **Hard Lot Lockup & Continuous Ramp:** Recommended **7-day** launcher hard lockup (within the immutable 3 to 14 day bounds), oldest-first bounded 32-bucket FIFO lot accounting, and permanent sellability after unlock (zero closing sale windows or relocks).
+4. **Sealed Uniswap V4 Liquidity:** Atomic graduation from `BondingCurve` into a full-range Uniswap V4 position NFT permanently custodied by the keyless `UniswapV4Adapter` (zero withdrawal, transfer, or reposition functions).
+5. **ETH-Only Creator & Ecosystem Inflows:** Creator fees (`0` to `2%`, paid strictly in ETH) and the 6-month declining Creator Fee Window flow to the `creatorPayoutAddress` (the deterministic `PLATFORM_TREASURY` Safe multisig). The team never accumulates or dumps fee tokens.
+6. **Live Accountability:** On-chain quarterly `BoostVault.postUpdate(bytes32)` updates and `CTOGovernor` 14-day TWAB accountability apply identically to the Genesis token.
+
+---
+
+## Article II: Strictly Bounded Governance Scope
+
+Long-term Genesis token holders (weighted by **14-day TWAB** with a **14-day minimum continuous holding age**, matching §7.4 `G3`) govern **additive platform-level surfaces only**:
+
+| Surface | Allowed Governance Actions | Funding / Execution Boundary |
+| --- | --- | --- |
+| **Ecosystem Growth & Grants** | Allocate ecosystem ETH budgets to independent security audits, bug bounties, creator grants, community growth campaigns, and scanner/wallet integrations. | Drawn exclusively from Genesis creator/ecosystem ETH inflows held in the public Safe multisig; **never** from any user token's T1 treasury, FDC, or LP. |
+| **Chain Admission & Roadmap Prioritization** | Signal priority order for candidate chain `§8.0` eligibility reviews (e.g., Robinhood Chain expansion, Solana SVM milestones, future EVM L2s) and opt-in future factory versions (such as a deferred `LotBridge`, §8.4). | New chain admission still requires a passing technical `§8.0` eligibility review; existing deployed factories remain immutable. |
+| **Creator SaaS Utility & Holder Perks** | Prioritize `§7.5` social attestation and marketing dashboard features; define TWAB-gated access tiers, attestation credits, or creator dashboard perks. | Off-chain SaaS utility only; never alters on-chain token fees or trading rules. |
+| **Genesis Creator Payout & Accountability** | Exercise standard `CTOGovernor` 14-day TWAB governance on the Genesis suite's `currentOwner` and timelocked (48h) `creatorPayoutAddress`. | Identical to every other SafeSuperToken launch. |
+
+---
+
+## Article III: Permanently Non-Governable Invariants
+
+No vote, quorum, supermajority, or multisig action by Genesis holders or the core team can ever modify, pause, or touch:
+
+- Any deployed third-party (or Genesis) `SafeSuperToken` contract, supply cap, whale wall, lockup schedule, or transfer rule.
+- Any `BondingCurve`, `UniswapV4Adapter`, `UniswapV2Adapter`, `SafeSuperHook`, `FeeDisbursementContract`, `AutonomousTreasury` (T1/T2/T3), or `BoostVault`.
+- The **buys-never-closed** invariant (§1.3).
+- Locked fee rates (`0.20%` Platform, `0.30%` POL, `0.10%` Holder Boost, `0.30%` Burn, `0` to `2%` Creator ETH fee).
+- Any entry already written to the append-only `SiblingRegistry`.
+
+Every token launched on TheSafe.st remains 100% sovereign and immutable regardless of platform governance outcomes.
+
+---
+
+## Article IV: Canonical v1 Chain Anchor
+
+Because v1 enforces separate per-chain supply with no bridging (§8.4), Genesis platform governance is anchored canonically on **Base Mainnet (`8453`)** so voting never depends on cross-chain bridges, relayers, or oracles. Any future sibling deployment on Robinhood Chain (`4663`) or Solana is recorded transparently in `SiblingRegistry` (§8.7) with explicit per-chain stats and does not combine voting power across unbridged chains.
+
+---
+
+## Article V: Proposal & TWAB Voting Process (Platform Growth)
+
+1. **Eligibility:** Proposal submission and voting require at least **14 days** of continuous holding age (`SafeSuperToken.minAgeMet(voter, snapshotTs)`), weighted by trailing **14-day TWAB** (`twabAt(voter, snapshotTs - 14 days, snapshotTs)`).
+2. **Thresholds (aligned with `CTOGovernor`):**
+   - Proposal submission threshold: `0.50%` of circulating supply TWAB (`50 bps`).
+   - Discussion window: minimum `72 hours` public review before snapshot.
+   - Voting window: `7 days` (`604,800` seconds).
+   - Quorum: `10.00%` of circulating supply TWAB (`1,000 bps`), simple majority `forVotes > againstVotes`.
+3. **Execution Transparency:** Passed ecosystem-grant proposals are executed by the public `PLATFORM_TREASURY` Safe multisig within `7 days` of vote close, with transaction hashes logged alongside quarterly `BoostVault.postUpdate(bytes32)` commitments.
+
+---
+
+## Article VI: Pre-Launch Parameter Ratification Checklist
+
+Complete and ratify every `[CONFIRM]` row before executing Step 7.2 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md):
+
+| Parameter | Recommended Default | Final Ratified Value |
+| --- | --- | --- |
+| **Network** | Base Mainnet (`8453`), Token #1 | Base Mainnet (`8453`) |
+| **Token Name** | `[CONFIRM]` (e.g., `TheSafest` / `SafeSuper`) | `[CONFIRM]` |
+| **Token Symbol** | `[CONFIRM]` (e.g., `$SAFEST`) | `[CONFIRM]` |
+| **Graduation Venue** | Uniswap V4 (`0`, primary) | Uniswap V4 |
+| **Curve Preset** | `Standard` (`3 ETH` virtual / `12 ETH` target) or `Deep` (`6 ETH` / `24 ETH`) | `[CONFIRM]` |
+| **Hard Lockup (`L1`)** | `7 days` (`604,800` seconds) | `[CONFIRM]` |
+| **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | `[CONFIRM]` |
+| **Creator Payout Address** | Deterministic `PLATFORM_TREASURY` Safe multisig | `[CONFIRM 0x...]` |
+| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | `[CONFIRM ETH]` |
+| **External Audit Sign-Off** | Completed on `v1.0.0-rc1` (`7b2cb80`) | `[PENDING AUDIT]` |
+
+---
+
+## Article VII: Compliance & Risk Disclosure
+
+- **Not Risk-Free:** Market price can fall to zero; liquidity can become thin; smart-contract and L2 sequencer risks remain even after independent audit.
+- **No Passive Profit Promise:** Holding the Genesis token does not grant ownership equity, revenue dividends, or guaranteed returns. Platform fees sustain infrastructure, sealed liquidity, and autonomous token mechanics as coded on-chain.
+- **Public Verification:** Immediately upon deployment, the Genesis token address will be verifiable strictly from on-chain state at `https://thesafe.st/verify` and `GET https://api.thesafe.st/api/v1/verify/8453/<genesis_address>`.
