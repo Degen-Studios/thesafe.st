@@ -6,6 +6,14 @@ stages:
   - test
   - fork
 
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+
 variables:
   FOUNDRY_PROFILE: "default"
   CARGO_TERM_COLOR: "always"
@@ -60,7 +68,6 @@ api:clippy-and-test:
   cache:
     key:
       files:
-        - Cargo.toml
         - apps/api/Cargo.toml
         - Cargo.lock
     paths:
@@ -87,9 +94,8 @@ web:check-and-build:
     paths:
       - apps/web/.pnpm-store/
   before_script:
-    - corepack enable
-    - corepack prepare pnpm@latest --activate
-    - pnpm config set store-dir apps/web/.pnpm-store
+    - npm install -g pnpm@12
+    - pnpm config set store-dir "${CI_PROJECT_DIR}/apps/web/.pnpm-store"
   script:
     - cd apps/web
     - pnpm install --frozen-lockfile
