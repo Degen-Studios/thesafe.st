@@ -27,7 +27,7 @@ hygiene:
   script:
     - bash scripts/check-hygiene.sh
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $MONITOR_ONLY == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $FULL_CI != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -60,7 +60,7 @@ contracts:build-and-test:
     paths:
       - packages/contracts/contract-sizes.txt
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $MONITOR_ONLY == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $FULL_CI != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -84,7 +84,7 @@ api:clippy-and-test:
     - cargo clippy --all-targets -- -D warnings
     - cargo test
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $MONITOR_ONLY == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $FULL_CI != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -110,7 +110,7 @@ web:check-and-build:
     - pnpm test:unit
     - pnpm build
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $MONITOR_ONLY == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $FULL_CI != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -141,7 +141,7 @@ web:e2e-playwright:
       - apps/web/playwright-report/
       - apps/web/test-results/
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $MONITOR_ONLY == "true"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $FULL_CI != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
@@ -171,9 +171,9 @@ contracts:fork-base:
     - export ROBINHOOD_RPC_URL="${ROBINHOOD_RPC_URL:-https://rpc.mainnet.chain.robinhood.com}"
     - forge test --match-path "test/fork/*" -vv
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $MONITOR_ONLY == "true"'
-      when: never
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $RUN_FORK == "true"'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
       allow_failure: true
