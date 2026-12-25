@@ -137,6 +137,7 @@ export interface WalletPositionResponse {
 	rampDiscountBps: number;
 	ctoMinAgeMet: boolean;
 	twab14d: string;
+	chainTimestamp?: string;
 	cohorts: BoostCohortView[];
 }
 

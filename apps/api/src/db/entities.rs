@@ -1,6 +1,32 @@
 // apps/api/src/db/entities.rs
 //! SeaORM 2.0 entity models aligned 1:1 with infrastructure/init-db.sql.
 
+use sea_orm::entity::prelude::BigDecimal;
+use serde::Serializer;
+
+/// Serializes PostgreSQL NUMERIC(78, 0) values as plain integer strings without
+/// scientific notation (e.g. "6000000000000000000" instead of "600e+16").
+pub fn serialize_plain_bigdecimal<S>(val: &BigDecimal, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    serializer.serialize_str(&val.to_plain_string())
+}
+
+/// Option wrapper for [`serialize_plain_bigdecimal`].
+pub fn serialize_opt_plain_bigdecimal<S>(
+    val: &Option<BigDecimal>,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    match val {
+        Some(v) => serializer.serialize_some(&v.to_plain_string()),
+        None => serializer.serialize_none(),
+    }
+}
+
 pub mod protocol_deployments {
     use sea_orm::entity::prelude::*;
     use serde::Serialize;
@@ -61,7 +87,9 @@ pub mod launches {
         pub graduated_at: Option<i64>,
         pub v4_pool_id: Option<String>,
         pub v2_pair: Option<String>,
+        #[serde(serialize_with = "crate::db::entities::serialize_plain_bigdecimal")]
         pub eth_raised: BigDecimal,
+        #[serde(serialize_with = "crate::db::entities::serialize_plain_bigdecimal")]
         pub volume_eth: BigDecimal,
         pub trade_count: i64,
         pub deployed_block: i64,
@@ -111,7 +139,9 @@ pub mod trades {
         pub token: String,
         pub side: String,
         pub trader: String,
+        #[serde(serialize_with = "crate::db::entities::serialize_plain_bigdecimal")]
         pub eth_amount: BigDecimal,
+        #[serde(serialize_with = "crate::db::entities::serialize_plain_bigdecimal")]
         pub token_amount: BigDecimal,
         pub impact_bps: i64,
         pub tx_hash: String,
@@ -166,6 +196,7 @@ pub mod boost_events {
         pub event_type: String,
         pub actor: Option<String>,
         pub epoch_or_quarter: Option<i64>,
+        #[serde(serialize_with = "crate::db::entities::serialize_opt_plain_bigdecimal")]
         pub amount: Option<BigDecimal>,
         pub payload: Json,
         pub tx_hash: String,

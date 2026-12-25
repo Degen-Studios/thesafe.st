@@ -3,7 +3,7 @@
 
 use std::str::FromStr;
 
-use alloy::primitives::Address;
+use alloy::primitives::{Address, U256};
 use alloy::providers::ProviderBuilder;
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -11,8 +11,9 @@ use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
 
 use crate::abi::{
-    AutonomousTreasury, BondingCurve, BoostVault, CTOGovernor, FeeDisbursementContract,
-    SafeSuperToken, SiblingRegistry, UniswapV2Adapter, UniswapV4Adapter,
+    MULTICALL3_ADDRESS, Multicall3, mc_call, mc_decode, AutonomousTreasury, BondingCurve,
+    BoostVault, CTOGovernor, FeeDisbursementContract, SafeSuperToken, SiblingRegistry,
+    TokenFactory, UniswapV2Adapter, UniswapV4Adapter,
 };
 use crate::config::chain_meta;
 use crate::db::entities::launches;
@@ -221,71 +222,196 @@ async fn fetch_live_telemetry(
     let boost_addr = Address::from_str(&launch.boost_vault).ok()?;
     let gov_addr = Address::from_str(&launch.governor).ok()?;
     let registry_addr = Address::from_str(manifest.contract("siblingRegistry")?).ok()?;
+    let factory_addr = Address::from_str(manifest.contract("tokenFactory")?).ok()?;
 
-    let registry = SiblingRegistry::new(registry_addr, &provider);
-    let token = SafeSuperToken::new(token_addr, &provider);
-    let curve = BondingCurve::new(curve_addr, &provider);
-    let fdc = FeeDisbursementContract::new(fdc_addr, &provider);
-    let treasury = AutonomousTreasury::new(treasury_addr, &provider);
-    let boost = BoostVault::new(boost_addr, &provider);
-    let gov = CTOGovernor::new(gov_addr, &provider);
+    let mc = Multicall3::new(MULTICALL3_ADDRESS, &provider);
+    let is_v4 = launch.venue == 0;
 
-    let registered = registry.isCurveForToken(curve_addr, token_addr).call().await.unwrap_or(false);
-    let total_supply = token.totalSupply().call().await.unwrap_or_default();
-    let graduated = curve.graduated().call().await.unwrap_or(launch.graduated);
-    let eth_raised = curve.ethRaised().call().await.unwrap_or_default();
-    let graduation_target = curve.graduationTarget().call().await.unwrap_or_default();
-    let virtual_eth = curve.virtualEthReserve().call().await.unwrap_or_default();
-    let virtual_tok = curve.virtualTokenReserve().call().await.unwrap_or_default();
-
-    let (lp_sealed, sealed_position_id) = if launch.venue == 0 {
-        let v4 = UniswapV4Adapter::new(adapter_addr, &provider);
-        let sealed = v4.isSealed().call().await.unwrap_or(false);
-        let pos_id = v4.sealedPositionId().call().await.ok().map(|v| v.to_string());
-        (sealed, pos_id)
+    // Every live read is batched into a single Multicall3.aggregate3 request so one
+    // page load costs one RPC round trip instead of ~28. Slot layout below:
+    //   0  registry.isCurveForToken      1  factory.hook
+    //   2  token.totalSupply             3  curve.graduated
+    //   4  curve.ethRaised               5  curve.graduationTarget
+    //   6  curve.virtualEthReserve       7  curve.virtualTokenReserve
+    //   8  adapter.isSealed              9  adapter.sealedPositionId (v4 venue only)
+    // then four FeeDisbursement, four AutonomousTreasury, five BoostVault (the last
+    // being quarterUpdateCount for quarter zero), and five CTOGovernor reads.
+    let mut calls = Vec::with_capacity(29);
+    calls.push(mc_call(
+        registry_addr,
+        SiblingRegistry::isCurveForTokenCall {
+            curve: curve_addr,
+            token: token_addr,
+        },
+    ));
+    calls.push(mc_call(factory_addr, TokenFactory::hookCall));
+    calls.push(mc_call(token_addr, SafeSuperToken::totalSupplyCall));
+    calls.push(mc_call(curve_addr, BondingCurve::graduatedCall));
+    calls.push(mc_call(curve_addr, BondingCurve::ethRaisedCall));
+    calls.push(mc_call(curve_addr, BondingCurve::graduationTargetCall));
+    calls.push(mc_call(curve_addr, BondingCurve::virtualEthReserveCall));
+    calls.push(mc_call(curve_addr, BondingCurve::virtualTokenReserveCall));
+    calls.push(if is_v4 {
+        mc_call(adapter_addr, UniswapV4Adapter::isSealedCall)
     } else {
-        let v2 = UniswapV2Adapter::new(adapter_addr, &provider);
-        let sealed = v2.isSealed().call().await.unwrap_or(false);
-        (sealed, None)
+        mc_call(adapter_addr, UniswapV2Adapter::isSealedCall)
+    });
+    if is_v4 {
+        calls.push(mc_call(adapter_addr, UniswapV4Adapter::sealedPositionIdCall));
+    }
+    let fdc_base = calls.len();
+    calls.push(mc_call(
+        fdc_addr,
+        FeeDisbursementContract::currentCreatorFeeWindowBpsCall,
+    ));
+    calls.push(mc_call(
+        fdc_addr,
+        FeeDisbursementContract::creatorEthBalanceCall,
+    ));
+    calls.push(mc_call(fdc_addr, FeeDisbursementContract::polEthBalanceCall));
+    calls.push(mc_call(fdc_addr, FeeDisbursementContract::polTokenBalanceCall));
+    let t_base = calls.len();
+    calls.push(mc_call(
+        treasury_addr,
+        AutonomousTreasury::isCircuitBreakerActiveCall,
+    ));
+    calls.push(mc_call(treasury_addr, AutonomousTreasury::pausedUntilCall));
+    calls.push(mc_call(treasury_addr, AutonomousTreasury::treasuryBalanceCall));
+    calls.push(mc_call(
+        treasury_addr,
+        AutonomousTreasury::lastActionTimestampCall,
+    ));
+    let b_base = calls.len();
+    calls.push(mc_call(boost_addr, BoostVault::holderBoostPoolCall));
+    calls.push(mc_call(boost_addr, BoostVault::creatorBonusPoolCall));
+    calls.push(mc_call(
+        boost_addr,
+        BoostVault::activeCreatorBoostWindowCall,
+    ));
+    calls.push(mc_call(
+        boost_addr,
+        BoostVault::quarterUpdateCountCall(U256::ZERO),
+    ));
+    calls.push(mc_call(boost_addr, BoostVault::veteranPausedCall));
+    let g_base = calls.len();
+    calls.push(mc_call(gov_addr, CTOGovernor::currentOwnerCall));
+    calls.push(mc_call(gov_addr, CTOGovernor::creatorPayoutAddressCall));
+    calls.push(mc_call(gov_addr, CTOGovernor::pendingPayoutAddressCall));
+    calls.push(mc_call(
+        gov_addr,
+        CTOGovernor::pendingPayoutExecuteAfterCall,
+    ));
+    calls.push(mc_call(gov_addr, CTOGovernor::proposalCountCall));
+
+    let results = match mc.aggregate3(calls).call().await {
+        Ok(res) => res,
+        Err(err) => {
+            tracing::warn!(error = %err, "multicall3 aggregate3 failed; launch telemetry unavailable");
+            return None;
+        }
     };
 
-    let fdc_window = fdc.currentCreatorFeeWindowBps().call().await.unwrap_or_default();
-    let fdc_creator_eth = fdc.creatorEthBalance().call().await.unwrap_or_default();
-    let fdc_pol_eth = fdc.polEthBalance().call().await.unwrap_or_default();
-    let fdc_pol_tok = fdc.polTokenBalance().call().await.unwrap_or_default();
+    let registered =
+        mc_decode::<SiblingRegistry::isCurveForTokenCall>(&results, 0).unwrap_or(false);
+    let bound_hook = mc_decode::<TokenFactory::hookCall>(&results, 1).unwrap_or(Address::ZERO);
+    let zero_admin = registered && !bound_hook.is_zero();
+    let total_supply =
+        mc_decode::<SafeSuperToken::totalSupplyCall>(&results, 2).unwrap_or_default();
+    let graduated =
+        mc_decode::<BondingCurve::graduatedCall>(&results, 3).unwrap_or(launch.graduated);
+    let eth_raised =
+        mc_decode::<BondingCurve::ethRaisedCall>(&results, 4).unwrap_or_default();
+    let graduation_target =
+        mc_decode::<BondingCurve::graduationTargetCall>(&results, 5).unwrap_or_default();
+    let virtual_eth =
+        mc_decode::<BondingCurve::virtualEthReserveCall>(&results, 6).unwrap_or_default();
+    let virtual_tok =
+        mc_decode::<BondingCurve::virtualTokenReserveCall>(&results, 7).unwrap_or_default();
 
-    let t2_active = treasury.isCircuitBreakerActive().call().await.unwrap_or(false);
-    let t2_until = treasury.pausedUntil().call().await.unwrap_or_default();
-    let t1_bal = treasury.treasuryBalance().call().await.unwrap_or_default();
-    let t1_last = treasury.lastActionTimestamp().call().await.unwrap_or_default();
+    let (lp_sealed, sealed_position_id) = if is_v4 {
+        let sealed = mc_decode::<UniswapV4Adapter::isSealedCall>(&results, 8).unwrap_or(false);
+        let pos_id =
+            mc_decode::<UniswapV4Adapter::sealedPositionIdCall>(&results, 9).map(|v| v.to_string());
+        (sealed, pos_id)
+    } else {
+        (
+            mc_decode::<UniswapV2Adapter::isSealedCall>(&results, 8).unwrap_or(false),
+            None,
+        )
+    };
 
-    let holder_pool = boost.holderBoostPool().call().await.unwrap_or_default();
-    let creator_pool = boost.creatorBonusPool().call().await.unwrap_or_default();
-    let (active_q, active_bps) = boost
-        .activeCreatorBoostWindow()
-        .call()
-        .await
-        .map(|r| (r.quarterIndex, r.boostBps))
+    let fdc_window =
+        mc_decode::<FeeDisbursementContract::currentCreatorFeeWindowBpsCall>(&results, fdc_base)
+            .unwrap_or_default();
+    let fdc_creator_eth =
+        mc_decode::<FeeDisbursementContract::creatorEthBalanceCall>(&results, fdc_base + 1)
+            .unwrap_or_default();
+    let fdc_pol_eth =
+        mc_decode::<FeeDisbursementContract::polEthBalanceCall>(&results, fdc_base + 2)
+            .unwrap_or_default();
+    let fdc_pol_tok =
+        mc_decode::<FeeDisbursementContract::polTokenBalanceCall>(&results, fdc_base + 3)
+            .unwrap_or_default();
+
+    let t2_active =
+        mc_decode::<AutonomousTreasury::isCircuitBreakerActiveCall>(&results, t_base)
+            .unwrap_or(false);
+    let t2_until =
+        mc_decode::<AutonomousTreasury::pausedUntilCall>(&results, t_base + 1).unwrap_or_default();
+    let t1_bal =
+        mc_decode::<AutonomousTreasury::treasuryBalanceCall>(&results, t_base + 2)
+            .unwrap_or_default();
+    let t1_last =
+        mc_decode::<AutonomousTreasury::lastActionTimestampCall>(&results, t_base + 3)
+            .unwrap_or_default();
+
+    let holder_pool = mc_decode::<BoostVault::holderBoostPoolCall>(&results, b_base)
         .unwrap_or_default();
-    let q_updates = boost.quarterUpdateCount(active_q).call().await.unwrap_or_default();
-    let vet_paused = boost.veteranPaused().call().await.unwrap_or(false);
+    let creator_pool = mc_decode::<BoostVault::creatorBonusPoolCall>(&results, b_base + 1)
+        .unwrap_or_default();
+    let (active_q, active_bps) =
+        mc_decode::<BoostVault::activeCreatorBoostWindowCall>(&results, b_base + 2)
+            .map(|r| (r.quarterIndex, r.boostBps))
+            .unwrap_or_default();
+    // quarterUpdateCount for the active quarter is only re-read when the window has
+    // rolled past quarter zero, which the batch already covers; that keeps this at
+    // one extra RPC call only in the rare late-quarter case.
+    let mut q_updates =
+        mc_decode::<BoostVault::quarterUpdateCountCall>(&results, b_base + 3).unwrap_or_default();
+    if active_q != U256::ZERO
+        && let Ok(count) = BoostVault::new(boost_addr, &provider)
+            .quarterUpdateCount(active_q)
+            .call()
+            .await
+    {
+        q_updates = count;
+    }
+    let vet_paused = mc_decode::<BoostVault::veteranPausedCall>(&results, b_base + 4)
+        .unwrap_or(false);
 
-    let owner = gov.currentOwner().call().await.unwrap_or(Address::ZERO);
-    let payout = gov.creatorPayoutAddress().call().await.unwrap_or(Address::ZERO);
-    let pending_payout = gov.pendingPayoutAddress().call().await.unwrap_or(Address::ZERO);
-    let pending_after = gov.pendingPayoutExecuteAfter().call().await.unwrap_or_default();
-    let prop_count = gov.proposalCount().call().await.unwrap_or_default();
+    let owner = mc_decode::<CTOGovernor::currentOwnerCall>(&results, g_base)
+        .unwrap_or(Address::ZERO);
+    let payout = mc_decode::<CTOGovernor::creatorPayoutAddressCall>(&results, g_base + 1)
+        .unwrap_or(Address::ZERO);
+    let pending_payout =
+        mc_decode::<CTOGovernor::pendingPayoutAddressCall>(&results, g_base + 2)
+            .unwrap_or(Address::ZERO);
+    let pending_after =
+        mc_decode::<CTOGovernor::pendingPayoutExecuteAfterCall>(&results, g_base + 3)
+            .unwrap_or_default();
+    let prop_count =
+        mc_decode::<CTOGovernor::proposalCountCall>(&results, g_base + 4).unwrap_or_default();
 
-    let fixed_supply_ok = total_supply.to_string() == "1000000000000000000000000000";
+    let fixed_supply_ok = is_valid_fixed_supply(total_supply);
 
     let safety = SafetyVerification {
-        classification: "rug-resistant",
+        classification: "rug_resistant_verified",
         registered_in_sibling_registry: registered,
         fixed_supply_verified: fixed_supply_ok,
         total_supply: total_supply.to_string(),
         lp_sealed,
         sealed_position_id,
-        zero_admin_factory: registered,
+        zero_admin_factory: zero_admin,
         whale_wall_bps: 100,
         max_price_impact_bps: 300,
         t2_circuit_breaker_active: t2_active,
@@ -319,4 +445,45 @@ async fn fetch_live_telemetry(
     };
 
     Some((safety, telemetry))
+}
+
+/// Fixed supply is verified when total supply is non-zero and at most 1B tokens
+/// (1_000_000_000 * 10^18 wei). The 0.30% direct burn on every trade reduces
+/// total supply over time, so exact equality against the initial cap would fail
+/// for any traded token; any value in (0, 1B] still proves the cap was honored.
+fn is_valid_fixed_supply(total_supply: U256) -> bool {
+    !total_supply.is_zero() && total_supply <= U256::from(1_000_000_000u128) * U256::from(10u128.pow(18))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn one_billion_tokens() -> U256 {
+        U256::from(1_000_000_000u128) * U256::from(10u128.pow(18))
+    }
+
+    #[test]
+    fn fixed_supply_at_exact_one_billion_passes() {
+        assert!(is_valid_fixed_supply(one_billion_tokens()));
+    }
+
+    #[test]
+    fn fixed_supply_below_one_billion_after_burn_passes() {
+        // Simulates post-burn supply: 1B minus the 0.30% direct burn on one trade.
+        let post_burn = one_billion_tokens() - one_billion_tokens() / U256::from(1000u32) * U256::from(3u32);
+        assert!(is_valid_fixed_supply(post_burn));
+        assert!(post_burn < one_billion_tokens());
+    }
+
+    #[test]
+    fn fixed_supply_zero_fails() {
+        assert!(!is_valid_fixed_supply(U256::ZERO));
+    }
+
+    #[test]
+    fn fixed_supply_above_one_billion_fails() {
+        let over_cap = one_billion_tokens() + U256::from(1u128);
+        assert!(!is_valid_fixed_supply(over_cap));
+    }
 }

@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::time::Duration;
 
+use alloy::eips::BlockNumberOrTag;
 use alloy::primitives::{Address, B256, U256};
 use alloy::providers::{Provider, ProviderBuilder};
 use alloy::rpc::types::Filter;
@@ -62,7 +63,15 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
     let factory_addr = parse_addr(manifest.required_contract("tokenFactory")?)?;
 
     // Sync launches directly via SiblingRegistry enumeration in case public RPCs pruned logs.
-    sync_registry_launches(state, &provider, chain_id, registry_addr).await?;
+    let launch_count = sync_registry_launches(state, &provider, chain_id, registry_addr).await?;
+
+    // A fresh database with no registered launches has nothing to scan yet; jump the
+    // cursor to the safe head instead of burning hundreds of RPC calls on empty
+    // pre-launch history block by block.
+    if launch_count == 0 && cursor <= safe_head {
+        repo::update_last_indexed_block(db, chain_id_i64, i64::try_from(safe_head)?).await?;
+        return Ok(());
+    }
 
     if cursor > safe_head {
         return Ok(());
@@ -111,6 +120,9 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
                 }
             }
 
+            // Some RPC providers omit block_timestamp on eth_getLogs results; memoize
+            // resolved timestamps per chunk so repeat blocks cost one extra RPC call.
+            let mut block_ts_cache: HashMap<u64, u64> = HashMap::new();
             for batch in addresses.chunks(120) {
                 let suite_filter = Filter::new()
                     .address(batch.to_vec())
@@ -119,7 +131,29 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
                 let logs = provider.get_logs(&suite_filter).await.context("suite get_logs")?;
                 for log in logs {
                     if let Some((token, role)) = lookup.get(&log.address()) {
-                        handle_suite_log(state, chain_id, token, *role, &log).await?;
+                        let resolved_block_ts = match log.block_timestamp {
+                            Some(ts) => ts,
+                            None => {
+                                resolve_block_timestamp(
+                                    &provider,
+                                    &mut block_ts_cache,
+                                    log.block_number.unwrap_or(0),
+                                )
+                                .await?
+                            }
+                        };
+                        // For Curve logs the emitting address is the suite's bonding curve.
+                        handle_suite_log(
+                            state,
+                            &provider,
+                            chain_id,
+                            token,
+                            *role,
+                            log.address(),
+                            &log,
+                            resolved_block_ts,
+                        )
+                        .await?;
                     }
                 }
             }
@@ -132,14 +166,35 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
     Ok(())
 }
 
+/// Resolves a missing log.block_timestamp from the chain, memoized per chunk so
+/// many logs within the same block cost only one extra RPC call.
+async fn resolve_block_timestamp<P: Provider>(
+    provider: &P,
+    cache: &mut HashMap<u64, u64>,
+    block_num: u64,
+) -> Result<u64> {
+    if let Some(ts) = cache.get(&block_num) {
+        return Ok(*ts);
+    }
+    let block = provider
+        .get_block_by_number(BlockNumberOrTag::Number(block_num))
+        .await
+        .context("get_block_by_number")?;
+    let ts = block.map(|b| b.header.timestamp).unwrap_or(0);
+    cache.insert(block_num, ts);
+    Ok(ts)
+}
+
+/// Enumerates SiblingRegistry launches into the database; returns the on-chain
+/// launchCount so the caller can skip empty pre-launch history on fresh databases.
 async fn sync_registry_launches<P: Provider>(
     state: &AppState,
     provider: &P,
     chain_id: u64,
     registry_addr: Address,
-) -> Result<()> {
+) -> Result<usize> {
     let Some(db) = state.db.as_ref() else {
-        return Ok(());
+        return Ok(0);
     };
     let registry = SiblingRegistry::new(registry_addr, provider);
     let count_u256 = registry
@@ -149,12 +204,12 @@ async fn sync_registry_launches<P: Provider>(
         .context("registry.launchCount")?;
     let count = usize::try_from(count_u256).unwrap_or(0);
     if count == 0 {
-        return Ok(());
+        return Ok(0);
     }
 
     let existing = repo::list_tracked_suites(db, i64::try_from(chain_id)?).await?;
     if existing.len() >= count {
-        return Ok(());
+        return Ok(count);
     }
 
     let known_ids: HashSet<String> = existing.into_iter().map(|l| l.launch_id).collect();
@@ -166,7 +221,7 @@ async fn sync_registry_launches<P: Provider>(
         }
         hydrate_and_store_launch(state, provider, chain_id, registry_addr, launch_id, 0).await?;
     }
-    Ok(())
+    Ok(count)
 }
 
 /// Fetches immutable suite parameters on-chain via SiblingRegistry + SafeSuperToken and stores them.

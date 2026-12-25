@@ -69,14 +69,27 @@
 			return null;
 		}
 
-		const [rec, name, symbol, totalSupply, lockupPeriod, buyFee, sellFee, graduated, ethRaised] =
+		const rec = (await client.readContract({
+			address: manifest.contracts.siblingRegistry,
+			abi: ABIS.siblingRegistry,
+			functionName: 'getLaunch',
+			args: [launchId]
+		})) as {
+			token: Address;
+			curve: Address;
+			lpAdapter: Address;
+			feeDisbursement: Address;
+			treasury: Address;
+			boostVault: Address;
+			governor: Address;
+			deployer: Address;
+			venue: number;
+			preset: number;
+			timestamp: bigint;
+		};
+
+		const [name, symbol, totalSupply, lockupPeriod, buyFee, sellFee, boundHook, isGraduated, ethRaised] =
 			(await Promise.all([
-				client.readContract({
-					address: manifest.contracts.siblingRegistry,
-					abi: ABIS.siblingRegistry,
-					functionName: 'getLaunch',
-					args: [launchId]
-				}),
 				client.readContract({ address: tokenAddr, abi: ABIS.safeSuperToken, functionName: 'name' }),
 				client.readContract({ address: tokenAddr, abi: ABIS.safeSuperToken, functionName: 'symbol' }),
 				client.readContract({
@@ -104,30 +117,17 @@
 					abi: ABIS.tokenFactory,
 					functionName: 'hook'
 				}),
-				Promise.resolve(0n)
-			])) as [
-				{
-					token: Address;
-					curve: Address;
-					lpAdapter: Address;
-					feeDisbursement: Address;
-					treasury: Address;
-					boostVault: Address;
-					governor: Address;
-					deployer: Address;
-					venue: number;
-					preset: number;
-					timestamp: bigint;
-				},
-				string,
-				string,
-				bigint,
-				bigint,
-				number,
-				number,
-				Address,
-				bigint
-			];
+				client.readContract({
+					address: rec.curve,
+					abi: ABIS.bondingCurve,
+					functionName: 'graduated'
+				}),
+				client.readContract({
+					address: rec.curve,
+					abi: ABIS.bondingCurve,
+					functionName: 'ethRaised'
+				})
+			])) as [string, string, bigint, bigint, number, number, Address, boolean, bigint];
 
 		const launch: LaunchRow = {
 			chain_id: targetChain,
@@ -147,7 +147,7 @@
 			lockup_period: Number(lockupPeriod),
 			buy_creator_fee_bps: Number(buyFee),
 			sell_creator_fee_bps: Number(sellFee),
-			graduated: false,
+			graduated: isGraduated,
 			graduated_at: null,
 			v4_pool_id: null,
 			v2_pair: null,
@@ -168,7 +168,7 @@
 				totalSupply: totalSupply.toString(),
 				lpSealed: false,
 				sealedPositionId: null,
-				zeroAdminFactory: graduated !== zeroAddress,
+				zeroAdminFactory: boundHook !== zeroAddress,
 				whaleWallBps: 100,
 				maxPriceImpactBps: 300,
 				t2CircuitBreakerActive: false,

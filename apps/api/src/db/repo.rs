@@ -232,7 +232,9 @@ pub struct NewTrade<'a> {
     pub block_timestamp: i64,
 }
 
-/// Inserts a trade idempotently; updates launch volume, eth_raised, and trade_count only when newly inserted.
+/// Inserts a trade idempotently; updates launch volume and trade_count only when newly inserted.
+/// eth_raised is not accumulated here: the bonding curve applies burns and fees, so the
+/// exact on-chain value is read back by the indexer via set_launch_eth_raised.
 pub async fn record_trade_and_update_stats(
     db: &DatabaseConnection,
     trade: NewTrade<'_>,
@@ -271,29 +273,40 @@ pub async fn record_trade_and_update_stats(
 
     let inserted = matches!(res, sea_orm::TryInsertResult::Inserted(_));
     if inserted {
-        let mut update = launches::Entity::update_many()
+        launches::Entity::update_many()
             .col_expr(
                 launches::Column::VolumeEth,
-                Expr::col(launches::Column::VolumeEth).add(Expr::value(trade.eth_amount.clone())),
+                Expr::col(launches::Column::VolumeEth).add(Expr::value(trade.eth_amount)),
             )
             .col_expr(
                 launches::Column::TradeCount,
                 Expr::col(launches::Column::TradeCount).add(1),
             )
             .filter(launches::Column::ChainId.eq(trade.chain_id))
-            .filter(launches::Column::Token.eq(token_norm));
-
-        if trade.side.eq_ignore_ascii_case("buy") {
-            update = update.col_expr(
-                launches::Column::EthRaised,
-                Expr::col(launches::Column::EthRaised).add(Expr::value(trade.eth_amount)),
-            );
-        }
-        update.exec(&txn).await?;
+            .filter(launches::Column::Token.eq(token_norm))
+            .exec(&txn)
+            .await?;
     }
 
     txn.commit().await?;
     Ok(inserted)
+}
+
+/// Persists the exact on-chain eth_raised for a launch, read back from the
+/// bonding curve after a trade so burns and fees are reflected precisely.
+pub async fn set_launch_eth_raised(
+    db: &DatabaseConnection,
+    chain_id: i64,
+    token: &str,
+    eth_raised: BigDecimal,
+) -> Result<()> {
+    launches::Entity::update_many()
+        .col_expr(launches::Column::EthRaised, Expr::value(eth_raised))
+        .filter(launches::Column::ChainId.eq(chain_id))
+        .filter(launches::Column::Token.eq(normalize_hex(token)))
+        .exec(db)
+        .await?;
+    Ok(())
 }
 
 pub async fn insert_external_sibling(

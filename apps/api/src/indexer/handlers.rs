@@ -6,7 +6,7 @@ use alloy::providers::Provider;
 use alloy::rpc::types::Log;
 use alloy::sol_types::SolEvent;
 use anyhow::Result;
-use sea_orm::ActiveValue;
+use sea_orm::{ActiveValue, DatabaseConnection};
 use serde_json::json;
 
 use crate::abi::{
@@ -103,12 +103,16 @@ pub async fn handle_singleton_log<P: Provider>(
     Ok(())
 }
 
-pub async fn handle_suite_log(
+#[allow(clippy::too_many_arguments)]
+pub async fn handle_suite_log<P: Provider>(
     state: &AppState,
+    provider: &P,
     chain_id: u64,
     token: &str,
     role: SuiteRole,
+    curve_addr: Address,
     log: &Log,
+    resolved_block_ts: u64,
 ) -> Result<()> {
     let Some(topic0) = log.topic0() else {
         return Ok(());
@@ -120,12 +124,14 @@ pub async fn handle_suite_log(
         block_num: log.block_number.unwrap_or(0),
         block_num_i64: i64::try_from(log.block_number.unwrap_or(0))?,
         log_index: i64::try_from(log.log_index.unwrap_or(0))?,
-        block_ts: i64::try_from(log.block_timestamp.unwrap_or(0))?,
+        block_ts: i64::try_from(resolved_block_ts)?,
         tx_hash: normalize_hex(&log.transaction_hash.map(fmt_b256).unwrap_or_default()),
     };
 
     match role {
-        SuiteRole::Curve => handle_curve_log(state, &meta, topic0, log).await?,
+        SuiteRole::Curve => {
+            handle_curve_log(state, provider, curve_addr, &meta, topic0, log).await?
+        }
         SuiteRole::LpAdapter => handle_adapter_log(state, &meta, topic0, log).await?,
         SuiteRole::Fdc => handle_fdc_log(state, &meta, topic0, log).await?,
         SuiteRole::Treasury => handle_treasury_log(state, &meta, topic0, log).await?,
@@ -146,8 +152,10 @@ struct LogMeta<'a> {
     tx_hash: String,
 }
 
-async fn handle_curve_log(
+async fn handle_curve_log<P: Provider>(
     state: &AppState,
+    provider: &P,
+    curve_addr: Address,
     meta: &LogMeta<'_>,
     topic0: &B256,
     log: &Log,
@@ -177,6 +185,7 @@ async fn handle_curve_log(
             },
         )
         .await?;
+        refresh_curve_eth_raised(db, provider, curve_addr, meta).await?;
         if inserted {
             state
                 .events
@@ -218,6 +227,7 @@ async fn handle_curve_log(
             },
         )
         .await?;
+        refresh_curve_eth_raised(db, provider, curve_addr, meta).await?;
         if inserted {
             state
                 .events
@@ -265,6 +275,27 @@ async fn handle_curve_log(
                 }),
             })
             .await;
+    }
+    Ok(())
+}
+
+/// Reads the authoritative eth_raised from the bonding curve and persists it.
+/// The curve burns 0.30% directly on trades, so accumulated off-chain totals
+/// drift; a failed read is skipped and retried on the next poll.
+async fn refresh_curve_eth_raised<P: Provider>(
+    db: &DatabaseConnection,
+    provider: &P,
+    curve_addr: Address,
+    meta: &LogMeta<'_>,
+) -> Result<()> {
+    if let Ok(raised) = BondingCurve::new(curve_addr, provider).ethRaised().call().await {
+        repo::set_launch_eth_raised(
+            db,
+            meta.chain_id_i64,
+            meta.token,
+            u256_to_bigdecimal(raised),
+        )
+        .await?;
     }
     Ok(())
 }

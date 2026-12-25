@@ -27,6 +27,26 @@ All 8 v1 protocol singleton contracts are deployed at block `76276149` and verif
 | `TreasuryDeployer` | `0x4099bD39A30D1Ef29cF6Fa21D6E4873D146a154a` | [BaseScan](https://sepolia.basescan.org/address/0x4099bD39A30D1Ef29cF6Fa21D6E4873D146a154a#code) |
 | `GovernanceDeployer` | `0x14d4Dc7c0227eb13040c72d4ffB99A2F4b4d851a` | [BaseScan](https://sepolia.basescan.org/address/0x14d4Dc7c0227eb13040c72d4ffB99A2F4b4d851a#code) |
 
+### Live Genesis Suite `#0`: SafeTest Genesis (`STGEN`)
+
+Launched end-to-end through the SvelteKit `/launch` UI via MetaMask on Base Sepolia (`84532`) with `Micro` (`6 ETH`) preset, 3-day lockup ramp, `1.00%`/`1.00%` creator fees, and `Uniswap V4` graduation venue (`launchId`: `0xe9c5bf5563c4808dd5cce7cbb9ca9652c773b853653b749696572d0902b8903c`, block `76433501`):
+
+| Suite Contract | Address | Explorer |
+| --- | --- | --- |
+| `SafeSuperToken` (`STGEN`) | `0x277519005Bd20f57686C081C8f6D2bc87a64fC7a` | [BaseScan](https://sepolia.basescan.org/address/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a) |
+| `BondingCurve` | `0xa4703a291Ef9dEA6c8BA27833649ed723c4b5b55` | [BaseScan](https://sepolia.basescan.org/address/0xa4703a291Ef9dEA6c8BA27833649ed723c4b5b55) |
+| `UniswapV4Adapter` | `0x4D4aC6BD3532d184B177C0C34ccec316170baB17` | [BaseScan](https://sepolia.basescan.org/address/0x4D4aC6BD3532d184B177C0C34ccec316170baB17) |
+| `FeeDisbursementContract` (FDC) | `0xf03566CfC83D85d6329119Bb9E0528bA1C3756Bd` | [BaseScan](https://sepolia.basescan.org/address/0xf03566CfC83D85d6329119Bb9E0528bA1C3756Bd) |
+| `AutonomousTreasury` (T1) | `0x333AE31478Bc2ba77932C3BEC869b62BF18A4826` | [BaseScan](https://sepolia.basescan.org/address/0x333AE31478Bc2ba77932C3BEC869b62BF18A4826) |
+| `BoostVault` | `0x7b259FeBa4634f2Cd6840e8B449Ee60F069AB1b7` | [BaseScan](https://sepolia.basescan.org/address/0x7b259FeBa4634f2Cd6840e8B449Ee60F069AB1b7) |
+| `CTOGovernor` | `0xD5f34D44a00cC92c4fCAfA3c73E83Daa8683c26B` | [BaseScan](https://sepolia.basescan.org/address/0xD5f34D44a00cC92c4fCAfA3c73E83Daa8683c26B) |
+
+Verified live Base Sepolia transactions:
+- Genesis launch + `0.002 ETH` atomic initial buy: [`0x7839f761...`](https://sepolia.basescan.org/tx/0x7839f761253a98893026fcfc761cb317d559106439fd5e4af523efc79ecfe88a)
+- Follow-up `0.002 ETH` bonding curve buy: [`0x847e8001...`](https://sepolia.basescan.org/tx/0x847e800142d9534742fec89246db3c32388d4bac32fe707260d49701a311a7a4)
+- `BoostVault.postUpdate("SafeTest Genesis v1 live on Base Sepolia")`: [`0xffa287ca...`](https://sepolia.basescan.org/tx/0xffa287caa70ae200ebe36c18115bad5ca4fecdb7e1eaf2afa8a9c8bcbee3e39e)
+- `CTOGovernor.queuePayoutAddress` (48-hour timelock): [`0x4bf42ca4...`](https://sepolia.basescan.org/tx/0x4bf42ca42447b51c2e503d17741fb2c48bf242ef2eebc5e041037285a5b322ae)
+
 ## Core Protocol Invariants
 
 - **Fixed 1B Supply, Zero Mint:** Every `SafeSuperToken` mints `1,000,000,000` tokens once at construction with a direct `0.30%` burn on trades and zero mint authority.
@@ -68,9 +88,11 @@ Key API routes:
 - `GET /api/v1/launches/{chain_id}/{token}/{trades|liquidity|boost|governance}`
 - `GET /api/v1/events/stream` (Server-Sent Events with 15s keep-alive)
 
-Note: Base Sepolia's public RPC (`https://sepolia.base.org`) enforces a 200-block `eth_getLogs` range cap; `LOG_CHUNK_SIZE` defaults to `180`.
+Note: Base Sepolia's public RPC (`https://sepolia.base.org`) enforces a 200-block `eth_getLogs` range cap (`LOG_CHUNK_SIZE` defaults to `180`). Live token telemetry and wallet position endpoints batch their on-chain reads through canonical `Multicall3` (`0xcA11bde05977b3631167028862bE2a173976CA11`) for atomic single-block snapshots and low RPC request volume.
 
 ### 3. SvelteKit Frontend (`apps/web/`)
+
+Features EIP-6963 multi-wallet discovery (selecting directly among MetaMask, Phantom, Rabby, or other installed wallets without `window.ethereum` collisions), live `TokenFactory.predictSuite()` CREATE2 address previews, EIP-7825 gas-cap protection on launch deployment, opening-phase and lockup sell guards, 48-hour Birthday Boost commit-reveal UI, and full `ProtocolActionsPanel` controls (`FDC.collect`, `FDC.addSealedLiquidity`, `FDC.withdrawCreatorEth`, `AutonomousTreasury.executeTreasuryAction`, `AutonomousTreasury.pokeCircuitBreaker`, `BoostVault.postUpdate`, `BoostVault.claimVestedCreatorBonus`, `BoostVault.sweepExpiredEpoch`, and `CTOGovernor` payout timelock queue/execute plus community takeover propose/vote/execute).
 
 ```bash
 cd apps/web
@@ -84,8 +106,9 @@ pnpm run cf:build # Cloudflare cf CLI build using cloudflare.config.ts
 
 ## Verification & CI Pipeline
 
-GitLab CI (`.gitlab-ci.yml`) runs four automated gates on every branch and merge request:
+GitLab CI (`.gitlab-ci.yml`) runs four automated gates on every branch and merge request, plus a manual live-fork job:
 1. `hygiene`: `bash scripts/check-hygiene.sh`
 2. `contracts:build-and-test`: `forge build --sizes` and `forge test --no-match-path "test/fork/*"`
 3. `api:clippy-and-test`: `cargo clippy --all-targets -- -D warnings` and `cargo test`
 4. `web:check-and-build`: `pnpm install --frozen-lockfile && pnpm check && pnpm build`
+5. `contracts:fork-base` (manual): full lifecycle fork validation against live Base Mainnet (V2 + V4 graduation) and the deployed Base Sepolia (`84532`) singleton contracts (`cd packages/contracts && forge test --match-path "test/fork/LiveBaseFork.t.sol"`).
