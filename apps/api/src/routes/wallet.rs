@@ -1,0 +1,195 @@
+// apps/api/src/routes/wallet.rs
+//! Live on-chain holder vault, lockup ramp, TWAB tenure, and Birthday Boost cohort endpoint.
+
+use std::str::FromStr;
+
+use alloy::primitives::{Address, U256};
+use alloy::providers::ProviderBuilder;
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::response::IntoResponse;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+
+use crate::abi::{BoostVault, SafeSuperToken};
+use crate::config::chain_meta;
+use crate::db::repo::{self, normalize_hex};
+use crate::routes::ApiError;
+use crate::state::AppState;
+
+const BOOST_COHORT_SECONDS: u64 = 30 * 86_400;
+
+#[derive(Debug, Deserialize)]
+pub struct WalletPath {
+    pub chain_id: u64,
+    pub token: String,
+    pub address: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoostCohortView {
+    pub epoch_id: u64,
+    pub cohort_balance: String,
+    pub window_start: String,
+    pub window_end: String,
+    pub committed: bool,
+    pub claimed: bool,
+    pub forfeited: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WalletPositionResponse {
+    pub chain_id: u64,
+    pub token: String,
+    pub address: String,
+    pub total_balance: String,
+    pub free_balance: String,
+    pub sellable_balance: String,
+    pub locked_balance: String,
+    pub unlocked_percent_bps: u64,
+    pub active_bucket_count: String,
+    pub lockup_period_seconds: String,
+    pub tenure_seconds: String,
+    pub ramp_discount_bps: u64,
+    pub cto_min_age_met: bool,
+    pub twab_14d: String,
+    pub cohorts: Vec<BoostCohortView>,
+}
+
+/// GET /api/v1/launches/{chain_id}/{token}/wallet/{address}
+pub async fn get_wallet_position(
+    State(state): State<AppState>,
+    Path(path): Path<WalletPath>,
+) -> Result<impl IntoResponse, ApiError> {
+    let token_addr = Address::from_str(&path.token)
+        .map_err(|_| ApiError::BadRequest("invalid token EVM address".into()))?;
+    let holder_addr = Address::from_str(&path.address)
+        .map_err(|_| ApiError::BadRequest("invalid wallet EVM address".into()))?;
+    let chain_id_i64 = i64::try_from(path.chain_id)
+        .map_err(|_| ApiError::BadRequest("invalid chain_id".into()))?;
+
+    let rpc_url = chain_meta(path.chain_id)
+        .and_then(|m| m.rpc_url())
+        .ok_or_else(|| ApiError::NotFound(format!("unsupported chain {}", path.chain_id)))?;
+
+    let provider = ProviderBuilder::new().connect_http(
+        rpc_url
+            .parse()
+            .map_err(|_| ApiError::Internal("invalid chain RPC URL".into()))?,
+    );
+
+    let token = SafeSuperToken::new(token_addr, &provider);
+
+    // Resolve boostVault address from DB when available, otherwise directly from token.boostVault().
+    let boost_addr = if let Some(db) = state.db.as_ref() {
+        let token_hex = normalize_hex(&format!("{token_addr:#x}"));
+        match repo::get_launch_by_token(db, chain_id_i64, &token_hex).await? {
+            Some(launch) => Address::from_str(&launch.boost_vault).unwrap_or(Address::ZERO),
+            None => token.boostVault().call().await.unwrap_or(Address::ZERO),
+        }
+    } else {
+        token.boostVault().call().await.unwrap_or(Address::ZERO)
+    };
+
+    let total_balance = token.balanceOf(holder_addr).call().await.unwrap_or_default();
+    let free_balance = token.freeBalanceOf(holder_addr).call().await.unwrap_or_default();
+    let sellable_balance = token
+        .sellableBalanceOf(holder_addr)
+        .call()
+        .await
+        .unwrap_or_default();
+    let locked_balance = total_balance.saturating_sub(sellable_balance);
+    let bucket_count = token.bucketCountOf(holder_addr).call().await.unwrap_or_default();
+    let lockup_period = token.lockupPeriod().call().await.unwrap_or_default();
+    let tenure = token.tenureOf(holder_addr).call().await.unwrap_or_default();
+    let launch_ts = token.launchTimestamp().call().await.unwrap_or_default();
+
+    let now_ts = u64::try_from(Utc::now().timestamp().max(0)).unwrap_or(0);
+    let start_14d = now_ts.saturating_sub(14 * 86_400);
+    let cto_min_age_met = token
+        .minAgeMet(holder_addr, U256::from(now_ts))
+        .call()
+        .await
+        .unwrap_or(false);
+    let twab_14d = token
+        .twabAt(holder_addr, U256::from(start_14d), U256::from(now_ts))
+        .call()
+        .await
+        .unwrap_or_default();
+
+    // Unlocked percentage in bps (0..=10000)
+    let unlocked_percent_bps = if total_balance.is_zero() {
+        10_000
+    } else {
+        let scaled = sellable_balance.saturating_mul(U256::from(10_000)) / total_balance;
+        u64::try_from(scaled).unwrap_or(10_000).min(10_000)
+    };
+
+    // TWAB tenure shortens the linear unlock ramp linearly up to 50% (5000 bps) at 2 * lockupPeriod.
+    let two_lockup = lockup_period.saturating_mul(U256::from(2));
+    let ramp_discount_bps = if two_lockup.is_zero() {
+        0
+    } else {
+        let capped = tenure.min(two_lockup);
+        let bps = capped.saturating_mul(U256::from(5_000)) / two_lockup;
+        u64::try_from(bps).unwrap_or(0).min(5_000)
+    };
+
+    // Inspect recent monthly Birthday Boost cohorts (up to 4 latest epochs)
+    let mut cohorts = Vec::new();
+    if !boost_addr.is_zero() && !launch_ts.is_zero() {
+        let launch_u64 = u64::try_from(launch_ts).unwrap_or(0);
+        let current_epoch = now_ts.saturating_sub(launch_u64) / BOOST_COHORT_SECONDS;
+        let first_epoch = current_epoch.saturating_sub(3);
+        let boost = BoostVault::new(boost_addr, &provider);
+
+        for epoch_id in first_epoch..=current_epoch {
+            let epoch_u256 = U256::from(epoch_id);
+            let bal = token
+                .cohortAmountOf(holder_addr, epoch_u256)
+                .call()
+                .await
+                .unwrap_or_default();
+            let (win_start, win_end) = boost
+                .epochWindow(epoch_u256)
+                .call()
+                .await
+                .map(|r| (r.windowStart, r.windowEnd))
+                .unwrap_or_default();
+            let commit = boost.commits(epoch_u256, holder_addr).call().await.ok();
+            let (committed, claimed, forfeited) = match commit {
+                Some(c) => (!c.commitHash.is_zero(), c.claimed, c.forfeited),
+                None => (false, false, false),
+            };
+            cohorts.push(BoostCohortView {
+                epoch_id,
+                cohort_balance: bal.to_string(),
+                window_start: win_start.to_string(),
+                window_end: win_end.to_string(),
+                committed,
+                claimed,
+                forfeited,
+            });
+        }
+    }
+
+    Ok(Json(WalletPositionResponse {
+        chain_id: path.chain_id,
+        token: normalize_hex(&format!("{token_addr:#x}")),
+        address: normalize_hex(&format!("{holder_addr:#x}")),
+        total_balance: total_balance.to_string(),
+        free_balance: free_balance.to_string(),
+        sellable_balance: sellable_balance.to_string(),
+        locked_balance: locked_balance.to_string(),
+        unlocked_percent_bps,
+        active_bucket_count: bucket_count.to_string(),
+        lockup_period_seconds: lockup_period.to_string(),
+        tenure_seconds: tenure.to_string(),
+        ramp_discount_bps,
+        cto_min_age_met,
+        twab_14d: twab_14d.to_string(),
+        cohorts,
+    }))
+}

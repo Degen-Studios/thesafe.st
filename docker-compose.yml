@@ -1,46 +1,60 @@
-version: '3.8'
+# docker-compose.yml
+# Local development stack for TheSafe.st v1 (PostgreSQL 16 + Valkey 7.2 + Rust API).
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16-alpine
     container_name: safest_postgres
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_USER: safest_user
       POSTGRES_PASSWORD: safest_password
       POSTGRES_DB: safest_db
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - ./infrastructure/pg_data:/var/lib/postgresql/data
-      - ./infrastructure/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+      - pg_data:/var/lib/postgresql/data
+      - ./infrastructure/init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U safest_user" ]
+      test: ["CMD-SHELL", "pg_isready -U safest_user -d safest_db"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   valkey:
-    image: valkey/valkey:7.2
+    image: valkey/valkey:7.2-alpine
     container_name: safest_valkey
-    restart: always
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${VALKEY_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   api:
     build:
       context: .
       dockerfile: infrastructure/Dockerfile.api
     container_name: safest_api
-    restart: always
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgres://safest_user:safest_password@postgres:5432/safest_db
-      VALKEY_HOST: valkey
-      BASE_RPC_URL: http://your-base-rpc-url
+      VALKEY_URL: redis://valkey:6379
+      HOST: 0.0.0.0
+      PORT: 8080
+      CORS_ORIGIN: "*"
+      BASE_SEPOLIA_RPC_URL: ${BASE_SEPOLIA_RPC_URL:-https://sepolia.base.org}
+      BASE_MAINNET_RPC_URL: ${BASE_MAINNET_RPC_URL:-https://mainnet.base.org}
+      DEPLOYMENTS_DIR: /app/packages/contracts/deployments
     ports:
-      - "8080:8080"
+      - "${API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
       valkey:
-        condition: service_started
+        condition: service_healthy
+
+volumes:
+  pg_data:
