@@ -1,0 +1,36 @@
+{
+  "name": "@thesafest/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#lib": "./src/lib",
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "cf:build": "cf build",
+    "cf:dev": "cf dev",
+    "cf:deploy:dry": "cf deploy --dry-run"
+  },
+  "dependencies": {
+    "viem": "^2.58.15"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@sveltejs/adapter-cloudflare": "^10.1.0",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "cf": "^1.4.0",
+    "daisyui": "^5.8.3",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}

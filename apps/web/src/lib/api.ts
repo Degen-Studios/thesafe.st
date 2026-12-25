@@ -1,0 +1,315 @@
+// apps/web/src/lib/api.ts
+export const API_BASE_URL: string =
+	(import.meta.env.PUBLIC_API_URL as string | undefined)?.replace(/\/$/, '') ||
+	'http://127.0.0.1:8080';
+
+export interface HealthResponse {
+	status: string;
+	service: string;
+	version: string;
+	database: string;
+	chainsLoaded: number;
+	sseSubscribers: number;
+}
+
+export interface ChainSummary {
+	chainId: number;
+	name: string;
+	explorerUrl: string;
+	deployed: boolean;
+	v4Enabled: boolean;
+	v2Enabled: boolean;
+	openingPerBlockCapBps: number | null;
+	tokenFactory: string | null;
+	siblingRegistry: string | null;
+	safeSuperHook: string | null;
+	deployedAtBlock: number | null;
+	lastIndexedBlock: number | null;
+}
+
+export interface LaunchRow {
+	chain_id: number;
+	launch_id: string;
+	token: string;
+	name: string;
+	symbol: string;
+	curve: string;
+	lp_adapter: string;
+	fdc: string;
+	treasury: string;
+	boost_vault: string;
+	governor: string;
+	deployer: string;
+	venue: number;
+	preset: number;
+	lockup_period: number;
+	buy_creator_fee_bps: number;
+	sell_creator_fee_bps: number;
+	graduated: boolean;
+	graduated_at: number | null;
+	v4_pool_id: string | null;
+	v2_pair: string | null;
+	eth_raised: string;
+	volume_eth: string;
+	trade_count: number;
+	deployed_block: number;
+	deployed_timestamp: number;
+}
+
+export interface SafetyVerification {
+	classification: string;
+	registeredInSiblingRegistry: boolean;
+	fixedSupplyVerified: boolean;
+	totalSupply: string;
+	lpSealed: boolean;
+	sealedPositionId: string | null;
+	zeroAdminFactory: boolean;
+	whaleWallBps: number;
+	maxPriceImpactBps: number;
+	t2CircuitBreakerActive: boolean;
+	t2PausedUntil: string;
+	tradingNeverPaused: boolean;
+}
+
+export interface LiveSuiteTelemetry {
+	ethRaised: string;
+	graduationTarget: string;
+	virtualEthReserve: string;
+	virtualTokenReserve: string;
+	graduated: boolean;
+	fdcCreatorFeeWindowBps: string;
+	fdcCreatorEthBalance: string;
+	fdcPolEthBalance: string;
+	fdcPolTokenBalance: string;
+	treasuryBalance: string;
+	treasuryLastActionTs: string;
+	boostHolderPool: string;
+	boostCreatorPool: string;
+	boostActiveQuarter: string;
+	boostActiveCreatorBps: string;
+	boostQuarterUpdates: string;
+	boostVeteranPaused: boolean;
+	ctoCurrentOwner: string;
+	ctoPayoutAddress: string;
+	ctoPendingPayoutAddress: string;
+	ctoPendingPayoutExecuteAfter: string;
+	ctoProposalCount: string;
+}
+
+export interface ExternalSiblingRow {
+	chain_id: number;
+	launch_id: string;
+	external_chain_id: number;
+	external_mint: string;
+	tx_hash: string;
+	block_number: number;
+}
+
+export interface LaunchDetailResponse {
+	launch: LaunchRow;
+	externalSiblings: ExternalSiblingRow[];
+	safety: SafetyVerification | null;
+	live: LiveSuiteTelemetry | null;
+}
+
+export interface BoostCohortView {
+	epochId: number;
+	cohortBalance: string;
+	windowStart: string;
+	windowEnd: string;
+	committed: boolean;
+	claimed: boolean;
+	forfeited: boolean;
+}
+
+export interface WalletPositionResponse {
+	chainId: number;
+	token: string;
+	address: string;
+	totalBalance: string;
+	freeBalance: string;
+	sellableBalance: string;
+	lockedBalance: string;
+	unlockedPercentBps: number;
+	activeBucketCount: string;
+	lockupPeriodSeconds: string;
+	tenureSeconds: string;
+	rampDiscountBps: number;
+	ctoMinAgeMet: boolean;
+	twab14d: string;
+	cohorts: BoostCohortView[];
+}
+
+export interface TradeRow {
+	id: number;
+	chain_id: number;
+	token: string;
+	side: 'buy' | 'sell';
+	trader: string;
+	eth_amount: string;
+	token_amount: string;
+	impact_bps: number;
+	tx_hash: string;
+	log_index: number;
+	block_number: number;
+	block_timestamp: number;
+}
+
+export interface ProtocolEventRow {
+	id: number;
+	chain_id: number;
+	token: string;
+	source?: string;
+	event_type: string;
+	actor?: string | null;
+	proposal_id?: number | null;
+	epoch_or_quarter?: number | null;
+	amount?: string | null;
+	payload: Record<string, unknown>;
+	tx_hash: string;
+	log_index: number;
+	block_number: number;
+	block_timestamp: number;
+}
+
+export interface StreamEvent {
+	eventType: string;
+	chainId: number;
+	token?: string;
+	txHash?: string;
+	blockNumber: number;
+	payload: Record<string, unknown>;
+}
+
+async function fetchJson<T>(path: string): Promise<T> {
+	const resp = await fetch(`${API_BASE_URL}${path}`, {
+		headers: { Accept: 'application/json' }
+	});
+	if (!resp.ok) {
+		let msg = resp.statusText;
+		try {
+			const body = (await resp.json()) as { error?: string };
+			if (body.error) msg = body.error;
+		} catch {
+			// Fallback to statusText.
+		}
+		throw new Error(`${resp.status}: ${msg}`);
+	}
+	return (await resp.json()) as T;
+}
+
+export function getHealth(): Promise<HealthResponse> {
+	return fetchJson<HealthResponse>('/health');
+}
+
+export async function getChains(): Promise<ChainSummary[]> {
+	const data = await fetchJson<{ chains: ChainSummary[] }>('/api/v1/chains');
+	return data.chains;
+}
+
+export async function getLaunches(params?: {
+	chainId?: number;
+	venue?: number;
+	graduated?: boolean;
+	sort?: 'recent' | 'volume';
+	limit?: number;
+}): Promise<LaunchRow[]> {
+	const qs = new URLSearchParams();
+	if (params?.chainId !== undefined) qs.set('chain_id', String(params.chainId));
+	if (params?.venue !== undefined) qs.set('venue', String(params.venue));
+	if (params?.graduated !== undefined) qs.set('graduated', String(params.graduated));
+	if (params?.sort) qs.set('sort', params.sort);
+	if (params?.limit) qs.set('limit', String(params.limit));
+	const suffix = qs.toString() ? `?${qs.toString()}` : '';
+	const data = await fetchJson<{ launches: LaunchRow[] }>(`/api/v1/launches${suffix}`);
+	return data.launches;
+}
+
+export function getLaunchDetail(chainId: number, token: string): Promise<LaunchDetailResponse> {
+	return fetchJson<LaunchDetailResponse>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}`
+	);
+}
+
+export function getWalletPosition(
+	chainId: number,
+	token: string,
+	address: string
+): Promise<WalletPositionResponse> {
+	return fetchJson<WalletPositionResponse>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/wallet/${encodeURIComponent(address)}`
+	);
+}
+
+export async function getLaunchTrades(chainId: number, token: string): Promise<TradeRow[]> {
+	const data = await fetchJson<{ trades: TradeRow[] }>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/trades`
+	);
+	return data.trades;
+}
+
+export async function getLaunchEvents(
+	chainId: number,
+	token: string,
+	category: 'liquidity' | 'boost' | 'governance'
+): Promise<ProtocolEventRow[]> {
+	const data = await fetchJson<{ events: ProtocolEventRow[] }>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/${category}`
+	);
+	return data.events;
+}
+
+const SSE_EVENT_TYPES = [
+	'launch_registered',
+	'pool_registered',
+	'trade',
+	'graduated',
+	'PositionSealed',
+	'PairSealed',
+	'EscrowedFeesClaimed',
+	'FeesCollected',
+	'SealedLiquidityAdded',
+	'PolFromTreasury',
+	'GraduationRecorded',
+	'TreasuryActionExecuted',
+	'CircuitBreakerLatched',
+	'HolderBoostCommitted',
+	'HolderBoostRevealed',
+	'CohortForfeited',
+	'EpochSwept',
+	'CreatorUpdatePosted',
+	'CreatorBonusVested',
+	'ProposalCreated',
+	'VoteCast',
+	'ProposalExecuted',
+	'PayoutUpdateQueued',
+	'PayoutUpdateExecuted'
+] as const;
+
+export function subscribeEvents(
+	onEvent: (event: StreamEvent) => void,
+	onStatus?: (connected: boolean) => void
+): () => void {
+	const source = new EventSource(`${API_BASE_URL}/api/v1/events/stream`);
+
+	source.onopen = () => onStatus?.(true);
+	source.onerror = () => onStatus?.(false);
+
+	const handle = (msg: MessageEvent<string>) => {
+		try {
+			onEvent(JSON.parse(msg.data) as StreamEvent);
+		} catch {
+			// Ignore malformed frames.
+		}
+	};
+
+	source.onmessage = handle;
+	for (const eventType of SSE_EVENT_TYPES) {
+		source.addEventListener(eventType, handle as EventListener);
+	}
+
+	return () => {
+		source.close();
+		onStatus?.(false);
+	};
+}

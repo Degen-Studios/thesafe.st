@@ -75,6 +75,30 @@ api:clippy-and-test:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'
 
+web:check-and-build:
+  stage: test
+  image: node:22-bookworm-slim
+  needs:
+    - job: hygiene
+  cache:
+    key:
+      files:
+        - apps/web/pnpm-lock.yaml
+    paths:
+      - apps/web/.pnpm-store/
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@latest --activate
+    - pnpm config set store-dir apps/web/.pnpm-store
+  script:
+    - cd apps/web
+    - pnpm install --frozen-lockfile
+    - pnpm check
+    - pnpm build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
 contracts:fork-base:
   stage: fork
   image:

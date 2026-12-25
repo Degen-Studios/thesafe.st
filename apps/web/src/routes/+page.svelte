@@ -1,0 +1,420 @@
+<!-- apps/web/src/routes/+page.svelte -->
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { isAddress } from 'viem';
+
+	import {
+		getChains,
+		getHealth,
+		getLaunches,
+		subscribeEvents,
+		type ChainSummary,
+		type HealthResponse,
+		type LaunchRow,
+		type StreamEvent
+	} from '#lib/api.ts';
+	import { BASE_SEPOLIA_MANIFEST } from '#lib/protocol/abis.ts';
+	import {
+		explorerAddressUrl,
+		formatEth,
+		parseBigIntSafe,
+		presetLabel,
+		shortenAddress,
+		venueLabel
+	} from '#lib/protocol/chains.ts';
+	import { wallet } from '#lib/wallet.svelte.ts';
+
+	let health = $state<HealthResponse | null>(null);
+	let chains = $state<ChainSummary[]>([]);
+	let launches = $state<LaunchRow[]>([]);
+	let recentEvents = $state<StreamEvent[]>([]);
+	let sseConnected = $state(false);
+	let loading = $state(true);
+	let apiError = $state<string | null>(null);
+
+	let filterChainId = $state<string>('all');
+	let filterVenue = $state<string>('all');
+	let filterGraduated = $state<string>('all');
+	let sortBy = $state<'recent' | 'volume'>('recent');
+
+	let verifyInput = $state('');
+	let verifyError = $state<string | null>(null);
+
+	let activeBaseSepolia = $derived(chains.find((c) => c.chainId === 84532) ?? null);
+
+	async function loadProtocolData() {
+		loading = true;
+		apiError = null;
+		try {
+			const [healthRes, chainsRes, launchesRes] = await Promise.all([
+				getHealth(),
+				getChains(),
+				getLaunches({
+					chainId: filterChainId === 'all' ? undefined : Number(filterChainId),
+					venue: filterVenue === 'all' ? undefined : Number(filterVenue),
+					graduated:
+						filterGraduated === 'all' ? undefined : filterGraduated === 'graduated',
+					sort: sortBy,
+					limit: 50
+				})
+			]);
+			health = healthRes;
+			chains = chainsRes;
+			launches = launchesRes;
+		} catch (err) {
+			apiError =
+				err instanceof Error
+					? err.message
+					: 'Indexer API unreachable. On-chain verification still works via direct token lookup.';
+		} finally {
+			loading = false;
+		}
+	}
+
+	async function loadFilteredLaunches() {
+		try {
+			launches = await getLaunches({
+				chainId: filterChainId === 'all' ? undefined : Number(filterChainId),
+				venue: filterVenue === 'all' ? undefined : Number(filterVenue),
+				graduated: filterGraduated === 'all' ? undefined : filterGraduated === 'graduated',
+				sort: sortBy,
+				limit: 50
+			});
+		} catch {
+			// Retain existing launches if filter refresh fails transiently.
+		}
+	}
+
+	onMount(() => {
+		void loadProtocolData();
+		const unsubscribe = subscribeEvents(
+			(ev) => {
+				recentEvents = [ev, ...recentEvents].slice(0, 12);
+				if (
+					ev.eventType === 'launch_registered' ||
+					ev.eventType === 'trade' ||
+					ev.eventType === 'graduated'
+				) {
+					void loadFilteredLaunches();
+				}
+			},
+			(connected) => {
+				sseConnected = connected;
+			}
+		);
+		return unsubscribe;
+	});
+
+	function handleVerifySubmit(event: Event) {
+		event.preventDefault();
+		verifyError = null;
+		const trimmed = verifyInput.trim();
+		if (!isAddress(trimmed)) {
+			verifyError = 'Enter a valid 0x EVM SafeSuperToken address.';
+			return;
+		}
+		void goto(`/token/${wallet.selectedChainId}/${trimmed}`);
+	}
+
+	function graduationPct(row: LaunchRow): number {
+		const targetEth = row.preset === 0 ? 6n : row.preset === 2 ? 24n : 12n;
+		const targetWei = targetEth * 10n ** 18n;
+		const raised = parseBigIntSafe(row.eth_raised);
+		if (row.graduated) return 100;
+		return Math.min(100, Number((raised * 10_000n) / targetWei) / 100);
+	}
+</script>
+
+<!-- Hero Banner -->
+<section class="rounded-2xl border border-base-300 bg-gradient-to-br from-base-200 via-base-200 to-base-300/60 p-6 sm:p-8">
+	<div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+		<div class="max-w-2xl">
+			<div class="flex flex-wrap items-center gap-2">
+				<span class="badge badge-primary font-mono text-xs font-semibold">
+					BASE SEPOLIA LIVE (84532)
+				</span>
+				<span class="badge badge-outline border-base-content/25 font-mono text-xs">
+					ZERO-ADMIN FACTORY
+				</span>
+				<span class="badge badge-outline border-primary/40 font-mono text-xs text-primary">
+					8/8 VERIFIED ON BASESCAN & SOURCIFY
+				</span>
+			</div>
+
+			<h1 class="mt-3 text-3xl font-bold tracking-tight text-base-content sm:text-4xl">
+				Verifiable <span class="text-primary">Rug-Resistant</span> Token Launches
+			</h1>
+			<p class="mt-2.5 text-sm leading-relaxed text-base-content/75">
+				Deploy immutable 7-contract SafeSuperToken suites with sealed Uniswap V4 liquidity,
+				permanent 1% whale walls, 3% spot impact caps, linear holder unlock ramps, and keyless T1
+				autonomous treasuries. Every invariant is verifiable on-chain.
+			</p>
+
+			<div class="mt-5 flex flex-wrap items-center gap-3">
+				<a href="/launch" class="btn btn-primary btn-sm sm:btn-md font-semibold">
+					Launch a Token Suite
+				</a>
+				<a
+					href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.tokenFactory)}#code`}
+					target="_blank"
+					rel="noreferrer"
+					class="btn btn-ghost btn-sm sm:btn-md border border-base-300 font-mono text-xs"
+				>
+					Inspect TokenFactory
+				</a>
+			</div>
+		</div>
+
+		<!-- Direct On-Chain Verifier -->
+		<form
+			onsubmit={handleVerifySubmit}
+			class="w-full max-w-md rounded-xl border border-base-300 bg-base-100/80 p-4"
+		>
+			<label for="token-verify-input" class="block text-xs font-semibold text-base-content">
+				Direct On-Chain Token Verifier
+			</label>
+			<p class="mt-0.5 text-[11px] text-base-content/60">
+				Inspect any SafeSuperToken suite directly against SiblingRegistry on chain {wallet.selectedChainId}.
+			</p>
+			<div class="mt-2.5 flex gap-2">
+				<input
+					id="token-verify-input"
+					type="text"
+					class="input input-sm input-bordered flex-1 bg-base-200 font-mono text-xs"
+					bind:value={verifyInput}
+					placeholder="0x... token address"
+				/>
+				<button type="submit" class="btn btn-primary btn-sm font-mono text-xs">Verify</button>
+			</div>
+			{#if verifyError}
+				<p class="mt-1.5 text-xs text-error">{verifyError}</p>
+			{/if}
+		</form>
+	</div>
+</section>
+
+<!-- Live Protocol & Verified Contracts Strip -->
+<section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="flex items-center justify-between text-xs text-base-content/65">
+			<span>Indexer & API Status</span>
+			<span class="badge badge-xs font-mono {health?.database === 'connected' ? 'badge-primary' : 'badge-warning'}">
+				{health?.database === 'connected' ? 'ONLINE' : 'STANDBY'}
+			</span>
+		</div>
+		<div class="mt-2 font-mono text-lg font-bold text-base-content">
+			{#if activeBaseSepolia?.lastIndexedBlock}
+				#{activeBaseSepolia.lastIndexedBlock.toLocaleString()}
+			{:else}
+				#{BASE_SEPOLIA_MANIFEST.deployedAtBlock.toLocaleString()}
+			{/if}
+		</div>
+		<div class="mt-0.5 text-[11px] text-base-content/60">
+			Base Sepolia indexed block (deploy #{BASE_SEPOLIA_MANIFEST.deployedAtBlock.toLocaleString()})
+		</div>
+	</div>
+
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="text-xs text-base-content/65">TokenFactory (Zero-Admin)</div>
+		<a
+			href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.tokenFactory)}#code`}
+			target="_blank"
+			rel="noreferrer"
+			class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+		>
+			{shortenAddress(BASE_SEPOLIA_MANIFEST.contracts.tokenFactory, 10, 8)}
+		</a>
+		<div class="mt-1 text-[11px] text-base-content/60">Verified on BaseScan & Sourcify</div>
+	</div>
+
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="text-xs text-base-content/65">SiblingRegistry (Append-Only)</div>
+		<a
+			href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.siblingRegistry)}#code`}
+			target="_blank"
+			rel="noreferrer"
+			class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+		>
+			{shortenAddress(BASE_SEPOLIA_MANIFEST.contracts.siblingRegistry, 10, 8)}
+		</a>
+		<div class="mt-1 text-[11px] text-base-content/60">Canonical 7-contract proof registry</div>
+	</div>
+
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="text-xs text-base-content/65">SafeSuperHook Singleton (0x30CC)</div>
+		<a
+			href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.safeSuperHook)}#code`}
+			target="_blank"
+			rel="noreferrer"
+			class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+		>
+			{shortenAddress(BASE_SEPOLIA_MANIFEST.contracts.safeSuperHook, 10, 8)}
+		</a>
+		<div class="mt-1 text-[11px] text-base-content/60">Uniswap V4 fee & impact enforcement</div>
+	</div>
+</section>
+
+<!-- Explorer Controls -->
+<section class="mt-8">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<div class="flex items-center gap-3">
+			<h2 class="text-xl font-bold tracking-tight text-base-content">Launched Token Suites</h2>
+			<span class="badge badge-outline font-mono text-xs {sseConnected ? 'border-primary/40 text-primary' : 'border-base-300 text-base-content/60'}">
+				{sseConnected ? 'LIVE SSE STREAM' : 'POLLING / OFFLINE'}
+			</span>
+		</div>
+
+		<div class="flex flex-wrap items-center gap-2">
+			<select
+				aria-label="Filter by chain"
+				class="select select-xs w-auto border-base-300 bg-base-200 font-mono"
+				bind:value={filterChainId}
+				onchange={() => void loadFilteredLaunches()}
+			>
+				<option value="all">All Chains</option>
+				<option value="84532">Base Sepolia (84532)</option>
+				<option value="8453">Base (8453)</option>
+				<option value="4663">Robinhood Chain (4663)</option>
+			</select>
+
+			<select
+				aria-label="Filter by DEX venue"
+				class="select select-xs w-auto border-base-300 bg-base-200 font-mono"
+				bind:value={filterVenue}
+				onchange={() => void loadFilteredLaunches()}
+			>
+				<option value="all">All Venues</option>
+				<option value="0">Uniswap V4</option>
+				<option value="1">Uniswap V2</option>
+			</select>
+
+			<select
+				aria-label="Filter by graduation state"
+				class="select select-xs w-auto border-base-300 bg-base-200 font-mono"
+				bind:value={filterGraduated}
+				onchange={() => void loadFilteredLaunches()}
+			>
+				<option value="all">All Stages</option>
+				<option value="curve">Bonding Curve</option>
+				<option value="graduated">Graduated (Sealed LP)</option>
+			</select>
+
+			<select
+				aria-label="Sort launches"
+				class="select select-xs w-auto border-base-300 bg-base-200 font-mono"
+				bind:value={sortBy}
+				onchange={() => void loadFilteredLaunches()}
+			>
+				<option value="recent">Sort: Recent</option>
+				<option value="volume">Sort: Volume</option>
+			</select>
+		</div>
+	</div>
+
+	{#if apiError}
+		<div class="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-4 text-xs text-warning">
+			{apiError}
+		</div>
+	{/if}
+
+	{#if loading}
+		<div class="mt-6 flex items-center justify-center gap-3 rounded-xl border border-base-300 bg-base-200 p-12 text-sm text-base-content/70">
+			<span class="loading loading-spinner loading-sm text-primary"></span>
+			<span>Querying indexed SafeSuperToken launches...</span>
+		</div>
+	{:else if launches.length === 0}
+		<div class="mt-6 rounded-xl border border-dashed border-base-300 bg-base-200/60 p-10 text-center">
+			<h3 class="text-base font-semibold text-base-content">No Indexed Launches Yet</h3>
+			<p class="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-base-content/70">
+				The Base Sepolia v1 protocol singletons are deployed and verified, and the Rust indexer is
+				listening for live <span class="font-mono text-primary">TokenLaunched</span> events. Deploy
+				the first rug-resistant suite to see it appear here automatically.
+			</p>
+			<a href="/launch" class="btn btn-primary btn-sm mt-5 font-semibold">
+				Deploy First Base Sepolia Suite
+			</a>
+		</div>
+	{:else}
+		<div class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+			{#each launches as row (`${row.chain_id}-${row.token}`)}
+				<a
+					href={`/token/${row.chain_id}/${row.token}`}
+					class="group flex flex-col justify-between rounded-xl border border-base-300 bg-base-200 p-5 transition hover:border-primary/60 hover:bg-base-200/90"
+				>
+					<div>
+						<div class="flex items-start justify-between gap-2">
+							<div class="min-w-0">
+								<div class="truncate text-base font-bold text-base-content group-hover:text-primary">
+									{row.name}
+								</div>
+								<div class="font-mono text-xs text-base-content/65">
+									${row.symbol} / {shortenAddress(row.token)}
+								</div>
+							</div>
+							<span class="badge badge-sm font-mono {row.graduated ? 'badge-primary' : 'badge-accent'}">
+								{row.graduated ? 'SEALED LP' : 'CURVE'}
+							</span>
+						</div>
+
+						<div class="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]">
+							<span class="badge badge-ghost badge-xs">Chain {row.chain_id}</span>
+							<span class="badge badge-ghost badge-xs">{venueLabel(row.venue)}</span>
+							<span class="badge badge-ghost badge-xs">{presetLabel(row.preset)}</span>
+							<span class="badge badge-ghost badge-xs">
+								{Math.round(row.lockup_period / 86_400)}d Lock
+							</span>
+						</div>
+
+						<div class="mt-4">
+							<div class="mb-1 flex justify-between font-mono text-[11px] text-base-content/70">
+								<span>Raised: {formatEth(row.eth_raised, 3)} ETH</span>
+								<span>{graduationPct(row).toFixed(1)}%</span>
+							</div>
+							<progress
+								class="progress progress-primary h-1.5 w-full"
+								value={graduationPct(row)}
+								max="100"
+							></progress>
+						</div>
+					</div>
+
+					<div class="mt-4 flex items-center justify-between border-t border-base-300 pt-3 font-mono text-xs">
+						<span class="text-base-content/70">
+							Vol: {formatEth(row.volume_eth, 3)} ETH ({row.trade_count} trades)
+						</span>
+						<span class="text-primary">Inspect &rarr;</span>
+					</div>
+				</a>
+			{/each}
+		</div>
+	{/if}
+</section>
+
+<!-- Live SSE Activity Feed -->
+{#if recentEvents.length > 0}
+	<section class="mt-8 rounded-xl border border-base-300 bg-base-200 p-5">
+		<div class="flex items-center justify-between">
+			<h2 class="text-sm font-semibold uppercase tracking-wider text-base-content/80">
+				Live On-Chain Protocol Feed
+			</h2>
+			<span class="font-mono text-xs text-primary">{recentEvents.length} recent events</span>
+		</div>
+		<ul class="mt-3 divide-y divide-base-300/70 font-mono text-xs">
+			{#each recentEvents as ev, idx (`${ev.txHash ?? idx}-${ev.eventType}`)}
+				<li class="flex flex-wrap items-center justify-between gap-2 py-2">
+					<div class="flex items-center gap-2">
+						<span class="badge badge-xs badge-primary badge-outline">{ev.eventType}</span>
+						<span class="text-base-content/70">Chain {ev.chainId}</span>
+						{#if ev.token}
+							<a href={`/token/${ev.chainId}/${ev.token}`} class="text-primary hover:underline">
+								{shortenAddress(ev.token)}
+							</a>
+						{/if}
+					</div>
+					<span class="text-base-content/55">Block #{ev.blockNumber}</span>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
