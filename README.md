@@ -10,7 +10,16 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
+- [fly.toml](fly.toml) : Fly.io deployment manifest for the always-on `safest-api` Rust indexer and HTTP/SSE service (`shared-cpu-1x`, 256MB, `iad`).
 - [scripts/check-hygiene.sh](scripts/check-hygiene.sh) : Mechanical CI ratchet enforcing the 750-line file cap, line-1 workspace path headers, prose punctuation rules, and rug-resistant compliance wording.
+
+## Live Public Staging Environment
+
+- **Frontend (Cloudflare Workers with Static Assets):** [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev)
+- **Live STGEN Dashboard:** [https://thesafest-web.flyingmongoose.workers.dev/token/84532/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a](https://thesafest-web.flyingmongoose.workers.dev/token/84532/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a)
+- **Indexer & HTTP/SSE API (Fly.io, `iad`):** [https://thesafest-api.fly.dev/health](https://thesafest-api.fly.dev/health)
+- **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
+- **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
 
 ## Live Verified Deployment: Base Sepolia (`84532`)
 
@@ -102,6 +111,32 @@ pnpm dev          # Local Vite dev server
 pnpm check        # svelte-kit sync + svelte-check
 pnpm build        # Production Cloudflare Worker + Static Assets build
 pnpm run cf:build # Cloudflare cf CLI build using cloudflare.config.ts
+```
+
+## Public Staging Deployment (Fly.io + Neon + Cloudflare `cf`)
+
+### Backend API & Indexer (Fly.io + Neon Postgres)
+
+```bash
+# Set required runtime secrets (never commit or log credentials)
+fly secrets set --app thesafest-api \
+  DATABASE_URL="postgresql://<user>:<pass>@<neon-host>/safest_db?sslmode=require" \
+  BASE_SEPOLIA_RPC_URL="https://<rpc-endpoint>"
+
+# Deploy single always-on Machine (shared-cpu-1x, 256MB, iad)
+fly deploy --app thesafest-api --ha=false
+fly status --app thesafest-api
+```
+
+Note: `safest-api` redacts RPC URL paths, query parameters, and credentials in stdout/error logs, and uses `LOG_CHUNK_SIZE=950` in [fly.toml](fly.toml) for fast catch-up against dedicated RPC providers (use `LOG_CHUNK_SIZE=180` for public `https://sepolia.base.org`).
+
+### Frontend (Cloudflare Workers via `cf` CLI)
+
+```bash
+cd apps/web
+cf auth whoami
+PUBLIC_API_URL=https://thesafest-api.fly.dev cf deploy --dry-run
+PUBLIC_API_URL=https://thesafest-api.fly.dev cf deploy
 ```
 
 ## Verification & CI Pipeline

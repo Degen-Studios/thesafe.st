@@ -27,22 +27,42 @@ fn parse_addr(s: &str) -> Result<Address> {
     Address::from_str(s).with_context(|| format!("invalid EVM address: {s}"))
 }
 
+fn redact_rpc_url(raw: &str) -> String {
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return "<redacted>".to_string();
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    if host_port.is_empty() {
+        return "<redacted>".to_string();
+    }
+    format!("{scheme}://{host_port}")
+}
+
 pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url: String) {
     let chain_id = manifest.chain_id;
     let poll = Duration::from_millis(state.config.poll_interval_ms.max(500));
-    info!(chain_id, rpc = %rpc_url, "starting chain indexer worker");
+    let catchup_delay = Duration::from_millis(250);
+    let redacted_rpc = redact_rpc_url(&rpc_url);
+    info!(chain_id, rpc = %redacted_rpc, "starting chain indexer worker");
 
     loop {
-        if let Err(err) = poll_once(&state, &manifest, &rpc_url).await {
-            warn!(chain_id, error = format!("{err:#}"), "indexer poll iteration failed; retrying");
-        }
-        tokio::time::sleep(poll).await;
+        let delay = match poll_once(&state, &manifest, &rpc_url).await {
+            Ok(true) => catchup_delay,
+            Ok(false) => poll,
+            Err(err) => {
+                let error = format!("{err:#}").replace(&rpc_url, &redacted_rpc);
+                warn!(chain_id, %error, "indexer poll iteration failed; retrying");
+                poll
+            }
+        };
+        tokio::time::sleep(delay).await;
     }
 }
 
-async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) -> Result<()> {
+async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) -> Result<bool> {
     let Some(db) = state.db.as_ref() else {
-        return Ok(());
+        return Ok(false);
     };
     let chain_id = manifest.chain_id;
     let chain_id_i64 = i64::try_from(chain_id)?;
@@ -70,11 +90,11 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
     // pre-launch history block by block.
     if launch_count == 0 && cursor <= safe_head {
         repo::update_last_indexed_block(db, chain_id_i64, i64::try_from(safe_head)?).await?;
-        return Ok(());
+        return Ok(false);
     }
 
     if cursor > safe_head {
-        return Ok(());
+        return Ok(false);
     }
 
     let chunk = state.config.log_chunk_size.max(10);
@@ -163,7 +183,7 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
         cursor = to_block.saturating_add(1);
     }
 
-    Ok(())
+    Ok(cursor <= safe_head)
 }
 
 /// Resolves a missing log.block_timestamp from the chain, memoized per chunk so
@@ -334,4 +354,23 @@ pub async fn hydrate_and_store_launch<P: Provider>(
         })
         .await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_rpc_url;
+
+    #[test]
+    fn redacts_rpc_paths_queries_and_credentials() {
+        assert_eq!(
+            redact_rpc_url("https://api.developer.coinbase.com/rpc/v1/base-sepolia/secret123?k=1"),
+            "https://api.developer.coinbase.com"
+        );
+        assert_eq!(
+            redact_rpc_url("https://user:pass@rpc.example.com:8545/v2/token"),
+            "https://rpc.example.com:8545"
+        );
+        assert_eq!(redact_rpc_url("http://127.0.0.1:8545"), "http://127.0.0.1:8545");
+        assert_eq!(redact_rpc_url("not-a-url"), "<redacted>");
+    }
 }

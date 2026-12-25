@@ -1,0 +1,17 @@
+# .dockerignore
+# Keep Docker build context lean for infrastructure/Dockerfile.api (Rust API only).
+
+**
+!Cargo.toml
+!Cargo.lock
+!apps/api/**
+!packages/contracts/abi/**
+!packages/contracts/deployments/**
+!infrastructure/init-db.sql
+!infrastructure/Dockerfile.api
+
+**/target
+**/.env
+**/.env.*
+**/*.log
+**/*.bak
