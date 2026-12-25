@@ -87,7 +87,7 @@ mod tests {
         assert_eq!(sepolia["v2Enabled"], false);
         assert_eq!(
             sepolia["tokenFactory"],
-            "0x3369A8109B6c3A660271176EE621f04634372564"
+            "0x5a01D9602F6387f870D19af430e1CB9faA013048"
         );
     }
 

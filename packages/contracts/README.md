@@ -76,20 +76,20 @@ PLATFORM_TREASURY=0x... BOOTSTRAPPER=0x... forge script script/DeployProtocol.s.
 
 ## Live Deployments
 
-### Base Sepolia (`84532`, block `76276149`)
+### Base Sepolia (`84532`, block `76494946`, Audited v1 Bytecode)
 
-Manifest: [`deployments/84532.json`](./deployments/84532.json) (all 8 contracts verified on BaseScan).
+Manifest: [`deployments/84532.json`](./deployments/84532.json) (all 8 contracts verified on BaseScan and exact-matched on Sourcify; stateless deployer addresses match Base Mainnet `8453` and Robinhood Chain `4663`).
 
 | Contract | Address | BaseScan |
 | --- | --- | --- |
-| `TokenDeployer` | `0xe3158303B804108D5EB11A9c51C6dDb1618400aB` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xe3158303b804108d5eb11a9c51c6ddb1618400ab#code) |
-| `CurveDeployer` | `0x4Ed5b000f2261DC3bC4F9045fbfdBf21874Fb4e6` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x4ed5b000f2261dc3bc4f9045fbfdbf21874fb4e6#code) |
-| `AdapterDeployer` | `0xf1AB37CEa3c510d8e7CcAd8F67e287b47Ea809fE` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xf1ab37cea3c510d8e7ccad8f67e287b47ea809fe#code) |
-| `TreasuryDeployer` | `0x4099bD39A30D1Ef29cF6Fa21D6E4873D146a154a` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x4099bd39a30d1ef29cf6fa21d6e4873d146a154a#code) |
-| `GovernanceDeployer` | `0x14d4Dc7c0227eb13040c72d4ffB99A2F4b4d851a` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x14d4dc7c0227eb13040c72d4ffb99a2f4b4d851a#code) |
-| `TokenFactory` | `0x3369A8109B6c3A660271176EE621f04634372564` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x3369a8109b6c3a660271176ee621f04634372564#code) |
-| `SiblingRegistry` | `0xDC68Dd14A7eF50d46338a672d49427AAFa51B619` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xdc68dd14a7ef50d46338a672d49427aafa51b619#code) |
-| `SafeSuperHook` (`0x30CC`) | `0xdA81225c404b2232036984693c65bcc7eaE7f0cC` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xda81225c404b2232036984693c65bcc7eae7f0cc#code) |
+| `TokenDeployer` | `0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x1d205ca51222e8df19e862a1b40d5410cef43e3a#code) |
+| `CurveDeployer` | `0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xc28c8ca5b413cc9fdfa86e5c7f5857e94e71aa15#code) |
+| `AdapterDeployer` | `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x3be0837e7f654c240d3d16b812898caa99ad4e84#code) |
+| `TreasuryDeployer` | `0xe35e55283005a49A709623C0b1888CDb17642BB2` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xe35e55283005a49a709623c0b1888cdb17642bb2#code) |
+| `GovernanceDeployer` | `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xb842d7441063799bca60b84d19bbdaf031e7eee2#code) |
+| `TokenFactory` | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x5a01d9602f6387f870d19af430e1cb9faa013048#code) |
+| `SiblingRegistry` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0xcdf4ea2c5e1de034c07c2a0af60c7411f4c79151#code) |
+| `SafeSuperHook` (`0x30CC`) | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` | [sepolia.basescan.org](https://sepolia.basescan.org/address/0x87aa018d5d7ababca7a98334e58a72c7c54b70cc#code) |
 
 ## Security Guarantees and Residual Risks
 
