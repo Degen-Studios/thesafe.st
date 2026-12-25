@@ -12,7 +12,7 @@ use safest_api::config::{AppConfig, chain_name};
 use safest_api::db::repo;
 use safest_api::indexer::spawn_indexers;
 use safest_api::routes::build_router;
-use safest_api::state::{AppState, EventBus};
+use safest_api::state::AppState;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -65,12 +65,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let state = AppState {
-        db,
-        config: config.clone(),
-        manifests,
-        events: EventBus::new(256, redis_conn),
-    };
+    let state = AppState::from_config(db, config.clone(), manifests, redis_conn);
 
     if state.db.is_some() {
         spawn_indexers(state.clone());

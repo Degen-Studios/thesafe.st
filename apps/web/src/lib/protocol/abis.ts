@@ -1,18 +1,18 @@
 // apps/web/src/lib/protocol/abis.ts
 import type { Abi, Address } from 'viem';
 
-import autonomousTreasuryJson from '../../../../../packages/contracts/abi/AutonomousTreasury.json';
-import bondingCurveJson from '../../../../../packages/contracts/abi/BondingCurve.json';
-import boostVaultJson from '../../../../../packages/contracts/abi/BoostVault.json';
-import ctoGovernorJson from '../../../../../packages/contracts/abi/CTOGovernor.json';
-import feeDisbursementJson from '../../../../../packages/contracts/abi/FeeDisbursementContract.json';
-import safeSuperHookJson from '../../../../../packages/contracts/abi/SafeSuperHook.json';
-import safeSuperTokenJson from '../../../../../packages/contracts/abi/SafeSuperToken.json';
-import siblingRegistryJson from '../../../../../packages/contracts/abi/SiblingRegistry.json';
-import tokenFactoryJson from '../../../../../packages/contracts/abi/TokenFactory.json';
-import uniswapV2AdapterJson from '../../../../../packages/contracts/abi/UniswapV2Adapter.json';
-import uniswapV4AdapterJson from '../../../../../packages/contracts/abi/UniswapV4Adapter.json';
-import baseSepoliaManifestJson from '../../../../../packages/contracts/deployments/84532.json';
+import autonomousTreasuryJson from '../../../../../packages/contracts/abi/AutonomousTreasury.json' with { type: 'json' };
+import bondingCurveJson from '../../../../../packages/contracts/abi/BondingCurve.json' with { type: 'json' };
+import boostVaultJson from '../../../../../packages/contracts/abi/BoostVault.json' with { type: 'json' };
+import ctoGovernorJson from '../../../../../packages/contracts/abi/CTOGovernor.json' with { type: 'json' };
+import feeDisbursementJson from '../../../../../packages/contracts/abi/FeeDisbursementContract.json' with { type: 'json' };
+import safeSuperHookJson from '../../../../../packages/contracts/abi/SafeSuperHook.json' with { type: 'json' };
+import safeSuperTokenJson from '../../../../../packages/contracts/abi/SafeSuperToken.json' with { type: 'json' };
+import siblingRegistryJson from '../../../../../packages/contracts/abi/SiblingRegistry.json' with { type: 'json' };
+import tokenFactoryJson from '../../../../../packages/contracts/abi/TokenFactory.json' with { type: 'json' };
+import uniswapV2AdapterJson from '../../../../../packages/contracts/abi/UniswapV2Adapter.json' with { type: 'json' };
+import uniswapV4AdapterJson from '../../../../../packages/contracts/abi/UniswapV4Adapter.json' with { type: 'json' };
+import baseSepoliaManifestJson from '../../../../../packages/contracts/deployments/84532.json' with { type: 'json' };
 
 export const ABIS = {
 	tokenFactory: tokenFactoryJson as Abi,

@@ -17,6 +17,7 @@
 		type TradeRow,
 		type WalletPositionResponse
 	} from '#lib/api.ts';
+	import CurvePriceChart from '#lib/components/CurvePriceChart.svelte';
 	import HolderVaultPanel from '#lib/components/HolderVaultPanel.svelte';
 	import ProtocolActionsPanel from '#lib/components/ProtocolActionsPanel.svelte';
 	import SafetyChecklist from '#lib/components/SafetyChecklist.svelte';
@@ -293,7 +294,25 @@
 				: govEvents
 	);
 	let siblings = $derived<ExternalSiblingRow[]>(detail?.externalSiblings ?? []);
+	let pageTitle = $derived(
+		detail
+			? `${detail.launch.name} ($${detail.launch.symbol}) | TheSafe.st Safety Audit`
+			: `Verify ${shortenAddress(tokenParam)} | TheSafe.st`
+	);
+	let pageDescription = $derived(
+		detail
+			? `On-chain SafeSuperToken v1 verification for ${detail.launch.name} ($${detail.launch.symbol}) on chain ${chainId}: immutable supply, sealed LP, 1% whale wall, and 3% impact cap.`
+			: `Verify SafeSuperToken v1 on-chain proofs on chain ${chainId}.`
+	);
 </script>
+
+<svelte:head>
+	<title>{pageTitle}</title>
+	<meta name="description" content={pageDescription} />
+	<meta property="og:title" content={pageTitle} />
+	<meta property="og:description" content={pageDescription} />
+	<meta property="og:url" content={`https://thesafe.st/token/${chainId}/${tokenParam}`} />
+</svelte:head>
 
 <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
 	<a href="/" class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs">
@@ -355,8 +374,19 @@
 
 	<!-- Main 2-Column Workspace -->
 	<div class="mt-6 grid gap-6 lg:grid-cols-12">
-		<div class="space-y-6 lg:col-span-7">
+		<div class="min-w-0 space-y-6 lg:col-span-7">
 			<SafetyChecklist {chainId} launch={detail.launch} safety={detail.safety} />
+
+			<CurvePriceChart
+				symbol={detail.launch.symbol}
+				preset={detail.launch.preset}
+				graduated={detail.live?.graduated ?? detail.launch.graduated}
+				ethRaised={detail.live?.ethRaised ?? detail.launch.eth_raised}
+				graduationTarget={detail.live?.graduationTarget ?? '0'}
+				virtualEthReserve={detail.live?.virtualEthReserve ?? '0'}
+				virtualTokenReserve={detail.live?.virtualTokenReserve ?? '0'}
+				{trades}
+			/>
 
 			<!-- Immutable 7-Contract Suite Addresses -->
 			<section class="rounded-xl border border-base-300 bg-base-200 p-5">
@@ -407,7 +437,7 @@
 			<section class="rounded-xl border border-base-300 bg-base-200 p-5">
 				<div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-3">
 					<h2 class="text-base font-semibold text-base-content">Indexed Suite History</h2>
-					<div class="join">
+					<div class="flex flex-wrap gap-1">
 						{#each [
 							['trades', `Trades (${trades.length})`],
 							['liquidity', `Liquidity (${liquidityEvents.length})`],
@@ -416,7 +446,7 @@
 						] as [key, label] (key)}
 							<button
 								type="button"
-								class="btn btn-xs join-item font-mono {activeTab === key
+								class="btn btn-xs font-mono {activeTab === key
 									? 'btn-primary'
 									: 'btn-ghost border border-base-300'}"
 								onclick={() =>
@@ -517,11 +547,13 @@
 		</div>
 
 		<!-- Right Column: Trade & Holder Vault -->
-		<div class="space-y-6 lg:col-span-5">
+		<div class="min-w-0 space-y-6 lg:col-span-5">
 			<TradePanel
 				{chainId}
 				launch={detail.launch}
 				live={detail.live}
+				safety={detail.safety}
+				{walletPos}
 				sellableBalance={walletPos?.sellableBalance ?? '0'}
 				onSuccess={() => {
 					void loadAll();
@@ -548,6 +580,7 @@
 			{chainId}
 			launch={detail.launch}
 			live={detail.live}
+			{walletPos}
 			onSuccess={() => {
 				void loadAll();
 				void loadWalletState();

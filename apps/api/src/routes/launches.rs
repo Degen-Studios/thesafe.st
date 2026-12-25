@@ -8,6 +8,7 @@ use alloy::providers::ProviderBuilder;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::response::IntoResponse;
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::abi::{
@@ -20,6 +21,10 @@ use crate::db::entities::launches;
 use crate::db::repo::{self, LaunchFilter, normalize_hex};
 use crate::routes::ApiError;
 use crate::state::AppState;
+
+const CTO_VOTE_DURATION_SECS: u64 = 7 * 86_400;
+const CTO_EXECUTION_WINDOW_SECS: u64 = 7 * 86_400;
+const MAX_CTO_PROPOSALS_RETURNED: u64 = 5;
 
 #[derive(Debug, Deserialize)]
 pub struct ListLaunchesQuery {
@@ -59,6 +64,20 @@ pub struct SafetyVerification {
     pub trading_never_paused: bool,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CtoProposalSummary {
+    pub id: u64,
+    pub candidate: String,
+    pub snapshot_ts: String,
+    pub vote_ends_at: String,
+    pub expires_at: String,
+    pub for_votes: String,
+    pub against_votes: String,
+    pub executed: bool,
+    pub status: &'static str,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSuiteTelemetry {
@@ -71,6 +90,7 @@ pub struct LiveSuiteTelemetry {
     pub fdc_creator_eth_balance: String,
     pub fdc_pol_eth_balance: String,
     pub fdc_pol_token_balance: String,
+    pub fdc_pending_creator_tokens: String,
     pub treasury_balance: String,
     pub treasury_last_action_ts: String,
     pub boost_holder_pool: String,
@@ -84,6 +104,9 @@ pub struct LiveSuiteTelemetry {
     pub cto_pending_payout_address: String,
     pub cto_pending_payout_execute_after: String,
     pub cto_proposal_count: String,
+    pub cto_last_takeover_ts: String,
+    pub chain_timestamp: String,
+    pub cto_proposals: Vec<CtoProposalSummary>,
 }
 
 /// GET /api/v1/launches
@@ -133,7 +156,27 @@ pub async fn get_launch(
         .ok_or_else(|| ApiError::NotFound(format!("launch not found for token {token_hex}")))?;
 
     let siblings = repo::list_external_siblings(db, chain_id_i64, &launch.launch_id).await?;
+    let cache_key = (path.chain_id, token_hex);
+
+    if let Some(cached) = state.rpc_cache.launch_telemetry.get(&cache_key) {
+        return Ok(Json(serde_json::json!({
+            "launch": launch,
+            "externalSiblings": siblings,
+            "safety": cached.get("safety").cloned().unwrap_or(serde_json::Value::Null),
+            "live": cached.get("live").cloned().unwrap_or(serde_json::Value::Null),
+        })));
+    }
+
     let live = fetch_live_telemetry(&state, path.chain_id, &launch).await;
+    if let Some((ref safety, ref telemetry)) = live {
+        state.rpc_cache.launch_telemetry.insert(
+            cache_key,
+            serde_json::json!({
+                "safety": safety,
+                "live": telemetry,
+            }),
+        );
+    }
 
     Ok(Json(serde_json::json!({
         "launch": launch,
@@ -228,15 +271,16 @@ async fn fetch_live_telemetry(
     let is_v4 = launch.venue == 0;
 
     // Every live read is batched into a single Multicall3.aggregate3 request so one
-    // page load costs one RPC round trip instead of ~28. Slot layout below:
+    // page load costs one RPC round trip instead of ~31. Slot layout below:
     //   0  registry.isCurveForToken      1  factory.hook
     //   2  token.totalSupply             3  curve.graduated
     //   4  curve.ethRaised               5  curve.graduationTarget
     //   6  curve.virtualEthReserve       7  curve.virtualTokenReserve
     //   8  adapter.isSealed              9  adapter.sealedPositionId (v4 venue only)
-    // then four FeeDisbursement, four AutonomousTreasury, five BoostVault (the last
-    // being quarterUpdateCount for quarter zero), and five CTOGovernor reads.
-    let mut calls = Vec::with_capacity(29);
+    // then five FeeDisbursement, four AutonomousTreasury, five BoostVault (the last
+    // being quarterUpdateCount for quarter zero), six CTOGovernor reads, and the
+    // Multicall3 chain block timestamp.
+    let mut calls = Vec::with_capacity(32);
     calls.push(mc_call(
         registry_addr,
         SiblingRegistry::isCurveForTokenCall {
@@ -270,6 +314,10 @@ async fn fetch_live_telemetry(
     ));
     calls.push(mc_call(fdc_addr, FeeDisbursementContract::polEthBalanceCall));
     calls.push(mc_call(fdc_addr, FeeDisbursementContract::polTokenBalanceCall));
+    calls.push(mc_call(
+        fdc_addr,
+        FeeDisbursementContract::pendingCreatorTokensCall,
+    ));
     let t_base = calls.len();
     calls.push(mc_call(
         treasury_addr,
@@ -302,6 +350,12 @@ async fn fetch_live_telemetry(
         CTOGovernor::pendingPayoutExecuteAfterCall,
     ));
     calls.push(mc_call(gov_addr, CTOGovernor::proposalCountCall));
+    calls.push(mc_call(gov_addr, CTOGovernor::lastTakeoverTimestampCall));
+    let ts_slot = calls.len();
+    calls.push(mc_call(
+        MULTICALL3_ADDRESS,
+        Multicall3::getCurrentBlockTimestampCall,
+    ));
 
     let results = match mc.aggregate3(calls).call().await {
         Ok(res) => res,
@@ -352,6 +406,9 @@ async fn fetch_live_telemetry(
     let fdc_pol_tok =
         mc_decode::<FeeDisbursementContract::polTokenBalanceCall>(&results, fdc_base + 3)
             .unwrap_or_default();
+    let fdc_pending_creator_tokens =
+        mc_decode::<FeeDisbursementContract::pendingCreatorTokensCall>(&results, fdc_base + 4)
+            .unwrap_or_default();
 
     let t2_active =
         mc_decode::<AutonomousTreasury::isCircuitBreakerActiveCall>(&results, t_base)
@@ -401,6 +458,64 @@ async fn fetch_live_telemetry(
             .unwrap_or_default();
     let prop_count =
         mc_decode::<CTOGovernor::proposalCountCall>(&results, g_base + 4).unwrap_or_default();
+    let cto_last_takeover_ts =
+        mc_decode::<CTOGovernor::lastTakeoverTimestampCall>(&results, g_base + 5)
+            .unwrap_or_default();
+    let chain_ts = mc_decode::<Multicall3::getCurrentBlockTimestampCall>(&results, ts_slot)
+        .and_then(|ts| u64::try_from(ts).ok())
+        .unwrap_or_else(|| u64::try_from(Utc::now().timestamp().max(0)).unwrap_or(0));
+
+    let total_props = u64::try_from(prop_count).unwrap_or(0);
+    let last_takeover_u64 = u64::try_from(cto_last_takeover_ts).unwrap_or(0);
+    let mut cto_proposals = Vec::new();
+    if total_props > 0 {
+        let start_id = total_props
+            .saturating_sub(MAX_CTO_PROPOSALS_RETURNED.saturating_sub(1))
+            .max(1);
+        let prop_ids: Vec<u64> = (start_id..=total_props).rev().collect();
+        let prop_calls: Vec<Multicall3::Call3> = prop_ids
+            .iter()
+            .map(|&id| {
+                mc_call(
+                    gov_addr,
+                    CTOGovernor::proposalCall {
+                        proposalId: U256::from(id),
+                    },
+                )
+            })
+            .collect();
+        if let Ok(prop_results) = mc.aggregate3(prop_calls).call().await {
+            for (idx, id) in prop_ids.into_iter().enumerate() {
+                if let Some(p) = mc_decode::<CTOGovernor::proposalCall>(&prop_results, idx) {
+                    let snapshot_ts = u64::try_from(p.snapshotTs).unwrap_or(0);
+                    if snapshot_ts == 0 {
+                        continue;
+                    }
+                    let vote_ends_at = snapshot_ts.saturating_add(CTO_VOTE_DURATION_SECS);
+                    let expires_at = vote_ends_at.saturating_add(CTO_EXECUTION_WINDOW_SECS);
+                    let status = classify_cto_proposal_status(
+                        snapshot_ts,
+                        p.forVotes,
+                        p.againstVotes,
+                        p.executed,
+                        last_takeover_u64,
+                        chain_ts,
+                    );
+                    cto_proposals.push(CtoProposalSummary {
+                        id,
+                        candidate: format!("{:#x}", p.candidate),
+                        snapshot_ts: snapshot_ts.to_string(),
+                        vote_ends_at: vote_ends_at.to_string(),
+                        expires_at: expires_at.to_string(),
+                        for_votes: p.forVotes.to_string(),
+                        against_votes: p.againstVotes.to_string(),
+                        executed: p.executed,
+                        status,
+                    });
+                }
+            }
+        }
+    }
 
     let fixed_supply_ok = is_valid_fixed_supply(total_supply);
 
@@ -429,6 +544,7 @@ async fn fetch_live_telemetry(
         fdc_creator_eth_balance: fdc_creator_eth.to_string(),
         fdc_pol_eth_balance: fdc_pol_eth.to_string(),
         fdc_pol_token_balance: fdc_pol_tok.to_string(),
+        fdc_pending_creator_tokens: fdc_pending_creator_tokens.to_string(),
         treasury_balance: t1_bal.to_string(),
         treasury_last_action_ts: t1_last.to_string(),
         boost_holder_pool: holder_pool.to_string(),
@@ -442,9 +558,41 @@ async fn fetch_live_telemetry(
         cto_pending_payout_address: format!("{pending_payout:#x}"),
         cto_pending_payout_execute_after: pending_after.to_string(),
         cto_proposal_count: prop_count.to_string(),
+        cto_last_takeover_ts: cto_last_takeover_ts.to_string(),
+        chain_timestamp: chain_ts.to_string(),
+        cto_proposals,
     };
 
     Some((safety, telemetry))
+}
+
+/// Classifies a CTOGovernor proposal using the exact on-chain rules in CTOGovernor.sol.
+pub fn classify_cto_proposal_status(
+    snapshot_ts: u64,
+    for_votes: U256,
+    against_votes: U256,
+    executed: bool,
+    last_takeover_ts: u64,
+    now_ts: u64,
+) -> &'static str {
+    if executed {
+        return "executed";
+    }
+    let vote_ends_at = snapshot_ts.saturating_add(CTO_VOTE_DURATION_SECS);
+    if now_ts < vote_ends_at {
+        return "active";
+    }
+    if last_takeover_ts != 0 && snapshot_ts <= last_takeover_ts {
+        return "superseded";
+    }
+    let expires_at = vote_ends_at.saturating_add(CTO_EXECUTION_WINDOW_SECS);
+    if now_ts > expires_at {
+        return "expired";
+    }
+    if for_votes <= against_votes {
+        return "defeated";
+    }
+    "executable"
 }
 
 /// Fixed supply is verified when total supply is non-zero and at most 1B tokens
@@ -485,5 +633,37 @@ mod tests {
     fn fixed_supply_above_one_billion_fails() {
         let over_cap = one_billion_tokens() + U256::from(1u128);
         assert!(!is_valid_fixed_supply(over_cap));
+    }
+
+    #[test]
+    fn cto_proposal_status_classification_matches_governor_rules() {
+        let snap = 1_000_000u64;
+        let vote_end = snap + CTO_VOTE_DURATION_SECS;
+        let exp = vote_end + CTO_EXECUTION_WINDOW_SECS;
+
+        assert_eq!(
+            classify_cto_proposal_status(snap, U256::from(10u64), U256::ZERO, true, 0, vote_end),
+            "executed"
+        );
+        assert_eq!(
+            classify_cto_proposal_status(snap, U256::from(10u64), U256::ZERO, false, 0, vote_end - 1),
+            "active"
+        );
+        assert_eq!(
+            classify_cto_proposal_status(snap, U256::from(10u64), U256::ZERO, false, snap, vote_end),
+            "superseded"
+        );
+        assert_eq!(
+            classify_cto_proposal_status(snap, U256::from(10u64), U256::ZERO, false, 0, exp + 1),
+            "expired"
+        );
+        assert_eq!(
+            classify_cto_proposal_status(snap, U256::from(5u64), U256::from(5u64), false, 0, vote_end),
+            "defeated"
+        );
+        assert_eq!(
+            classify_cto_proposal_status(snap, U256::from(6u64), U256::from(5u64), false, 0, exp),
+            "executable"
+        );
     }
 }

@@ -15,3 +15,5 @@ apps/web/dist/
 apps/web/.wrangler/
 apps/web/.cf/
 apps/web/.cloudflare/
+apps/web/test-results/
+apps/web/playwright-report/

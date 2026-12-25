@@ -100,7 +100,37 @@ web:check-and-build:
     - cd apps/web
     - pnpm install --frozen-lockfile
     - pnpm check
+    - pnpm test:unit
     - pnpm build
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+web:e2e-playwright:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.66.1-noble
+  needs:
+    - job: hygiene
+  cache:
+    key:
+      files:
+        - apps/web/pnpm-lock.yaml
+    paths:
+      - apps/web/.pnpm-store/
+  before_script:
+    - npm install -g pnpm@12
+    - pnpm config set store-dir "${CI_PROJECT_DIR}/apps/web/.pnpm-store"
+  script:
+    - cd apps/web
+    - pnpm install --frozen-lockfile
+    - pnpm build
+    - pnpm test:e2e
+  artifacts:
+    when: on_failure
+    expire_in: 7 days
+    paths:
+      - apps/web/playwright-report/
+      - apps/web/test-results/
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'

@@ -102,13 +102,14 @@ export function getPublicClient(chainId: number): PublicClient {
 	if (cached) return cached;
 
 	const chain = getChainById(chainId);
+	const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
 	const rpcOverride =
 		chainId === 84532
-			? (import.meta.env.PUBLIC_BASE_SEPOLIA_RPC_URL as string | undefined)
+			? env?.PUBLIC_BASE_SEPOLIA_RPC_URL
 			: chainId === 8453
-				? (import.meta.env.PUBLIC_BASE_MAINNET_RPC_URL as string | undefined)
+				? env?.PUBLIC_BASE_MAINNET_RPC_URL
 				: chainId === 4663
-					? (import.meta.env.PUBLIC_ROBINHOOD_RPC_URL as string | undefined)
+					? env?.PUBLIC_ROBINHOOD_RPC_URL
 					: undefined;
 
 	const client = createPublicClient({

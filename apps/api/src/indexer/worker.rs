@@ -10,6 +10,7 @@ use alloy::primitives::{Address, B256, U256};
 use alloy::providers::{Provider, ProviderBuilder};
 use alloy::rpc::types::Filter;
 use anyhow::{Context, Result};
+use chrono::Utc;
 use sea_orm::ActiveValue;
 use serde_json::json;
 use tracing::{debug, info, warn};
@@ -21,7 +22,7 @@ use crate::db::repo::{self, normalize_hex, u256_to_bigdecimal};
 use crate::indexer::handlers::{
     SuiteRole, fmt_addr, fmt_b256, handle_singleton_log, handle_suite_log, u256_to_i64,
 };
-use crate::state::{AppState, StreamEvent};
+use crate::state::{AppState, IndexerChainHealth, StreamEvent};
 
 fn parse_addr(s: &str) -> Result<Address> {
     Address::from_str(s).with_context(|| format!("invalid EVM address: {s}"))
@@ -39,6 +40,36 @@ fn redact_rpc_url(raw: &str) -> String {
     format!("{scheme}://{host_port}")
 }
 
+fn record_indexer_success(state: &AppState, chain_id: u64, head_block: u64, last_indexed_block: u64) {
+    let now = Utc::now().timestamp();
+    let mut map = state
+        .indexer_health
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    map.insert(
+        chain_id,
+        IndexerChainHealth {
+            head_block,
+            last_indexed_block,
+            lag_blocks: head_block.saturating_sub(last_indexed_block),
+            last_poll_unix: now,
+            last_success_unix: Some(now),
+            last_error: None,
+        },
+    );
+}
+
+fn record_indexer_error(state: &AppState, chain_id: u64, error: String) {
+    let now = Utc::now().timestamp();
+    let mut map = state
+        .indexer_health
+        .write()
+        .unwrap_or_else(|e| e.into_inner());
+    let entry = map.entry(chain_id).or_default();
+    entry.last_poll_unix = now;
+    entry.last_error = Some(error);
+}
+
 pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url: String) {
     let chain_id = manifest.chain_id;
     let poll = Duration::from_millis(state.config.poll_interval_ms.max(500));
@@ -52,6 +83,7 @@ pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url:
             Ok(false) => poll,
             Err(err) => {
                 let error = format!("{err:#}").replace(&rpc_url, &redacted_rpc);
+                record_indexer_error(&state, chain_id, error.clone());
                 warn!(chain_id, %error, "indexer poll iteration failed; retrying");
                 poll
             }
@@ -90,10 +122,12 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
     // pre-launch history block by block.
     if launch_count == 0 && cursor <= safe_head {
         repo::update_last_indexed_block(db, chain_id_i64, i64::try_from(safe_head)?).await?;
+        record_indexer_success(state, chain_id, head, safe_head);
         return Ok(false);
     }
 
     if cursor > safe_head {
+        record_indexer_success(state, chain_id, head, cursor.saturating_sub(1));
         return Ok(false);
     }
 
@@ -180,6 +214,7 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
         }
 
         repo::update_last_indexed_block(db, chain_id_i64, i64::try_from(to_block)?).await?;
+        record_indexer_success(state, chain_id, head, to_block);
         cursor = to_block.saturating_add(1);
     }
 
@@ -358,7 +393,13 @@ pub async fn hydrate_and_store_launch<P: Provider>(
 
 #[cfg(test)]
 mod tests {
-    use super::redact_rpc_url;
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use crate::config::AppConfig;
+    use crate::state::AppState;
+
+    use super::{record_indexer_error, record_indexer_success, redact_rpc_url};
 
     #[test]
     fn redacts_rpc_paths_queries_and_credentials() {
@@ -372,5 +413,41 @@ mod tests {
         );
         assert_eq!(redact_rpc_url("http://127.0.0.1:8545"), "http://127.0.0.1:8545");
         assert_eq!(redact_rpc_url("not-a-url"), "<redacted>");
+    }
+
+    #[test]
+    fn indexer_health_tracks_lag_and_preserves_last_success_on_error() {
+        let cfg = AppConfig {
+            database_url: String::new(),
+            valkey_url: String::new(),
+            host: "127.0.0.1".into(),
+            port: 8080,
+            poll_interval_ms: 4000,
+            log_chunk_size: 180,
+            finality_confirmations: 2,
+            cors_origin: "*".into(),
+            indexer_enabled: true,
+            deployments_dir: PathBuf::new(),
+            rpc_cache_ttl_ms: 5000,
+            rate_limit_per_min: 120,
+            rate_limit_burst: 30,
+            sse_max_connections: 256,
+            sse_max_per_ip: 8,
+            indexer_stale_seconds: 120,
+        };
+        let state = AppState::from_config(None, cfg, HashMap::new(), None);
+
+        record_indexer_success(&state, 84532, 1000, 998);
+        let ok_snap = state.indexer_health.read().unwrap().get(&84532).cloned().unwrap();
+        assert_eq!(ok_snap.head_block, 1000);
+        assert_eq!(ok_snap.last_indexed_block, 998);
+        assert_eq!(ok_snap.lag_blocks, 2);
+        assert!(ok_snap.last_success_unix.is_some());
+        assert!(ok_snap.last_error.is_none());
+
+        record_indexer_error(&state, 84532, "timeout".into());
+        let err_snap = state.indexer_health.read().unwrap().get(&84532).cloned().unwrap();
+        assert_eq!(err_snap.last_success_unix, ok_snap.last_success_unix);
+        assert_eq!(err_snap.last_error.as_deref(), Some("timeout"));
     }
 }

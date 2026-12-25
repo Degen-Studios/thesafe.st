@@ -2,8 +2,13 @@
 <script lang="ts">
 	import { parseEther, type Address, type Hex } from 'viem';
 
-	import type { LaunchRow, LiveSuiteTelemetry } from '#lib/api.ts';
-	import { ABIS } from '#lib/protocol/abis.ts';
+	import type {
+		LaunchRow,
+		LiveSuiteTelemetry,
+		SafetyVerification,
+		WalletPositionResponse
+	} from '#lib/api.ts';
+	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import {
 		estimateCurveBuy,
 		estimateCurveSell,
@@ -12,20 +17,31 @@
 		formatToken,
 		getPublicClient,
 		parseBigIntSafe,
-		PROTOCOL_CONSTANTS
+		PROTOCOL_CONSTANTS,
+		shortenAddress
 	} from '#lib/protocol/chains.ts';
+	import {
+		buildSealedPoolExplorerUrl,
+		buildUniswapSwapUrl,
+		dexSwapCtaLabel
+	} from '#lib/protocol/dexLinks.ts';
+	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let {
 		chainId,
 		launch,
 		live,
+		safety = null,
+		walletPos = null,
 		sellableBalance = '0',
 		onSuccess
 	}: {
 		chainId: number;
 		launch: LaunchRow;
 		live: LiveSuiteTelemetry | null;
+		safety?: SafetyVerification | null;
+		walletPos?: WalletPositionResponse | null;
 		sellableBalance?: string;
 		onSuccess?: () => void;
 	} = $props();
@@ -90,6 +106,20 @@
 
 	let belowDustFloor = $derived(side === 'buy' && parsedWei > 0n && parsedWei < PROTOCOL_CONSTANTS.minTradeWei);
 	let txExplorerUrl = $derived(txHash ? explorerTxUrl(chainId, txHash) : null);
+	let effectiveSellableBalance = $derived(walletPos?.sellableBalance ?? sellableBalance);
+	let pendingCurveWei = $derived(parseBigIntSafe(walletPos?.pendingCurvePayout));
+	let pendingDexWei = $derived(parseBigIntSafe(walletPos?.pendingDexPayout));
+	let swapUrl = $derived(buildUniswapSwapUrl(chainId, launch.token));
+	let swapCtaLabel = $derived(dexSwapCtaLabel(chainId));
+	let sealedPoolUrl = $derived(
+		buildSealedPoolExplorerUrl(chainId, {
+			venue: launch.venue,
+			lpAdapter: launch.lp_adapter,
+			v2Pair: launch.v2_pair,
+			sealedPositionId: safety?.sealedPositionId ?? null,
+			positionManager: DEPLOYED_MANIFESTS[chainId]?.chainConfig.positionManager ?? null
+		})
+	);
 	let openingPhaseActive = $derived(
 		!isGraduated &&
 			launch.deployed_timestamp > 0 &&
@@ -124,7 +154,7 @@
 			errorMsg = 'Estimated price impact exceeds the permanent 3.00% single-trade cap.';
 			return;
 		}
-		if (side === 'sell' && parsedWei > parseBigIntSafe(sellableBalance)) {
+		if (side === 'sell' && parsedWei > parseBigIntSafe(effectiveSellableBalance)) {
 			errorMsg =
 				'Amount exceeds your currently unlocked sellable balance (hard lockup linear ramp active).';
 			return;
@@ -181,7 +211,7 @@
 			}
 			onSuccess?.();
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : 'Transaction reverted or rejected.';
+			errorMsg = decodeProtocolError(err, 'Transaction reverted or rejected.');
 		} finally {
 			submitting = false;
 		}
@@ -210,9 +240,65 @@
 	</div>
 
 	{#if isGraduated}
-		<div class="mt-4 rounded-lg border border-primary/30 bg-primary/10 p-3 text-xs text-base-content/90">
-			Bonding curve completed. Liquidity has atomically migrated to the permanently sealed
-			{launch.venue === 0 ? 'Uniswap V4 position' : 'Uniswap V2 burned LP pair'}.
+		<div
+			class="mt-4 space-y-3 rounded-lg border border-primary/35 bg-primary/10 p-4 text-xs text-base-content/90"
+			data-testid="graduated-dex-panel"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<span class="font-semibold text-primary">
+					Graduated to Permanently Sealed {launch.venue === 0 ? 'Uniswap V4 Pool' : 'Uniswap V2 Pair'}
+				</span>
+				<span class="badge badge-primary badge-xs font-mono">
+					{safety?.lpSealed ? 'LP SEALED' : 'MIGRATED'}
+				</span>
+			</div>
+
+			<div class="space-y-1 rounded-md border border-base-300 bg-base-100/80 p-2.5 font-mono text-[11px]">
+				<div class="flex justify-between gap-2">
+					<span class="text-base-content/60">Venue</span>
+					<span>{launch.venue === 0 ? 'Uniswap V4 (SafeSuperHook 0x30CC)' : 'Uniswap V2 (LP Burned)'}</span>
+				</div>
+				{#if launch.venue === 0 && safety?.sealedPositionId}
+					<div class="flex justify-between gap-2">
+						<span class="text-base-content/60">Sealed Position NFT</span>
+						<span class="text-primary">#{safety.sealedPositionId}</span>
+					</div>
+				{:else if launch.venue === 1 && launch.v2_pair}
+					<div class="flex justify-between gap-2">
+						<span class="text-base-content/60">V2 Pair</span>
+						<span class="text-primary">{shortenAddress(launch.v2_pair)}</span>
+					</div>
+				{/if}
+				<div class="flex justify-between gap-2">
+					<span class="text-base-content/60">Spot Price Impact Cap</span>
+					<span>3.00% max per swap</span>
+				</div>
+			</div>
+
+			<div class="flex flex-wrap gap-2">
+				{#if swapUrl}
+					<a
+						href={swapUrl}
+						target="_blank"
+						rel="noreferrer"
+						class="btn btn-primary btn-sm flex-1 font-semibold"
+						data-testid="uniswap-swap-cta"
+					>
+						{swapCtaLabel} &rarr;
+					</a>
+				{/if}
+				{#if sealedPoolUrl}
+					<a
+						href={sealedPoolUrl}
+						target="_blank"
+						rel="noreferrer"
+						class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
+						data-testid="sealed-pool-link"
+					>
+						View Sealed {launch.venue === 0 ? 'Position' : 'Pair'}
+					</a>
+				{/if}
+			</div>
 		</div>
 	{:else}
 		<div class="mt-5 grid grid-cols-2 gap-2">
@@ -253,7 +339,7 @@
 					<span>{side === 'buy' ? 'Spend (ETH)' : `Sell (${launch.symbol})`}</span>
 					{#if side === 'sell'}
 						<span class="font-mono text-primary">
-							Sellable now: {formatToken(sellableBalance)}
+							Sellable now: {formatToken(effectiveSellableBalance)}
 						</span>
 					{/if}
 				</span>
@@ -336,6 +422,13 @@
 					{/if}
 				</div>
 			{/if}
+		</div>
+	{/if}
+
+	{#if pendingCurveWei > 0n || pendingDexWei > 0n}
+		<div class="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning">
+			You have {formatEth(pendingCurveWei + pendingDexWei, 4)} ETH queued in pull-fallback payouts.
+			Claim it below in the CTO Governance &amp; Creator Panel.
 		</div>
 	{/if}
 </section>

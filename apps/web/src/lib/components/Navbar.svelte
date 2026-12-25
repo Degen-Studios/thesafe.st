@@ -26,7 +26,7 @@
 
 <header class="sticky top-0 z-40 border-b border-base-300/80 bg-base-100/90 backdrop-blur-md">
 	<div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-		<div class="flex items-center gap-6">
+		<div class="flex flex-wrap items-center gap-4 sm:gap-6">
 			<a href="/" class="flex items-center gap-2.5 text-lg font-bold tracking-tight">
 				<span
 					class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/40 bg-primary/15 font-mono text-sm text-primary"
@@ -56,7 +56,7 @@
 			</nav>
 		</div>
 
-		<div class="flex items-center gap-2.5">
+		<div class="flex flex-wrap items-center gap-2.5">
 			<select
 				aria-label="Select EVM network"
 				class="select select-sm w-auto border-base-300 bg-base-200 font-mono text-xs"

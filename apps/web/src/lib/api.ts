@@ -16,6 +16,18 @@ function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL: string = resolveApiBaseUrl();
 
+export interface IndexerHealthView {
+	chainId: number;
+	name: string;
+	headBlock: number;
+	lastIndexedBlock: number;
+	lagBlocks: number;
+	lastPollUnix: number;
+	lastSuccessUnix?: number | null;
+	stale: boolean;
+	lastError?: string | null;
+}
+
 export interface HealthResponse {
 	status: string;
 	service: string;
@@ -23,6 +35,9 @@ export interface HealthResponse {
 	database: string;
 	chainsLoaded: number;
 	sseSubscribers: number;
+	sseConnections?: number;
+	cacheEntries?: number;
+	indexerHealth?: IndexerHealthView[];
 }
 
 export interface ChainSummary {
@@ -84,6 +99,18 @@ export interface SafetyVerification {
 	tradingNeverPaused: boolean;
 }
 
+export interface CtoProposalSummary {
+	id: number;
+	candidate: string;
+	snapshotTs: string;
+	voteEndsAt: string;
+	expiresAt: string;
+	forVotes: string;
+	againstVotes: string;
+	executed: boolean;
+	status: 'active' | 'executable' | 'executed' | 'expired' | 'superseded' | 'defeated' | string;
+}
+
 export interface LiveSuiteTelemetry {
 	ethRaised: string;
 	graduationTarget: string;
@@ -94,6 +121,7 @@ export interface LiveSuiteTelemetry {
 	fdcCreatorEthBalance: string;
 	fdcPolEthBalance: string;
 	fdcPolTokenBalance: string;
+	fdcPendingCreatorTokens?: string;
 	treasuryBalance: string;
 	treasuryLastActionTs: string;
 	boostHolderPool: string;
@@ -107,6 +135,9 @@ export interface LiveSuiteTelemetry {
 	ctoPendingPayoutAddress: string;
 	ctoPendingPayoutExecuteAfter: string;
 	ctoProposalCount: string;
+	ctoLastTakeoverTs?: string;
+	chainTimestamp?: string;
+	ctoProposals?: CtoProposalSummary[];
 }
 
 export interface ExternalSiblingRow {
@@ -151,6 +182,9 @@ export interface WalletPositionResponse {
 	ctoMinAgeMet: boolean;
 	twab14d: string;
 	chainTimestamp?: string;
+	pendingCurvePayout?: string;
+	pendingDexPayout?: string;
+	dexPayoutContract?: string | null;
 	cohorts: BoostCohortView[];
 }
 

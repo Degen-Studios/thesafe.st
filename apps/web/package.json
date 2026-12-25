@@ -12,6 +12,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test:unit": "node --test tests/unit/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:anvil": "PLAYWRIGHT_ANVIL_E2E=1 playwright test tests/e2e/anvil-lifecycle.spec.ts",
     "cf:build": "cf build",
     "cf:dev": "cf dev",
     "cf:deploy:dry": "cf deploy --dry-run"
@@ -21,6 +24,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-cloudflare": "^10.1.0",
     "@sveltejs/kit": "^3.7.0",
     "@sveltejs/vite-plugin-svelte": "^7.0.0",

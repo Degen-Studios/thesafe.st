@@ -11,7 +11,10 @@ use axum::response::IntoResponse;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
-use crate::abi::{MULTICALL3_ADDRESS, BoostVault, Multicall3, SafeSuperToken, mc_call, mc_decode};
+use crate::abi::{
+    BondingCurve, BoostVault, MULTICALL3_ADDRESS, Multicall3, SafeSuperHook, SafeSuperToken,
+    UniswapV2Adapter, mc_call, mc_decode,
+};
 use crate::config::chain_meta;
 use crate::db::repo::{self, normalize_hex};
 use crate::routes::ApiError;
@@ -57,6 +60,9 @@ pub struct WalletPositionResponse {
     pub cto_min_age_met: bool,
     pub twab_14d: String,
     pub chain_timestamp: String,
+    pub pending_curve_payout: String,
+    pub pending_dex_payout: String,
+    pub dex_payout_contract: Option<String>,
     pub cohorts: Vec<BoostCohortView>,
 }
 
@@ -72,6 +78,13 @@ pub async fn get_wallet_position(
     let chain_id_i64 = i64::try_from(path.chain_id)
         .map_err(|_| ApiError::BadRequest("invalid chain_id".into()))?;
 
+    let token_hex = normalize_hex(&format!("{token_addr:#x}"));
+    let holder_hex = normalize_hex(&format!("{holder_addr:#x}"));
+    let cache_key = (path.chain_id, token_hex.clone(), holder_hex.clone());
+    if let Some(cached) = state.rpc_cache.wallet_position.get(&cache_key) {
+        return Ok(Json(cached));
+    }
+
     let rpc_url = chain_meta(path.chain_id)
         .and_then(|m| m.rpc_url())
         .ok_or_else(|| ApiError::NotFound(format!("unsupported chain {}", path.chain_id)))?;
@@ -83,27 +96,42 @@ pub async fn get_wallet_position(
     );
     let mc = Multicall3::new(MULTICALL3_ADDRESS, &provider);
 
-    // Resolve boostVault address from DB when available, otherwise directly from
-    // token.boostVault() inside batch 1 (whenever the DB yields no non-zero value).
+    // Resolve suite addresses from DB when available, otherwise directly from
+    // SafeSuperToken inside batch 1 so pull-fallback ETH and boost cohorts work
+    // even when DB metadata is unavailable.
     let mut boost_addr = Address::ZERO;
-    let mut resolve_boost_onchain = true;
-    if let Some(db) = state.db.as_ref() {
-        let token_hex = normalize_hex(&format!("{token_addr:#x}"));
-        if let Some(launch) = repo::get_launch_by_token(db, chain_id_i64, &token_hex).await? {
-            let parsed = Address::from_str(&launch.boost_vault).unwrap_or(Address::ZERO);
-            if !parsed.is_zero() {
-                boost_addr = parsed;
-                resolve_boost_onchain = false;
-            }
+    let mut curve_addr = Address::ZERO;
+    let mut dex_payout_addr = Address::ZERO;
+    let mut is_v4_dex = true;
+    let mut resolve_suite_onchain = true;
+
+    if let Some(db) = state.db.as_ref()
+        && let Some(launch) = repo::get_launch_by_token(db, chain_id_i64, &token_hex).await?
+    {
+        boost_addr = Address::from_str(&launch.boost_vault).unwrap_or(Address::ZERO);
+        curve_addr = Address::from_str(&launch.curve).unwrap_or(Address::ZERO);
+        is_v4_dex = launch.venue == 0;
+        dex_payout_addr = if is_v4_dex {
+            state
+                .manifests
+                .get(&path.chain_id)
+                .and_then(|m| m.contract("safeSuperHook"))
+                .and_then(|addr| Address::from_str(addr).ok())
+                .unwrap_or(Address::ZERO)
+        } else {
+            Address::from_str(&launch.lp_adapter).unwrap_or(Address::ZERO)
+        };
+        if !boost_addr.is_zero() && !curve_addr.is_zero() {
+            resolve_suite_onchain = false;
         }
     }
 
     // Batch 1: holder balances, lockup ramp inputs, token launch timestamp, the
-    // chain clock, and (when needed) the boostVault address. Slot layout:
+    // chain clock, and (when needed) suite addresses. Slot layout:
     //   0 balanceOf  1 freeBalanceOf  2 sellableBalanceOf  3 bucketCountOf
     //   4 lockupPeriod  5 tenureOf  6 launchTimestamp  7 getCurrentBlockTimestamp
-    //   8 boostVault (only present when resolve_boost_onchain)
-    let mut calls = Vec::with_capacity(9);
+    //   8..11 boostVault, curve, hook, lpAdapter (only when resolve_suite_onchain)
+    let mut calls = Vec::with_capacity(12);
     calls.push(mc_call(
         token_addr,
         SafeSuperToken::balanceOfCall {
@@ -140,8 +168,11 @@ pub async fn get_wallet_position(
         MULTICALL3_ADDRESS,
         Multicall3::getCurrentBlockTimestampCall,
     ));
-    if resolve_boost_onchain {
+    if resolve_suite_onchain {
         calls.push(mc_call(token_addr, SafeSuperToken::boostVaultCall));
+        calls.push(mc_call(token_addr, SafeSuperToken::curveCall));
+        calls.push(mc_call(token_addr, SafeSuperToken::hookCall));
+        calls.push(mc_call(token_addr, SafeSuperToken::lpAdapterCall));
     }
 
     // A failed batch degrades to the same zero/wall-clock defaults the old
@@ -176,14 +207,32 @@ pub async fn get_wallet_position(
         .unwrap_or_else(|| u64::try_from(Utc::now().timestamp().max(0)).unwrap_or(0));
     let start_14d = now_ts.saturating_sub(14 * 86_400);
 
-    if resolve_boost_onchain {
-        boost_addr =
-            mc_decode::<SafeSuperToken::boostVaultCall>(&batch1, 8).unwrap_or(Address::ZERO);
+    if resolve_suite_onchain {
+        if boost_addr.is_zero() {
+            boost_addr =
+                mc_decode::<SafeSuperToken::boostVaultCall>(&batch1, 8).unwrap_or(Address::ZERO);
+        }
+        if curve_addr.is_zero() {
+            curve_addr =
+                mc_decode::<SafeSuperToken::curveCall>(&batch1, 9).unwrap_or(Address::ZERO);
+        }
+        if dex_payout_addr.is_zero() {
+            let hook_addr =
+                mc_decode::<SafeSuperToken::hookCall>(&batch1, 10).unwrap_or(Address::ZERO);
+            let adapter_addr =
+                mc_decode::<SafeSuperToken::lpAdapterCall>(&batch1, 11).unwrap_or(Address::ZERO);
+            if !hook_addr.is_zero() {
+                dex_payout_addr = hook_addr;
+                is_v4_dex = true;
+            } else if !adapter_addr.is_zero() {
+                dex_payout_addr = adapter_addr;
+                is_v4_dex = false;
+            }
+        }
     }
 
-    // Batch 2: CTO minimum-age check, 14-day TWAB, and the Birthday Boost cohort
-    // reads. Slots 0-1 are fixed; each inspected epoch then contributes three
-    // slots (cohortAmountOf, commits, epochWindow).
+    // Batch 2: CTO minimum-age check, 14-day TWAB, optional pull-fallback ETH
+    // pendingPayouts on curve & active DEX contract, and Birthday Boost cohorts.
     let mut calls2 = Vec::new();
     calls2.push(mc_call(
         token_addr,
@@ -200,6 +249,34 @@ pub async fn get_wallet_position(
             endTs: U256::from(now_ts),
         },
     ));
+
+    let curve_payout_slot = if !curve_addr.is_zero() {
+        let slot = calls2.len();
+        calls2.push(mc_call(curve_addr, BondingCurve::pendingPayoutsCall(holder_addr)));
+        Some(slot)
+    } else {
+        None
+    };
+
+    let dex_payout_slot = if !dex_payout_addr.is_zero() {
+        let slot = calls2.len();
+        if is_v4_dex {
+            calls2.push(mc_call(
+                dex_payout_addr,
+                SafeSuperHook::pendingPayoutsCall(holder_addr),
+            ));
+        } else {
+            calls2.push(mc_call(
+                dex_payout_addr,
+                UniswapV2Adapter::pendingPayoutsCall(holder_addr),
+            ));
+        }
+        Some(slot)
+    } else {
+        None
+    };
+
+    let cohorts_base = calls2.len();
 
     // Inspect all active monthly Birthday Boost cohorts across the full 13-slot
     // ring buffer (365-day anniversary lands ~13 epochs after purchase).
@@ -243,6 +320,18 @@ pub async fn get_wallet_position(
     let cto_min_age_met =
         mc_decode::<SafeSuperToken::minAgeMetCall>(&batch2, 0).unwrap_or(false);
     let twab_14d = mc_decode::<SafeSuperToken::twabAtCall>(&batch2, 1).unwrap_or_default();
+    let pending_curve_payout = curve_payout_slot
+        .and_then(|slot| mc_decode::<BondingCurve::pendingPayoutsCall>(&batch2, slot))
+        .unwrap_or_default();
+    let pending_dex_payout = dex_payout_slot
+        .and_then(|slot| {
+            if is_v4_dex {
+                mc_decode::<SafeSuperHook::pendingPayoutsCall>(&batch2, slot)
+            } else {
+                mc_decode::<UniswapV2Adapter::pendingPayoutsCall>(&batch2, slot)
+            }
+        })
+        .unwrap_or_default();
 
     // Unlocked percentage in bps (0..=10000)
     let unlocked_percent_bps = if total_balance.is_zero() {
@@ -266,7 +355,7 @@ pub async fn get_wallet_position(
     let current_epoch = cohort_epochs.last().copied().unwrap_or(0);
     let mut cohorts = Vec::new();
     for (n, epoch_id) in cohort_epochs.into_iter().enumerate() {
-        let base = 2 + n * 3;
+        let base = cohorts_base + n * 3;
         let bal =
             mc_decode::<SafeSuperToken::cohortAmountOfCall>(&batch2, base).unwrap_or_default();
         let commit = mc_decode::<BoostVault::commitsCall>(&batch2, base + 1);
@@ -292,10 +381,10 @@ pub async fn get_wallet_position(
         });
     }
 
-    Ok(Json(WalletPositionResponse {
+    let response = WalletPositionResponse {
         chain_id: path.chain_id,
-        token: normalize_hex(&format!("{token_addr:#x}")),
-        address: normalize_hex(&format!("{holder_addr:#x}")),
+        token: token_hex,
+        address: holder_hex,
         total_balance: total_balance.to_string(),
         free_balance: free_balance.to_string(),
         sellable_balance: sellable_balance.to_string(),
@@ -308,6 +397,19 @@ pub async fn get_wallet_position(
         cto_min_age_met,
         twab_14d: twab_14d.to_string(),
         chain_timestamp: now_ts.to_string(),
+        pending_curve_payout: pending_curve_payout.to_string(),
+        pending_dex_payout: pending_dex_payout.to_string(),
+        dex_payout_contract: (!dex_payout_addr.is_zero())
+            .then(|| normalize_hex(&format!("{dex_payout_addr:#x}"))),
         cohorts,
-    }))
+    };
+
+    let json_value = serde_json::to_value(&response)
+        .map_err(|err| ApiError::Internal(format!("serialize wallet response: {err}")))?;
+    state
+        .rpc_cache
+        .wallet_position
+        .insert(cache_key, json_value.clone());
+
+    Ok(Json(json_value))
 }

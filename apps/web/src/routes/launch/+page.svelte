@@ -12,6 +12,7 @@
 		PROTOCOL_CONSTANTS,
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
+	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	interface PredictedSuite {
@@ -237,7 +238,7 @@
 			await publicClient.waitForTransactionReceipt({ hash });
 			deployedToken = suite.token;
 		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : 'Launch transaction reverted or rejected.';
+			errorMsg = decodeProtocolError(err, 'Launch transaction reverted or rejected.');
 		} finally {
 			submitting = false;
 		}
