@@ -15,9 +15,9 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 
 ## Live Public Staging Environment
 
-- **Frontend (Cloudflare Workers with Static Assets):** [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev)
-- **Live STGEN Dashboard:** [https://thesafest-web.flyingmongoose.workers.dev/token/84532/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a](https://thesafest-web.flyingmongoose.workers.dev/token/84532/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a)
-- **Indexer & HTTP/SSE API (Fly.io, `iad`):** [https://thesafest-api.fly.dev/health](https://thesafest-api.fly.dev/health)
+- **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (also [https://www.thesafe.st](https://www.thesafe.st) and preview [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev))
+- **Live STGEN Dashboard:** [https://thesafe.st/token/84532/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a](https://thesafe.st/token/84532/0x277519005Bd20f57686C081C8f6D2bc87a64fC7a)
+- **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st`, `www.thesafe.st`, and `thesafest-web.flyingmongoose.workers.dev`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
 - **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
 
@@ -135,8 +135,8 @@ Note: `safest-api` redacts RPC URL paths, query parameters, and credentials in s
 ```bash
 cd apps/web
 cf auth whoami
-PUBLIC_API_URL=https://thesafest-api.fly.dev cf deploy --dry-run
-PUBLIC_API_URL=https://thesafest-api.fly.dev cf deploy
+PUBLIC_API_URL=https://api.thesafe.st cf deploy --dry-run
+PUBLIC_API_URL=https://api.thesafe.st cf deploy
 ```
 
 ## Verification & CI Pipeline
