@@ -134,7 +134,7 @@ Auditors and integrators should note the following explicitly accepted protocol 
 2. **Pre-Graduation Concentration & Sybil:** The W1 `1.00%` wallet cap and opening-phase caps enforce per-address limits on-chain; they cannot prevent a single entity from coordinating multiple distinct EOAs off-chain.
 3. **Creator Abandonment & CTO Latency:** A creator who stops maintaining a project cannot rug LP or mint supply, and holders can transition `currentOwner` via `CTOGovernor`, but takeover requires a 14-day holding age plus 7-day vote window.
 4. **L2 Sequencer & Precompile Assumptions:** Robinhood Chain (`4663`) relies on Arbitrum Nitro's `ArbSys(0x64).arbBlockNumber()` precompile; Base relies on `block.number` and Base's canonical Uniswap V4/V2 deployments.
-5. **Base Sepolia Staging Deployment Bytecode Delta:** The already-deployed staging suite on Base Sepolia (`84532`, block `76276149`, recorded in `packages/contracts/deployments/84532.json`) predates the Track 3C audit fixes. Mainnet deployments on Base (`8453`) and Robinhood Chain (`4663`) will deploy the audited bytecode with identical CREATE2 addresses across all production chains.
+5. **Base Sepolia Staging Deployment Bytecode Parity:** Base Sepolia (`84532`, block `76494946`, recorded in `packages/contracts/deployments/84532.json`) runs the exact audited v1 bytecode verified on BaseScan and Sourcify, matching the 5 stateless deployer CREATE2 addresses projected for Base Mainnet (`8453`) and Robinhood Chain (`4663`).
 
 ---
 

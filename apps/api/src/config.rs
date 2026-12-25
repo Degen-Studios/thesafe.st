@@ -224,19 +224,19 @@ mod tests {
             .join("../../packages/contracts/deployments/84532.json");
         let manifest = ChainManifest::load(&manifest_path).expect("checked-in 84532.json parses");
         assert_eq!(manifest.chain_id, 84532);
-        assert_eq!(manifest.deployed_at_block, 76_276_149);
+        assert_eq!(manifest.deployed_at_block, 76_494_946);
         assert_eq!(manifest.chain_config.opening_per_block_cap_bps, 50);
         assert_eq!(
             manifest.contract("tokenFactory"),
-            Some("0x3369A8109B6c3A660271176EE621f04634372564")
+            Some("0x5a01D9602F6387f870D19af430e1CB9faA013048")
         );
         assert_eq!(
             manifest.contract("siblingRegistry"),
-            Some("0xDC68Dd14A7eF50d46338a672d49427AAFa51B619")
+            Some("0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151")
         );
         assert_eq!(
             manifest.contract("safeSuperHook"),
-            Some("0xdA81225c404b2232036984693c65bcc7eaE7f0cC")
+            Some("0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC")
         );
     }
 
