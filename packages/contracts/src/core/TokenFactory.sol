@@ -13,6 +13,7 @@ import {ITokenFactory} from "../interfaces/ITokenFactory.sol";
 import {IBondingCurve} from "../interfaces/IBondingCurve.sol";
 import {ISafeSuperHook} from "../interfaces/ISafeSuperHook.sol";
 import {ISiblingRegistry} from "../interfaces/ISiblingRegistry.sol";
+import {IUniswapV2FactoryMinimal} from "../interfaces/IUniswapV2Minimal.sol";
 import {SiblingRegistry} from "./SiblingRegistry.sol";
 import {
     TokenDeployer,
@@ -357,6 +358,13 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
         ChainConfigLib.ChainConfig memory cfg,
         SuiteAddresses memory pred
     ) private {
+        address v2Pair = address(0);
+        if (params.venue == SafetyConstants.VenueType.UniswapV2) {
+            v2Pair = IUniswapV2FactoryMinimal(cfg.v2Factory).getPair(pred.token, cfg.weth);
+            if (v2Pair == address(0)) {
+                v2Pair = IUniswapV2FactoryMinimal(cfg.v2Factory).createPair(pred.token, cfg.weth);
+            }
+        }
         _stagedParams = SafetyConstants.DeployParams({
             name: params.name,
             symbol: params.symbol,
@@ -375,6 +383,7 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
             hook: hook,
             v2Factory: cfg.v2Factory,
             v2Router: cfg.v2Router,
+            v2Pair: v2Pair,
             weth: cfg.weth,
             chainId: block.chainid,
             openingPerBlockCapBps: cfg.openingPerBlockCapBps,

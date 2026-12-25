@@ -6,7 +6,8 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 
 ## Repository Layout
 
-- [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), and canonical exported ABIs (`abi/*.json`).
+- [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
+- [docs/](docs/) : External audit scope and pre-audit report ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)) and Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)).
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
@@ -64,6 +65,15 @@ Verified live Base Sepolia transactions:
 - **Bounded Linear Unlock Ramp & TWAB Tenure:** Launcher-chosen 3 to 14 day hard lockup across at most 32 daily lot buckets with linear unlock and continuous TWAB tenure discount.
 - **Autonomous Treasury (T1/T2/T3) & Keyless FDC:** Zero admin withdrawals. T2 pauses T1 treasury outflows for 1 hour on anomalous sell-volume spikes while spot trading is never paused.
 - **Birthday Boost & CTO Governance:** 48-hour commit-reveal Holder Boost epochs (`keccak256(abi.encode(holder, epochId, salt))`), creator quarterly update qualifiers, 48-hour payout address timelocks, and 14-day TWAB community takeover governance.
+
+## Security Audit Prep & Mainnet Readiness
+
+- **Pre-Audit Scope & Findings:** [docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md) documents all 16 in-scope production contracts, 7 libraries, EIP-170 runtime bytecode sizes, 8 stateful Foundry invariants, 5 pre-audit security findings resolved with regression tests (`SecurityAuditFixes.t.sol`), and Slither static-analysis triage.
+- **Mainnet Launch Runbook:** [docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md) details pre-flight audit and Safe multisig gates, verified non-broadcast dry-run gas budgets for Base Mainnet (`8453`) and Robinhood Chain (`4663`), BaseScan / Blockscout / Sourcify verification commands, and Fly.io + Cloudflare cutover steps.
+- **Configured Production Networks:**
+  - Base Mainnet (`8453`): RPC `https://mainnet.base.org` (override via `BASE_MAINNET_RPC_URL` / `PUBLIC_BASE_MAINNET_RPC_URL`), Explorer [https://basescan.org](https://basescan.org)
+  - Robinhood Chain (`4663`): RPC `https://rpc.mainnet.chain.robinhood.com` (override via `ROBINHOOD_RPC_URL` / `PUBLIC_ROBINHOOD_RPC_URL`), Explorer [https://robinhoodchain.blockscout.com](https://robinhoodchain.blockscout.com)
+  - Base Sepolia (`84532`, live staging): RPC `https://sepolia.base.org`, Explorer [https://sepolia.basescan.org](https://sepolia.basescan.org)
 
 ## Local Development Quickstart
 
@@ -146,4 +156,4 @@ GitLab CI (`.gitlab-ci.yml`) runs four automated gates on every branch and merge
 2. `contracts:build-and-test`: `forge build --sizes` and `forge test --no-match-path "test/fork/*"`
 3. `api:clippy-and-test`: `cargo clippy --all-targets -- -D warnings` and `cargo test`
 4. `web:check-and-build`: `pnpm install --frozen-lockfile && pnpm check && pnpm build`
-5. `contracts:fork-base` (manual): full lifecycle fork validation against live Base Mainnet (V2 + V4 graduation) and the deployed Base Sepolia (`84532`) singleton contracts (`cd packages/contracts && forge test --match-path "test/fork/LiveBaseFork.t.sol"`).
+5. `contracts:fork-base` (manual): full lifecycle fork validation against live Base Mainnet (`8453`, V2 + V4 graduation), live Robinhood Chain (`4663`, V4 + `ArbSys` opening caps), deployed Base Sepolia (`84532`) singletons, and 3-chain Arachnid CREATE2 address parity (`cd packages/contracts && BASE_MAINNET_RPC_URL=https://mainnet.base.org BASE_SEPOLIA_RPC_URL=https://sepolia.base.org ROBINHOOD_RPC_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-path "test/fork/*"`).

@@ -37,7 +37,7 @@ echo "=== 3. Checking for em-dashes and en-dashes ==="
 EM_DASH=$'\xe2\x80\x94'
 EN_DASH=$'\xe2\x80\x93'
 DASH_TARGETS=()
-for p in packages/contracts/src packages/contracts/script packages/contracts/test packages/contracts/scripts packages/contracts/README.md apps/api/src apps/web/src infrastructure scripts .gitlab-ci.yml README.md; do
+for p in packages/contracts/src packages/contracts/script packages/contracts/test packages/contracts/scripts packages/contracts/README.md apps/api/src apps/web/src infrastructure scripts docs .gitlab-ci.yml README.md; do
   if [ -e "${p}" ]; then
     DASH_TARGETS+=("${p}")
   fi
@@ -49,7 +49,7 @@ fi
 
 echo "=== 4. Checking compliance language ==="
 COMPLIANCE_TARGETS=()
-for p in packages/contracts/src packages/contracts/README.md apps/api/src apps/web/src README.md; do
+for p in packages/contracts/src packages/contracts/README.md apps/api/src apps/web/src docs README.md; do
   if [ -e "${p}" ]; then
     COMPLIANCE_TARGETS+=("${p}")
   fi

@@ -46,6 +46,10 @@ contract CTOGovernor is ICTOGovernor {
     error QuorumNotMet();
     /// @notice Thrown when a proposal fails the >50% approval requirement.
     error ProposalDefeated();
+    /// @notice Thrown when executing a passed proposal after its 7-day execution window expired.
+    error ProposalExpired();
+    /// @notice Thrown when executing an older proposal superseded by a later CTO handoff.
+    error ProposalSuperseded();
 
     // ------------------------------------------------------------------
     // Types
@@ -77,6 +81,7 @@ contract CTOGovernor is ICTOGovernor {
     address public creatorPayoutAddress;
     address public pendingPayoutAddress;
     uint256 public pendingPayoutExecuteAfter;
+    uint256 public lastTakeoverTimestamp;
 
     // ------------------------------------------------------------------
     // Proposal state
@@ -208,6 +213,16 @@ contract CTOGovernor is ICTOGovernor {
         if (block.timestamp < p.snapshotTs + SafetyConstants.CTO_VOTE_DURATION) {
             revert VotingStillActive();
         }
+        if (
+            block.timestamp
+                > p.snapshotTs + SafetyConstants.CTO_VOTE_DURATION
+                    + SafetyConstants.CTO_EXECUTION_WINDOW
+        ) {
+            revert ProposalExpired();
+        }
+        if (lastTakeoverTimestamp != 0 && p.snapshotTs <= lastTakeoverTimestamp) {
+            revert ProposalSuperseded();
+        }
 
         uint256 totalVotes = p.forVotes + p.againstVotes;
         if (
@@ -220,6 +235,7 @@ contract CTOGovernor is ICTOGovernor {
 
         p.executed = true;
         currentOwner = p.candidate;
+        lastTakeoverTimestamp = block.timestamp;
 
         // Cancel any pending unexecuted payout timelock from the outgoing owner.
         pendingPayoutAddress = address(0);

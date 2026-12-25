@@ -14,7 +14,7 @@ export const robinhoodChain = defineChain({
 	name: 'Robinhood Chain',
 	nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
 	rpcUrls: {
-		default: { http: ['https://rpc.robinhoodchain.com'] }
+		default: { http: ['https://rpc.mainnet.chain.robinhood.com'] }
 	}
 });
 
@@ -107,7 +107,9 @@ export function getPublicClient(chainId: number): PublicClient {
 			? (import.meta.env.PUBLIC_BASE_SEPOLIA_RPC_URL as string | undefined)
 			: chainId === 8453
 				? (import.meta.env.PUBLIC_BASE_MAINNET_RPC_URL as string | undefined)
-				: undefined;
+				: chainId === 4663
+					? (import.meta.env.PUBLIC_ROBINHOOD_RPC_URL as string | undefined)
+					: undefined;
 
 	const client = createPublicClient({
 		chain,
@@ -170,7 +172,8 @@ export function shortenAddress(addr: string | null | undefined, leading = 6, tra
 
 const EXPLORER_URLS: Record<number, string> = {
 	[baseSepolia.id]: 'https://sepolia.basescan.org',
-	[base.id]: 'https://basescan.org'
+	[base.id]: 'https://basescan.org',
+	[robinhoodChain.id]: 'https://robinhoodchain.blockscout.com'
 };
 
 export function explorerAddressUrl(chainId: number, addr: string): string | null {

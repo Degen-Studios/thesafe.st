@@ -203,11 +203,14 @@ contract UniswapV2Adapter is ILiquidityAdapter, ReentrancyGuardTransient {
             .addLiquidityETH{value: ethAmount}(
             token,
             tokenAmount,
-            (tokenAmount * 95) / 100,
-            (ethAmount * 95) / 100,
+            1,
+            1,
             SafetyConstants.DEAD_ADDRESS,
             block.timestamp
         );
+
+        bool cleared = IERC20(token).approve(v2Router, 0);
+        if (!cleared) revert InvalidAmount();
 
         uint256 burnedAfter =
             IUniswapV2PairMinimal(pair).balanceOf(SafetyConstants.DEAD_ADDRESS);
@@ -345,7 +348,10 @@ contract UniswapV2Adapter is ILiquidityAdapter, ReentrancyGuardTransient {
     }
 
     function _pushOrCredit(address recipient, uint256 amount) private {
-        (bool ok,) = recipient.call{value: amount, gas: 20_000}("");
+        bool ok;
+        assembly {
+            ok := call(20000, recipient, amount, 0, 0, 0, 0)
+        }
         if (!ok) {
             pendingPayouts[recipient] += amount;
             emit PayoutCredited(recipient, amount);

@@ -111,6 +111,9 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
         positionManager = p.positionManager;
         hook = p.hook;
         v2Router = p.v2Router;
+        if (p.venue == SafetyConstants.VenueType.UniswapV2) {
+            v2Pair = p.v2Pair;
+        }
 
         lockupPeriod = p.lockupPeriod;
         launchTimestamp = block.timestamp;
@@ -209,18 +212,17 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
 
     /// @inheritdoc ISafeSuperToken
     function isExempt(address account) public view returns (bool) {
-        return account == curve
-            || account == poolManager
-            || account == positionManager
-            || account == hook
-            || account == lpAdapter
-            || account == feeDisbursement
-            || account == treasury
-            || account == boostVault
-            || account == governor
-            || account == v2Router
-            || account == SafetyConstants.DEAD_ADDRESS
-            || (v2Pair != address(0) && account == v2Pair);
+        if (
+            account == curve || account == lpAdapter || account == feeDisbursement
+                || account == treasury || account == boostVault || account == governor
+                || account == SafetyConstants.DEAD_ADDRESS
+        ) {
+            return true;
+        }
+        if (venue == uint8(SafetyConstants.VenueType.UniswapV4)) {
+            return account == poolManager || account == positionManager || account == hook;
+        }
+        return v2Pair != address(0) && account == v2Pair;
     }
 
     /// @inheritdoc ISafeSuperToken
@@ -305,10 +307,11 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
             return;
         }
 
-        bool isBuy = (from == curve || from == poolManager || (v2Pair != address(0) && from == v2Pair))
-            && !toExempt;
-        bool isSell = (to == curve || to == poolManager || (v2Pair != address(0) && to == v2Pair))
-            && !fromExempt;
+        // Any transfer from an exempt protocol/DEX address to a non-exempt wallet is
+        // treated as a buy so intermediaries (e.g., PositionManager.SWEEP) cannot bypass
+        // lockups or opening-phase caps.
+        bool isBuy = fromExempt && !toExempt;
+        bool isSell = !fromExempt && toExempt;
 
         uint256 balBefore = fromExempt ? 0 : balanceOf(from);
 
@@ -358,9 +361,13 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
     // Internal helpers
     // ------------------------------------------------------------------
 
-    /// @dev Blocks direct user token transfers to protected protocol addresses (Whitepaper 8.5).
+    /// @dev Blocks direct user token transfers to protected protocol addresses (Whitepaper 8.5)
+    ///      and blocks pre-graduation transfers into a V2 pair to prevent pair squatting.
     function _enforceDirectTransferGuard(address from, address to) private view {
         if (to == curve && msg.sender != curve) revert DirectTransferToProtocolAddress();
+        if (!graduated && v2Pair != address(0) && to == v2Pair && from != curve) {
+            revert DirectTransferToProtocolAddress();
+        }
         if (to == boostVault || to == governor) revert DirectTransferToProtocolAddress();
         if (
             to == treasury
@@ -408,7 +415,8 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
         bool isSell
     ) private returns (uint256 netAmount) {
         if (
-            venue != uint8(SafetyConstants.VenueType.UniswapV2)
+            !graduated
+                || venue != uint8(SafetyConstants.VenueType.UniswapV2)
                 || v2Pair == address(0)
                 || (!isBuy && !isSell)
                 || (from != v2Pair && to != v2Pair)

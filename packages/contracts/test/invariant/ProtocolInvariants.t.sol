@@ -9,14 +9,17 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 
 import {SafetyConstants} from "../../src/libraries/SafetyConstants.sol";
 import {UniswapV4Adapter} from "../../src/dex/UniswapV4Adapter.sol";
+import {UniswapV2Adapter} from "../../src/dex/UniswapV2Adapter.sol";
 import {ProtocolHarness} from "../mocks/ProtocolHarness.sol";
 
 /// @title ProtocolInvariantHandler
-/// @notice Stateful adversarial handler driving buys, sells, P2P transfers,
-///         time warps, post-graduation V4 swaps, FDC fee collections & sealed LP
-///         compounds, T3 treasury actions, BoostVault funding & claims, and new
-///         factory launches against real deployed contracts.
+/// @notice Stateful adversarial handler driving pre-graduation curve buys/sells,
+///         post-graduation V4 and V2 swaps, P2P transfers, time warps, FDC fee
+///         collections and sealed LP compounds, T2 circuit breaker pokes, T3
+///         treasury actions, BoostVault funding/commit/reveal/sweep/creator
+///         updates/vesting/forfeits, CTO governance actions, and factory launches.
 contract ProtocolInvariantHandler is ProtocolHarness {
+    Suite public preGradSuite;
     Suite public v4Suite;
     Suite public v2Suite;
     PoolKey public v4Key;
@@ -26,12 +29,16 @@ contract ProtocolInvariantHandler is ProtocolHarness {
     uint128 public minObservedV4Liq;
     uint256 public minObservedV2DeadLp;
     uint256 public initialLaunchCount;
+    uint256 public initialPreGradK;
     address public initialToken;
     address public initialCurve;
     address public initialAdapter;
 
     uint256 public ghostHolderFunded;
     uint256 public ghostCreatorFunded;
+    uint256 public maxTouchedEpoch;
+    uint256 public ctoProposalSeq;
+    mapping(uint256 => mapping(address => bytes32)) public commitSalts;
 
     function initSuites() external {
         setUp();
@@ -43,17 +50,22 @@ contract ProtocolInvariantHandler is ProtocolHarness {
             actors.push(a);
         }
 
-        // Launch a V4 Micro suite (graduated partway or during fuzzing) and a graduated V2 suite.
+        // 1. Pre-graduation Standard curve suite for active curve invariant fuzzing.
+        preGradSuite =
+            launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
+        initialPreGradK =
+            preGradSuite.curve.virtualEthReserve() * preGradSuite.curve.virtualTokenReserve();
+
+        // 2. Graduated V4 Micro suite.
         v4Suite =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Micro);
         v4Key = v4PoolKey(address(v4Suite.token));
+        graduateCurve(v4Suite);
 
+        // 3. Graduated V2 Micro suite.
         v2Suite =
             launchDefault(SafetyConstants.VenueType.UniswapV2, SafetyConstants.CurvePreset.Micro);
         graduateCurve(v2Suite);
-
-        // Also graduate v4Suite after a clean initial curve trade so both pre/post-grad paths are live.
-        graduateCurve(v4Suite);
 
         minObservedSupply = v4Suite.token.totalSupply();
         (,,,, minObservedV4Liq,) = v4Suite.lpAdapter.position();
@@ -73,6 +85,10 @@ contract ProtocolInvariantHandler is ProtocolHarness {
         return actors.length;
     }
 
+    function getPreGradSuite() external view returns (Suite memory) {
+        return preGradSuite;
+    }
+
     function getV4Suite() external view returns (Suite memory) {
         return v4Suite;
     }
@@ -80,6 +96,36 @@ contract ProtocolInvariantHandler is ProtocolHarness {
     function getV2Suite() external view returns (Suite memory) {
         return v2Suite;
     }
+
+    // ------------------------------------------------------------------
+    // Pre-graduation bonding curve handlers
+    // ------------------------------------------------------------------
+
+    function curveBuy(uint256 actorSeed, uint256 ethRaw) external {
+        if (preGradSuite.curve.graduated()) return;
+        address actor = actors[actorSeed % actors.length];
+        uint256 ethIn = bound(ethRaw, SafetyConstants.MIN_TRADE_ETH, 0.05 ether);
+        vm.prank(actor);
+        try preGradSuite.curve.buy{value: ethIn}(1) {} catch {}
+    }
+
+    function curveSell(uint256 actorSeed, uint256 pctRaw) external {
+        if (preGradSuite.curve.graduated()) return;
+        address actor = actors[actorSeed % actors.length];
+        uint256 sellable = preGradSuite.token.sellableBalanceOf(actor);
+        if (sellable < 10_000e18) return;
+        uint256 amt = (sellable * bound(pctRaw, 1, 50)) / 100;
+        if (amt == 0) return;
+
+        vm.startPrank(actor);
+        preGradSuite.token.approve(address(preGradSuite.curve), amt);
+        try preGradSuite.curve.sell(amt, 1) {} catch {}
+        vm.stopPrank();
+    }
+
+    // ------------------------------------------------------------------
+    // Post-graduation V4 and V2 handlers
+    // ------------------------------------------------------------------
 
     function swapV4Buy(uint256 actorSeed, uint256 ethRaw) external {
         address actor = actors[actorSeed % actors.length];
@@ -99,8 +145,7 @@ contract ProtocolInvariantHandler is ProtocolHarness {
         uint256 sellable = v4Suite.token.sellableBalanceOf(actor);
         if (sellable < 10_000e18) return;
 
-        uint256 pct = bound(pctRaw, 1, 50);
-        uint256 amt = (sellable * pct) / 100;
+        uint256 amt = (sellable * bound(pctRaw, 1, 50)) / 100;
         if (amt == 0) return;
 
         uint256 holderBefore = v4Suite.boostVault.holderBoostPool();
@@ -112,6 +157,22 @@ contract ProtocolInvariantHandler is ProtocolHarness {
             _syncGhostFunds(holderBefore, creatorBefore);
         } catch {}
         vm.stopPrank();
+    }
+
+    function swapV2BuyAndClaim(uint256 actorSeed, uint256 ethRaw) external {
+        address actor = actors[actorSeed % actors.length];
+        uint256 ethIn = bound(ethRaw, SafetyConstants.MIN_TRADE_ETH, 0.05 ether);
+
+        address[] memory buyPath = new address[](2);
+        buyPath[0] = address(weth);
+        buyPath[1] = address(v2Suite.token);
+
+        vm.prank(actor);
+        try v2Router.swapExactETHForTokensSupportingFeeOnTransferTokens{value: ethIn}(
+            1, buyPath, actor, block.timestamp + 60
+        ) {} catch {}
+
+        try UniswapV2Adapter(payable(address(v2Suite.lpAdapter))).claimEscrowedFees(1) {} catch {}
     }
 
     function transferP2P(uint256 fromSeed, uint256 toSeed, uint256 pctRaw) external {
@@ -130,10 +191,14 @@ contract ProtocolInvariantHandler is ProtocolHarness {
     }
 
     function warpTime(uint256 deltaRaw) external {
-        uint256 delta = bound(deltaRaw, 60, 15 days);
+        uint256 delta = bound(deltaRaw, 60, 45 days);
         vm.warp(vm.getBlockTimestamp() + delta);
         vm.roll(vm.getBlockNumber() + 5);
     }
+
+    // ------------------------------------------------------------------
+    // FDC, Treasury T2/T3, and BoostVault handlers
+    // ------------------------------------------------------------------
 
     function fdcCollectAndAddLiquidity() external {
         try v4Suite.fdc.collect(1) {} catch {}
@@ -142,7 +207,8 @@ contract ProtocolInvariantHandler is ProtocolHarness {
         }
     }
 
-    function executeTreasuryT3() external {
+    function executeTreasuryT3AndPokeBreaker() external {
+        try v4Suite.treasury.pokeCircuitBreaker() {} catch {}
         if (address(v4Suite.treasury).balance >= SafetyConstants.T1_MIN_ACTION_ETH) {
             try v4Suite.treasury.executeTreasuryAction(1) {} catch {}
         }
@@ -157,6 +223,71 @@ contract ProtocolInvariantHandler is ProtocolHarness {
         } else {
             v4Suite.boostVault.fundCreatorBonus{value: amt}();
             ghostCreatorFunded += amt;
+        }
+    }
+
+    function holderBoostCommitRevealSweep(uint256 actorSeed, uint256 epochRaw, uint8 mode) external {
+        address actor = actors[actorSeed % actors.length];
+        uint256 epochId = epochRaw % SafetyConstants.MAX_BOOST_COHORTS;
+        if (epochId + 1 > maxTouchedEpoch) maxTouchedEpoch = epochId + 1;
+
+        uint8 action = mode % 3;
+        if (action == 0) {
+            bytes32 salt = keccak256(abi.encode(actor, epochId, block.timestamp));
+            bytes32 h = keccak256(abi.encode(actor, epochId, salt));
+            vm.prank(actor);
+            try v4Suite.boostVault.commitHolderBoost(epochId, h) {
+                commitSalts[epochId][actor] = salt;
+            } catch {}
+        } else if (action == 1) {
+            bytes32 salt = commitSalts[epochId][actor];
+            if (salt == bytes32(0)) return;
+            vm.prank(actor);
+            try v4Suite.boostVault.revealHolderBoost(epochId, salt) {} catch {}
+        } else {
+            try v4Suite.boostVault.sweepExpiredEpoch(epochId) {} catch {}
+        }
+    }
+
+    function creatorBoostLifecycle(uint256 qSeed, uint8 mode) external {
+        uint8 action = mode % 3;
+        if (action == 0) {
+            address owner = v4Suite.governor.currentOwner();
+            vm.prank(owner);
+            try v4Suite.boostVault.postUpdate(keccak256(abi.encode(block.timestamp, qSeed))) {}
+                catch {}
+        } else if (action == 1) {
+            address payout = v4Suite.governor.creatorPayoutAddress();
+            vm.prank(payout);
+            try v4Suite.boostVault.claimVestedCreatorBonus() {} catch {}
+        } else {
+            uint256 qIdx = qSeed % 8;
+            try v4Suite.boostVault.forfeitUnqualifiedQuarter(qIdx) {} catch {}
+        }
+    }
+
+    function ctoGovernanceStep(uint256 actorSeed, uint256 candidateSeed, uint8 mode) external {
+        address actor = actors[actorSeed % actors.length];
+        address cand = actors[candidateSeed % actors.length];
+        uint8 action = mode % 4;
+        if (action == 0) {
+            address owner = v4Suite.governor.currentOwner();
+            vm.prank(owner);
+            try v4Suite.governor.queuePayoutAddress(cand) {} catch {}
+        } else if (action == 1) {
+            address pending = v4Suite.governor.pendingPayoutAddress();
+            if (pending != address(0)) {
+                try v4Suite.governor.executePayoutAddress(pending) {} catch {}
+            }
+        } else if (action == 2) {
+            vm.prank(actor);
+            try v4Suite.governor.proposeSuccessor(cand) returns (uint256 pid) {
+                ctoProposalSeq = pid;
+            } catch {}
+        } else if (ctoProposalSeq > 0) {
+            vm.prank(actor);
+            try v4Suite.governor.castVote(ctoProposalSeq, true) {} catch {}
+            try v4Suite.governor.executeProposal(ctoProposalSeq) {} catch {}
         }
     }
 
@@ -183,8 +314,8 @@ contract ProtocolInvariantHandler is ProtocolHarness {
 }
 
 /// @title ProtocolInvariantsTest
-/// @notice Stateful invariant test suite verifying all 6 frozen protocol invariants
-///         across randomized adversarial call sequences.
+/// @notice Stateful invariant test suite verifying all 8 protocol invariants across
+///         randomized adversarial call sequences on pre-grad, V4, V2, BoostVault, and CTO.
 contract ProtocolInvariantsTest is Test {
     ProtocolInvariantHandler internal handler;
 
@@ -192,16 +323,22 @@ contract ProtocolInvariantsTest is Test {
         handler = new ProtocolInvariantHandler();
         handler.initSuites();
 
-        bytes4[] memory selectors = new bytes4[](9);
-        selectors[0] = handler.swapV4Buy.selector;
-        selectors[1] = handler.swapV4Sell.selector;
-        selectors[2] = handler.transferP2P.selector;
-        selectors[3] = handler.warpTime.selector;
-        selectors[4] = handler.fdcCollectAndAddLiquidity.selector;
-        selectors[5] = handler.executeTreasuryT3.selector;
-        selectors[6] = handler.fundBoostVault.selector;
-        selectors[7] = handler.addV2SealedLiquidity.selector;
-        selectors[8] = handler.launchAdditionalSuite.selector;
+        bytes4[] memory selectors = new bytes4[](15);
+        selectors[0] = handler.curveBuy.selector;
+        selectors[1] = handler.curveSell.selector;
+        selectors[2] = handler.swapV4Buy.selector;
+        selectors[3] = handler.swapV4Sell.selector;
+        selectors[4] = handler.swapV2BuyAndClaim.selector;
+        selectors[5] = handler.transferP2P.selector;
+        selectors[6] = handler.warpTime.selector;
+        selectors[7] = handler.fdcCollectAndAddLiquidity.selector;
+        selectors[8] = handler.executeTreasuryT3AndPokeBreaker.selector;
+        selectors[9] = handler.fundBoostVault.selector;
+        selectors[10] = handler.holderBoostCommitRevealSweep.selector;
+        selectors[11] = handler.creatorBoostLifecycle.selector;
+        selectors[12] = handler.ctoGovernanceStep.selector;
+        selectors[13] = handler.addV2SealedLiquidity.selector;
+        selectors[14] = handler.launchAdditionalSuite.selector;
 
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
@@ -255,24 +392,36 @@ contract ProtocolInvariantsTest is Test {
         }
     }
 
-    /// @notice Invariant 4: ETH accounting conservation across FDC and BoostVault.
-    function invariant_ethAccountingConservation() public view {
+    /// @notice Invariant 4: ETH and token accounting conservation across FDC and BoostVault.
+    function invariant_ethAndTokenAccountingConservation() public view {
         ProtocolHarness.Suite memory v4 = handler.getV4Suite();
         assertGe(address(v4.fdc).balance, v4.fdc.polEthBalance() + v4.fdc.creatorEthBalance());
+        assertGe(
+            IERC20(address(v4.token)).balanceOf(address(v4.fdc)),
+            v4.fdc.polTokenBalance() + v4.fdc.pendingCreatorTokens()
+        );
         assertGe(
             address(v4.boostVault).balance,
             v4.boostVault.holderBoostPool() + v4.boostVault.creatorBonusPool()
         );
     }
 
-    /// @notice Invariant 5: BoostVault solvency and zero cross-pool bleed between Holder Boost
-    ///         and Creator Bonus pools.
+    /// @notice Invariant 5: BoostVault exact solvency (including active initialized epoch budgets)
+    ///         and zero cross-pool bleed between Holder Boost and Creator Bonus pools.
     function invariant_boostVaultSolvencyAndNoPoolBleed() public view {
         ProtocolHarness.Suite memory v4 = handler.getV4Suite();
         assertLe(v4.boostVault.holderBoostPool(), handler.ghostHolderFunded());
         assertLe(v4.boostVault.creatorBonusPool(), handler.ghostCreatorFunded());
+
+        uint256 activeEpochRemaining = 0;
+        uint256 touched = handler.maxTouchedEpoch();
+        for (uint256 e = 0; e < touched; e++) {
+            (, uint256 rem,,,) = v4.boostVault.epochs(e);
+            activeEpochRemaining += rem;
+        }
         assertEq(
-            v4.boostVault.holderBoostPool() + v4.boostVault.creatorBonusPool(),
+            v4.boostVault.holderBoostPool() + v4.boostVault.creatorBonusPool()
+                + activeEpochRemaining,
             address(v4.boostVault).balance
         );
     }
@@ -285,5 +434,24 @@ contract ProtocolInvariantsTest is Test {
         assertEq(rec.token, handler.initialToken());
         assertEq(rec.curve, handler.initialCurve());
         assertEq(rec.lpAdapter, handler.initialAdapter());
+    }
+
+    /// @notice Invariant 7: Pre-graduation bonding curve reserves remain solvent and bounded.
+    function invariant_preGradCurveAccountingAndMonotonicK() public view {
+        ProtocolHarness.Suite memory pre = handler.getPreGradSuite();
+        assertLe(pre.token.totalSupply(), SafetyConstants.TOTAL_SUPPLY);
+        if (!pre.curve.graduated()) {
+            assertLe(pre.curve.ethRaised(), pre.curve.graduationTarget());
+            assertGe(address(pre.curve).balance, pre.curve.ethRaised());
+            uint256 kNow = pre.curve.virtualEthReserve() * pre.curve.virtualTokenReserve();
+            assertGe(kNow + 1e24, handler.initialPreGradK());
+        }
+    }
+
+    /// @notice Invariant 8: CTO governance owner and creator payout address are never zeroed.
+    function invariant_ctoGovernanceAddressesNonZero() public view {
+        ProtocolHarness.Suite memory v4 = handler.getV4Suite();
+        assertTrue(v4.governor.currentOwner() != address(0));
+        assertTrue(v4.governor.creatorPayoutAddress() != address(0));
     }
 }

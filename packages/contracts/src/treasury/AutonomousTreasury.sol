@@ -154,14 +154,19 @@ contract AutonomousTreasury is IAutonomousTreasury, IUnlockCallback, ReentrancyG
         uint256 bal = address(this).balance;
         if (bal < SafetyConstants.T1_MIN_ACTION_ETH) revert BelowActionFloor();
 
+        uint256 actionBal = bal;
         if (venue == SafetyConstants.VenueType.UniswapV4) {
             _requireWithinTwapBand();
+            uint256 maxEthSwap = _maxV4EthSwap();
+            if (maxEthSwap > 0 && actionBal > maxEthSwap * 2) {
+                actionBal = maxEthSwap * 2;
+            }
         }
 
         lastActionTimestamp = block.timestamp;
 
-        uint256 ethForBuyback = bal / 2;
-        uint256 ethForLp = bal - ethForBuyback;
+        uint256 ethForBuyback = actionBal / 2;
+        uint256 ethForLp = actionBal - ethForBuyback;
 
         // 50% buyback-and-burn (hook enforces <= 3% impact on V4).
         uint256 tokensBought = _buybackTokens(ethForBuyback, minTokensBurned);
@@ -170,7 +175,7 @@ contract AutonomousTreasury is IAutonomousTreasury, IUnlockCallback, ReentrancyG
         // 50% sealed LP injection via keyless FDC.
         IFeeDisbursement(feeDisbursement).depositPolFromTreasury{value: ethForLp}();
 
-        emit TreasuryActionExecuted(bal, tokensBought, ethForLp);
+        emit TreasuryActionExecuted(actionBal, tokensBought, ethForLp);
     }
 
     // ------------------------------------------------------------------
@@ -259,6 +264,17 @@ contract AutonomousTreasury is IAutonomousTreasury, IUnlockCallback, ReentrancyG
         uint256 maxDevWad =
             (SafetyConstants.T1_TWAP_BAND_BPS * SafetyConstants.WAD) / SafetyConstants.BPS_DENOMINATOR;
         if (devWad > maxDevWad) revert TwapDeviationTooHigh();
+    }
+
+    /// @dev Computes a safe single-swap ETH ceiling (~1.20% of active V4 ETH depth, <= ~2.41% impact)
+    ///      so large T1 balances or unsolicited ETH donations can never brick T3 against the 3% cap.
+    function _maxV4EthSwap() private view returns (uint256) {
+        PoolId pid = _poolKey().toId();
+        (uint160 sqrtPriceX96,,,) = IPoolManager(poolManager).getSlot0(pid);
+        uint128 liq = IPoolManager(poolManager).getLiquidity(pid);
+        if (sqrtPriceX96 == 0 || liq == 0) return 0;
+        uint256 effEth = Math.mulDiv(uint256(liq), uint256(1) << 96, uint256(sqrtPriceX96));
+        return Math.mulDiv(effEth, 120, SafetyConstants.BPS_DENOMINATOR);
     }
 
     function _buybackTokens(uint256 ethIn, uint256 minTokensBurned)

@@ -384,9 +384,12 @@ contract BondingCurve is IBondingCurve, ReentrancyGuardTransient {
         }
     }
 
-    /// @dev Sends ETH via gas-capped push call and credits pull storage on failure so trades never DoS.
+    /// @dev Sends ETH via gas-capped, return-bomb-proof push call and credits pull storage on failure.
     function _pushOrCredit(address recipient, uint256 amount) private {
-        (bool ok,) = recipient.call{value: amount, gas: 20_000}("");
+        bool ok;
+        assembly {
+            ok := call(20000, recipient, amount, 0, 0, 0, 0)
+        }
         if (!ok) {
             pendingPayouts[recipient] += amount;
             emit PayoutCredited(recipient, amount);
@@ -425,9 +428,8 @@ contract BondingCurve is IBondingCurve, ReentrancyGuardTransient {
         });
 
         ISafeSuperHook(hook).registerPool(PoolId.unwrap(key.toId()), token);
-        int24 initTick = IPoolManager(poolManager).initialize(key, sqrtPriceX96);
-        // Satisfy unused-return lint while keeping pool initialization atomic.
-        initTick;
+        // forge-lint: disable-next-line(unused-return)
+        IPoolManager(poolManager).initialize(key, sqrtPriceX96);
 
         uint128 liquidity = LiquidityAmounts.getLiquidityForAmounts(
             sqrtPriceX96,

@@ -78,9 +78,9 @@ pub const CHAINS: &[ChainMeta] = &[
     ChainMeta {
         chain_id: 4663,
         name: "Robinhood Chain",
-        explorer_url: "",
+        explorer_url: "https://robinhoodchain.blockscout.com",
         rpc_env_var: "ROBINHOOD_RPC_URL",
-        default_rpc_url: "",
+        default_rpc_url: "https://rpc.mainnet.chain.robinhood.com",
     },
     ChainMeta {
         chain_id: 31337,
@@ -259,5 +259,10 @@ mod tests {
         assert_eq!(meta.rpc_env_var, "BASE_SEPOLIA_RPC_URL");
         assert_eq!(meta.default_rpc_url, "https://sepolia.base.org");
         assert_eq!(meta.explorer_url, "https://sepolia.basescan.org");
+
+        let rh = chain_meta(4663).expect("4663 known");
+        assert_eq!(rh.rpc_env_var, "ROBINHOOD_RPC_URL");
+        assert_eq!(rh.default_rpc_url, "https://rpc.mainnet.chain.robinhood.com");
+        assert_eq!(rh.explorer_url, "https://robinhoodchain.blockscout.com");
     }
 }
