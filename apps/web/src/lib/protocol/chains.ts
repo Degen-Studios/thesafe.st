@@ -123,8 +123,21 @@ export function parseBigIntSafe(value: string | number | bigint | null | undefin
 	if (typeof value === 'bigint') return value;
 	if (typeof value === 'number') return BigInt(Math.trunc(value));
 	if (!value) return 0n;
+	const trimmed = value.trim();
 	try {
-		return BigInt(value.split('.')[0]);
+		const sci = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(trimmed);
+		if (sci) {
+			const sign = sci[1];
+			const whole = sci[2];
+			const frac = sci[3] ?? '';
+			const exp = Number.parseInt(sci[4], 10);
+			const digits = whole + frac;
+			const shift = exp - frac.length;
+			if (shift >= 0) return BigInt(`${sign}${digits}${'0'.repeat(shift)}`);
+			const cut = digits.length + shift;
+			return cut > 0 ? BigInt(`${sign}${digits.slice(0, cut)}`) : 0n;
+		}
+		return BigInt(trimmed.split('.')[0]);
 	} catch {
 		return 0n;
 	}
@@ -177,8 +190,18 @@ export interface CurveTradeEstimate {
 }
 
 /**
+ * Ceiling division matching OpenZeppelin Math.ceilDiv, with a zero guard so
+ * callers can pass a zero numerator without branching at every site.
+ */
+export function ceilDiv(a: bigint, b: bigint): bigint {
+	return a === 0n ? 0n : (a - 1n) / b + 1n;
+}
+
+/**
  * Estimates bonding curve buy output net of frozen ETH fees (platform 20 + POL 30 + boost 10 + creator)
- * and the 30 bps direct token burn, plus constant-product spot price impact in basis points.
+ * and the 30 bps direct token burn, plus the exact constant-product spot price impact in basis points.
+ * Mirrors CurveMathLib.quoteBuy: k is taken from current reserves and the post-trade token
+ * reserve is ceilDiv(k, X + dX), rounding tokens out in the protocol's favor.
  */
 export function estimateCurveBuy(
 	ethInWei: bigint,
@@ -197,12 +220,18 @@ export function estimateCurveBuy(
 	const netEth =
 		(ethInWei * (PROTOCOL_CONSTANTS.bpsDenominator - totalEthFeeBps)) /
 		PROTOCOL_CONSTANTS.bpsDenominator;
-	const denom = virtualEth + netEth;
-	const grossTokens = (virtualToken * netEth) / denom;
+	const k = virtualEth * virtualToken;
+	const newVirtualEth = virtualEth + netEth;
+	const newVirtualToken = ceilDiv(k, newVirtualEth);
+	const grossTokens = newVirtualToken < virtualToken ? virtualToken - newVirtualToken : 0n;
 	const netTokens =
 		(grossTokens * (PROTOCOL_CONSTANTS.bpsDenominator - PROTOCOL_CONSTANTS.burnFeeBps)) /
 		PROTOCOL_CONSTANTS.bpsDenominator;
-	const impactBps = Number((netEth * PROTOCOL_CONSTANTS.bpsDenominator) / denom);
+	const impactNum = newVirtualEth * virtualToken - virtualEth * newVirtualToken;
+	const impactBps =
+		newVirtualToken > 0n && impactNum > 0n
+			? Number((impactNum * PROTOCOL_CONSTANTS.bpsDenominator) / (virtualEth * newVirtualToken))
+			: 0;
 	return {
 		outputWei: netTokens,
 		priceImpactBps: impactBps,
@@ -211,7 +240,10 @@ export function estimateCurveBuy(
 }
 
 /**
- * Estimates bonding curve sell ETH output net of the 30 bps direct token burn and frozen ETH fees.
+ * Estimates bonding curve sell ETH output net of the 30 bps direct token burn and frozen ETH fees,
+ * plus the exact constant-product spot price impact in basis points.
+ * Mirrors CurveMathLib.quoteSell: the post-trade ETH reserve is ceilDiv(k, Y + dY),
+ * rounding ETH out in the protocol's favor.
  */
 export function estimateCurveSell(
 	tokensInWei: bigint,
@@ -225,8 +257,10 @@ export function estimateCurveSell(
 	const netTokens =
 		(tokensInWei * (PROTOCOL_CONSTANTS.bpsDenominator - PROTOCOL_CONSTANTS.burnFeeBps)) /
 		PROTOCOL_CONSTANTS.bpsDenominator;
-	const denom = virtualToken + netTokens;
-	const grossEth = (virtualEth * netTokens) / denom;
+	const k = virtualEth * virtualToken;
+	const newVirtualToken = virtualToken + netTokens;
+	const newVirtualEth = ceilDiv(k, newVirtualToken);
+	const grossEth = newVirtualEth < virtualEth ? virtualEth - newVirtualEth : 0n;
 	const totalEthFeeBps =
 		PROTOCOL_CONSTANTS.platformFeeBps +
 		PROTOCOL_CONSTANTS.liquidityFeeBps +
@@ -235,7 +269,11 @@ export function estimateCurveSell(
 	const netEth =
 		(grossEth * (PROTOCOL_CONSTANTS.bpsDenominator - totalEthFeeBps)) /
 		PROTOCOL_CONSTANTS.bpsDenominator;
-	const impactBps = Number((netTokens * PROTOCOL_CONSTANTS.bpsDenominator) / denom);
+	const impactNum = virtualEth * newVirtualToken - newVirtualEth * virtualToken;
+	const impactBps =
+		newVirtualToken > 0n && impactNum > 0n
+			? Number((impactNum * PROTOCOL_CONSTANTS.bpsDenominator) / (virtualEth * newVirtualToken))
+			: 0;
 	return {
 		outputWei: netEth,
 		priceImpactBps: impactBps,

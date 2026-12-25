@@ -8,6 +8,7 @@
 
 	let currentPath = $derived(page.url.pathname);
 	let activeChain = $derived(getChainById(wallet.selectedChainId));
+	let showWalletMenu = $state(false);
 
 	onMount(() => {
 		void wallet.reconnectSilently();
@@ -79,7 +80,10 @@
 					</button>
 				{/if}
 				<div class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-3 py-1.5">
-					<span class="h-2 w-2 rounded-full bg-primary"></span>
+					<span
+						class="h-2 w-2 rounded-full bg-primary"
+						title={wallet.activeWalletName ?? 'Connected wallet'}
+					></span>
 					<span class="font-mono text-xs text-base-content">
 						{shortenAddress(wallet.address)}
 					</span>
@@ -91,11 +95,39 @@
 						Disconnect
 					</button>
 				</div>
+			{:else if wallet.discoveredWallets.length > 1}
+				<div class="relative">
+					<button
+						class="btn btn-primary btn-sm font-semibold"
+						disabled={wallet.connecting}
+						onclick={() => (showWalletMenu = !showWalletMenu)}
+					>
+						{wallet.connecting ? 'Connecting...' : 'Connect Wallet'}
+					</button>
+					{#if showWalletMenu}
+						<div
+							class="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-base-300 bg-base-200 p-1.5 shadow-xl"
+						>
+							{#each wallet.discoveredWallets as detail}
+								<button
+									class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-base-300"
+									onclick={() => {
+										showWalletMenu = false;
+										wallet.connect(detail);
+									}}
+								>
+									<img src={detail.info.icon} alt="" class="h-5 w-5 rounded" />
+									<span class="font-medium">{detail.info.name}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			{:else}
 				<button
 					class="btn btn-primary btn-sm font-semibold"
 					disabled={wallet.connecting}
-					onclick={() => wallet.connect()}
+					onclick={() => wallet.connect(wallet.discoveredWallets[0])}
 				>
 					{wallet.connecting ? 'Connecting...' : 'Connect Wallet'}
 				</button>

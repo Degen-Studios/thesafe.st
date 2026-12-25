@@ -125,6 +125,12 @@
 		cohorts.map((cohort) => ({ cohort, state: cohortWindowStatus(cohort) }))
 	);
 	let txExplorerUrl = $derived(txHash ? explorerTxUrl(chainId, txHash) : null);
+	// Prefer the chain-reported timestamp so cohort badges stay accurate on
+	// time-warped Anvil forks; fall back to wall clock when absent or invalid.
+	let effectiveNowSec = $derived.by(() => {
+		const chainTs = Number(position?.chainTimestamp);
+		return Number.isFinite(chainTs) && chainTs > 0 ? chainTs : nowSec;
+	});
 	let activeCohort = $derived(
 		cohorts.find((c) => c.epochId === selectedEpochId) ?? null
 	);
@@ -153,6 +159,7 @@
 	} {
 		const start = Number(cohort.windowStart);
 		const end = Number(cohort.windowEnd);
+		const now = effectiveNowSec;
 		const commitCutoff = start + 42 * 3600;
 		if (cohort.claimed) {
 			return { label: 'Claimed', canCommit: false, canReveal: false, badgeClass: 'badge-primary' };
@@ -160,16 +167,16 @@
 		if (cohort.forfeited) {
 			return { label: 'Forfeited to T1', canCommit: false, canReveal: false, badgeClass: 'badge-error' };
 		}
-		if (nowSec < start) {
+		if (now < start) {
 			return { label: 'Vesting (365d)', canCommit: false, canReveal: false, badgeClass: 'badge-ghost' };
 		}
-		if (nowSec >= end) {
+		if (now >= end) {
 			return { label: 'Window Expired', canCommit: false, canReveal: false, badgeClass: 'badge-neutral' };
 		}
 		if (cohort.committed) {
 			return { label: 'Ready to Reveal', canCommit: false, canReveal: true, badgeClass: 'badge-primary' };
 		}
-		if (nowSec < commitCutoff) {
+		if (now < commitCutoff) {
 			return { label: 'Commit Open (0-42h)', canCommit: true, canReveal: false, badgeClass: 'badge-accent' };
 		}
 		return { label: 'Commit Closed (42-48h)', canCommit: false, canReveal: false, badgeClass: 'badge-warning' };

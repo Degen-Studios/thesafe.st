@@ -360,4 +360,270 @@ contract LiveBaseForkTest is Test {
         assertGt(sepLiq, 0);
         assertEq(sepChainId, ChainConfigLib.BASE_SEPOLIA);
     }
+
+    function testFork_deployedBaseSepoliaFullLifecycle() public {
+        if (!_forkOrSkip("BASE_SEPOLIA_RPC_URL", ChainConfigLib.BASE_SEPOLIA)) return;
+
+        TokenFactory factory = TokenFactory(0x3369A8109B6c3A660271176EE621f04634372564);
+        SiblingRegistry registry = SiblingRegistry(0xDC68Dd14A7eF50d46338a672d49427AAFa51B619);
+        assertEq(address(factory.hook()), 0xdA81225c404b2232036984693c65bcc7eaE7f0cC);
+        assertEq(address(factory.siblingRegistry()), 0xDC68Dd14A7eF50d46338a672d49427AAFa51B619);
+
+        address creator = makeAddr("depSepCreator");
+        address creatorPayout = makeAddr("depSepPayout");
+        vm.deal(creator, 10 ether);
+
+        LiveSuite memory s = _deployedLaunch(factory, registry, creator, creatorPayout);
+        uint256 launchTs = s.boostVault.launchTimestamp();
+
+        // Opening-phase + lockup gating.
+        vm.expectRevert(SafeSuperToken.OneBuyPerBlockInOpeningPhase.selector);
+        vm.prank(creator);
+        s.curve.buy{value: 0.01 ether}(1);
+
+        vm.deal(address(0xB0B), 1 ether);
+        vm.expectRevert(SafeSuperToken.OpeningTxCapExceeded.selector);
+        vm.prank(address(0xB0B));
+        s.curve.buy{value: 0.01 ether}(1);
+
+        uint256 creatorTokens = s.token.balanceOf(creator);
+        vm.expectRevert();
+        vm.prank(creator);
+        s.curve.sell(creatorTokens, 1);
+
+        // Graduate the Micro curve and verify sealed custody on live Base Sepolia V4.
+        _graduateCurve(s);
+        assertTrue(s.curve.graduated());
+        assertTrue(s.token.graduated());
+        uint256 posId = UniswapV4Adapter(payable(address(s.lpAdapter))).sealedPositionId();
+        assertEq(
+            IERC721(0x4B2C77d209D3405F41a037Ec6c77F7F5b8e2ca80).ownerOf(posId), address(s.lpAdapter)
+        );
+        (,,,, uint128 liqBefore,) = s.lpAdapter.position();
+        assertGt(liqBefore, 0);
+
+        // Qualify Q0 for the creator quarterly bonus with three spaced postUpdates.
+        vm.prank(creator);
+        s.boostVault.postUpdate(keccak256("dep-sep-update-1"));
+
+        V4SwapHelper v4Router = new V4SwapHelper(IPoolManager(0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408));
+        PoolKey memory key = _depSepPoolKey(address(s.token));
+
+        // Post-grad V4 buy (fresh wallet stays under the whale wall), then unlocked sell.
+        _depSepV4Buy(v4Router, key, address(0xF00D), 0.05 ether);
+        vm.warp(launchTs + 2 * SafetyConstants.MIN_LOCKUP + 1);
+        _depSepV4Sell(v4Router, key, s.token, address(0x60000), s.token.balanceOf(address(0x60000)) / 4);
+
+        // FDC: settle TWAP, collect, deposit POL, grow sealed liquidity, withdraw creator ETH.
+        vm.warp(vm.getBlockTimestamp() + 35 minutes);
+        s.fdc.collect(1);
+        vm.deal(address(this), 1 ether);
+        s.fdc.depositPolEth{value: 0.1 ether}();
+        s.fdc.addSealedLiquidity(1, 1);
+        (,,,, uint128 liqAfter,) = s.lpAdapter.position();
+        assertGt(liqAfter, liqBefore);
+        if (s.fdc.creatorEthBalance() > 0) {
+            vm.prank(creatorPayout);
+            s.fdc.withdrawCreatorEth();
+        }
+
+        // T3 treasury action after the action cooldown.
+        vm.warp(vm.getBlockTimestamp() + 1 hours + 1);
+        (bool funded,) = address(s.treasury).call{value: 0.1 ether}("");
+        assertTrue(funded);
+        uint256 supplyBeforeT3 = s.token.totalSupply();
+        uint256 polBeforeT3 = s.fdc.polEthBalance();
+        s.treasury.executeTreasuryAction(1);
+        assertLt(s.token.totalSupply(), supplyBeforeT3);
+        assertGt(s.fdc.polEthBalance(), polBeforeT3);
+
+        // T2 circuit breaker: heavy sells within one hour trip the breaker; buys still work.
+        vm.warp(vm.getBlockTimestamp() + 35 minutes + 1);
+        _depSepTripBreaker(v4Router, key, s.token, s.treasury);
+        assertTrue(s.treasury.isCircuitBreakerActive());
+        vm.expectRevert(AutonomousTreasury.CircuitBreakerActive.selector);
+        s.treasury.executeTreasuryAction(1);
+        _depSepV4Buy(v4Router, key, address(0xBEEF), 0.02 ether);
+
+        // Creator payout timelock, then CTO governance takeover.
+        address newPayout = makeAddr("depSepNewPayout");
+        address successor = makeAddr("depSepSuccessor");
+        vm.prank(creator);
+        s.governor.queuePayoutAddress(newPayout);
+        vm.expectRevert(CTOGovernor.TimelockNotReady.selector);
+        s.governor.executePayoutAddress(newPayout);
+        vm.warp(vm.getBlockTimestamp() + 48 hours + 1);
+        s.governor.executePayoutAddress(newPayout);
+        assertEq(s.governor.creatorPayoutAddress(), newPayout);
+
+        // Space out the remaining creator updates monotonically and age past CTO_MIN_HOLDING_AGE.
+        vm.warp(vm.getBlockTimestamp() + 1 hours);
+        vm.prank(creator);
+        s.boostVault.postUpdate(keccak256("dep-sep-update-2"));
+        vm.warp(vm.getBlockTimestamp() + SafetyConstants.CREATOR_UPDATE_MIN_SPACING + 1 hours);
+        vm.prank(creator);
+        s.boostVault.postUpdate(keccak256("dep-sep-update-3"));
+
+        vm.prank(address(0x60020));
+        uint256 pid = s.governor.proposeSuccessor(successor);
+        _depSepVoteUntilQuorum(s.governor, s.token, pid, s.token.totalSupply());
+        vm.warp(vm.getBlockTimestamp() + 7 days + 1);
+        s.governor.executeProposal(pid);
+        assertEq(s.governor.currentOwner(), successor);
+
+        // Creator quarterly bonus: credit Q0 inside its claim window, wait out vesting, claim.
+        vm.warp(launchTs + SafetyConstants.QUARTER_DURATION + 60);
+        _depSepV4Buy(v4Router, key, address(0xCAFE), 0.05 ether);
+        vm.warp(
+            launchTs + SafetyConstants.QUARTER_DURATION + SafetyConstants.BOOST_CLAIM_WINDOW + 15 days
+        );
+        uint256 payoutBefore = newPayout.balance;
+        vm.prank(newPayout);
+        s.boostVault.claimVestedCreatorBonus();
+        assertGt(newPayout.balance, payoutBefore);
+
+        // Holder birthday boost: commit, reveal, then sweep the expired epoch to the treasury.
+        (uint256 qStart, uint256 qEnd) = s.boostVault.epochWindow(0);
+        vm.warp(qStart + 60);
+        address holder = address(0x60025);
+        bytes32 salt = keccak256("dep-sep-salt");
+        vm.deal(holder, 1 ether);
+        vm.prank(holder);
+        s.boostVault.commitHolderBoost(0, keccak256(abi.encode(holder, uint256(0), salt)));
+        vm.roll(vm.getBlockNumber() + SafetyConstants.BOOST_MIN_REVEAL_DELAY_BLOCKS);
+        uint256 holderBefore = holder.balance;
+        vm.prank(holder);
+        s.boostVault.revealHolderBoost(0, salt);
+        assertGt(holder.balance, holderBefore);
+        vm.warp(qEnd + 1);
+        uint256 treasuryBefore = address(s.treasury).balance;
+        s.boostVault.sweepExpiredEpoch(0);
+        assertGt(address(s.treasury).balance, treasuryBefore);
+    }
+
+    function _deployedLaunch(
+        TokenFactory factory,
+        SiblingRegistry registry,
+        address creator,
+        address creatorPayout
+    ) private returns (LiveSuite memory s) {
+        SafetyConstants.LaunchParams memory params = SafetyConstants.LaunchParams({
+            name: "SafeTest Genesis",
+            symbol: "STGEN",
+            lockupPeriod: SafetyConstants.MIN_LOCKUP,
+            buyCreatorFeeBps: 100,
+            sellCreatorFeeBps: 100,
+            preset: SafetyConstants.CurvePreset.Micro,
+            venue: SafetyConstants.VenueType.UniswapV4,
+            creatorPayoutAddress: creatorPayout
+        });
+
+        uint256 nonce = factory.deployerNonce(creator);
+        (bytes32 launchId, TokenFactory.SuiteAddresses memory pred) =
+            factory.predictSuite(creator, nonce, params.name, params.symbol, params.venue);
+
+        vm.prank(creator);
+        factory.launchToken{value: 0.002 ether}(params);
+
+        SafetyConstants.LaunchRecord memory rec = registry.getLaunch(launchId);
+        assertEq(rec.token, pred.token);
+        assertEq(rec.curve, pred.curve);
+        assertEq(rec.lpAdapter, pred.lpAdapter);
+        assertEq(rec.feeDisbursement, pred.feeDisbursement);
+        assertEq(rec.treasury, pred.treasury);
+        assertEq(rec.boostVault, pred.boostVault);
+        assertEq(rec.governor, pred.governor);
+        assertLt(SafeSuperToken(payable(rec.token)).totalSupply(), 1_000_000_000e18);
+
+        s = LiveSuite({
+            launchId: launchId,
+            token: SafeSuperToken(payable(rec.token)),
+            curve: BondingCurve(payable(rec.curve)),
+            lpAdapter: ILiquidityAdapter(rec.lpAdapter),
+            fdc: FeeDisbursementContract(payable(rec.feeDisbursement)),
+            treasury: AutonomousTreasury(payable(rec.treasury)),
+            boostVault: BoostVault(payable(rec.boostVault)),
+            governor: CTOGovernor(rec.governor)
+        });
+    }
+
+    function _depSepPoolKey(address token) private pure returns (PoolKey memory key) {
+        key = PoolKey({
+            currency0: Currency.wrap(address(0)),
+            currency1: Currency.wrap(token),
+            fee: SafetyConstants.V4_POOL_FEE,
+            tickSpacing: SafetyConstants.V4_TICK_SPACING,
+            hooks: IHooks(0xdA81225c404b2232036984693c65bcc7eaE7f0cC)
+        });
+    }
+
+    function _depSepV4Buy(V4SwapHelper v4Router, PoolKey memory key, address buyer, uint256 ethAmt) private {
+        vm.deal(buyer, ethAmt + 1 ether);
+        vm.prank(buyer);
+        assertGt(v4Router.buyExactEth{value: ethAmt}(key, 1, buyer), 0);
+    }
+
+    function _depSepV4Sell(
+        V4SwapHelper v4Router,
+        PoolKey memory key,
+        SafeSuperToken token,
+        address seller,
+        uint256 tokAmt
+    ) private {
+        vm.startPrank(seller);
+        token.approve(address(v4Router), tokAmt);
+        assertGt(v4Router.sellExactTokens(key, tokAmt, 1, seller), 0);
+        vm.stopPrank();
+    }
+
+    function _depSepTripBreaker(
+        V4SwapHelper v4Router,
+        PoolKey memory key,
+        SafeSuperToken token,
+        AutonomousTreasury treasury
+    ) private {
+        uint256 cumulativeEth;
+        for (uint256 i = 1; i <= 21 && cumulativeEth < 1.1 ether; i++) {
+            address buyer = address(uint160(0x60000 + i));
+            uint256 sellAmt = token.balanceOf(buyer) / 4;
+            if (sellAmt == 0) continue;
+            uint256 ethBefore = buyer.balance;
+            bool sold = false;
+            vm.startPrank(buyer);
+            for (uint256 attempt = 0; attempt < 3 && !sold; attempt++) {
+                token.approve(address(v4Router), sellAmt);
+                try v4Router.sellExactTokens(key, sellAmt, 0, buyer) returns (uint256 ethOut) {
+                    cumulativeEth += ethOut;
+                    sold = true;
+                } catch {
+                    sellAmt /= 2;
+                }
+            }
+            vm.stopPrank();
+            assertTrue(sold);
+            assertLe(buyer.balance, ethBefore + 0.15 ether);
+            vm.roll(vm.getBlockNumber() + 1);
+        }
+        assertTrue(cumulativeEth >= 1.1 ether);
+        assertTrue(treasury.pokeCircuitBreaker());
+    }
+
+    function _depSepVoteUntilQuorum(
+        CTOGovernor governor,
+        SafeSuperToken token,
+        uint256 pid,
+        uint256 circulating
+    ) private {
+        uint256 votes;
+        for (uint256 i = 0x20; i <= 0x40 && votes * 10 < circulating; i++) {
+            address voter = address(uint160(0x60000 + i));
+            uint256 bal = token.balanceOf(voter);
+            if (bal == 0) continue;
+            vm.prank(voter);
+            governor.castVote(pid, true);
+            votes += bal;
+            vm.roll(vm.getBlockNumber() + 1);
+        }
+        assertGe(votes * 10, circulating);
+    }
 }

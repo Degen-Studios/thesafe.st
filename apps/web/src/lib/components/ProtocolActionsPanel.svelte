@@ -1,10 +1,16 @@
 <!-- apps/web/src/lib/components/ProtocolActionsPanel.svelte -->
 <script lang="ts">
-	import { isAddress, keccak256, stringToHex, type Address, type Hex } from 'viem';
+	import { isAddress, keccak256, stringToHex, zeroAddress, type Address, type Hex } from 'viem';
 
 	import type { LaunchRow, LiveSuiteTelemetry } from '#lib/api.ts';
 	import { ABIS } from '#lib/protocol/abis.ts';
-	import { explorerTxUrl, formatEth, getPublicClient, shortenAddress } from '#lib/protocol/chains.ts';
+	import {
+		explorerTxUrl,
+		formatEth,
+		getPublicClient,
+		parseBigIntSafe,
+		shortenAddress
+	} from '#lib/protocol/chains.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let {
@@ -37,6 +43,28 @@
 				wallet.address.toLowerCase() === live.ctoCurrentOwner.toLowerCase()
 		)
 	);
+	let isPayoutRecipient = $derived(
+		Boolean(
+			wallet.address &&
+				live?.ctoPayoutAddress &&
+				wallet.address.toLowerCase() === live.ctoPayoutAddress.toLowerCase()
+		)
+	);
+	let hasPendingPayout = $derived(
+		Boolean(live?.ctoPendingPayoutAddress && live.ctoPendingPayoutAddress !== zeroAddress)
+	);
+	let fdcCreatorEthWei = $derived(parseBigIntSafe(live?.fdcCreatorEthBalance));
+	let boostCreatorPoolWei = $derived(parseBigIntSafe(live?.boostCreatorPool));
+	let pendingPayoutUnlockLabel = $derived.by(() => {
+		const sec = Number(live?.ctoPendingPayoutExecuteAfter ?? '0');
+		if (!Number.isFinite(sec) || sec <= 0) return 'TBD';
+		return new Date(sec * 1000).toLocaleString(undefined, {
+			month: 'short',
+			day: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+	});
 
 	async function runTx(
 		label: string,
@@ -279,6 +307,46 @@
 			</div>
 		</div>
 
+		<div class="mt-4 space-y-2">
+			<button
+				class="btn btn-sm btn-outline btn-primary w-full justify-between font-mono text-xs"
+				disabled={busyAction !== null || !isPayoutRecipient || fdcCreatorEthWei <= 0n}
+				onclick={() =>
+					runTx(
+						'FDC.withdrawCreatorEth',
+						launch.fdc as Address,
+						ABIS.feeDisbursement,
+						'withdrawCreatorEth',
+						[]
+					)}
+			>
+				<span>FDC.withdrawCreatorEth()</span>
+				<span>
+					{formatEth(live?.fdcCreatorEthBalance, 4)} ETH
+					{busyAction === 'FDC.withdrawCreatorEth' ? 'Pending...' : 'Run'}
+				</span>
+			</button>
+
+			<button
+				class="btn btn-sm btn-outline btn-accent w-full justify-between font-mono text-xs"
+				disabled={busyAction !== null || !(isOwner || isPayoutRecipient) || boostCreatorPoolWei <= 0n}
+				onclick={() =>
+					runTx(
+						'Boost.claimVestedCreatorBonus',
+						launch.boost_vault as Address,
+						ABIS.boostVault,
+						'claimVestedCreatorBonus',
+						[]
+					)}
+			>
+				<span>BoostVault.claimVestedCreatorBonus()</span>
+				<span>
+					Creator Bonus Pool: {formatEth(live?.boostCreatorPool, 4)} ETH
+					{busyAction === 'Boost.claimVestedCreatorBonus' ? 'Pending...' : 'Run'}
+				</span>
+			</button>
+		</div>
+
 		<div class="mt-4 space-y-3">
 			<!-- Creator update -->
 			<div class="space-y-1.5">
@@ -322,6 +390,37 @@
 					</button>
 				</div>
 			</div>
+
+			{#if hasPendingPayout}
+				<div class="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3 font-mono text-xs">
+					<div class="text-xs font-medium text-base-content/80">Pending Payout Address (Timelocked)</div>
+					<div class="flex flex-wrap justify-between gap-1">
+						<span class="text-base-content/60">Address</span>
+						<span class="break-all">{live?.ctoPendingPayoutAddress}</span>
+					</div>
+					<div class="flex flex-wrap justify-between gap-1">
+						<span class="text-base-content/60">Executable after</span>
+						<span>{pendingPayoutUnlockLabel}</span>
+					</div>
+					<button
+						class="btn btn-sm btn-outline btn-warning mt-1 w-full"
+						disabled={busyAction !== null}
+						onclick={() =>
+							runTx(
+								'CTO.executePayoutAddress',
+								launch.governor as Address,
+								ABIS.ctoGovernor,
+								'executePayoutAddress',
+								[live?.ctoPendingPayoutAddress as Address]
+							)}
+					>
+						{busyAction === 'CTO.executePayoutAddress' ? 'Executing...' : 'Execute Pending Payout'}
+					</button>
+					<p class="text-[11px] text-base-content/55">
+						Permissionless: anyone can crank the execution once the timelock elapses.
+					</p>
+				</div>
+			{/if}
 
 			<!-- Community Takeover (TWAB >= 14d age, 10% quorum) -->
 			<div class="space-y-1.5 border-t border-base-300 pt-3">
@@ -372,6 +471,16 @@
 							])}
 					>
 						Vote Against
+					</button>
+					<button
+						class="btn btn-sm btn-outline btn-secondary"
+						disabled={busyAction !== null}
+						onclick={() =>
+							runTx('executeProposal', launch.governor as Address, ABIS.ctoGovernor, 'executeProposal', [
+								BigInt(voteProposalId || '1')
+							])}
+					>
+						Execute Proposal
 					</button>
 				</div>
 			</div>

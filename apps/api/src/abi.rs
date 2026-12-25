@@ -142,11 +142,70 @@ mod cto_governor_abi {
     );
 }
 
+/// Canonical Multicall3 deployment, identical on Base, Base Sepolia, and most EVM chains.
+pub const MULTICALL3_ADDRESS: alloy::primitives::Address =
+    alloy::primitives::address!("cA11bde05977b3631167028862bE2a173976CA11");
+
+mod multicall3_abi {
+    use alloy::sol;
+    sol! {
+        #[allow(missing_docs)]
+        #[sol(rpc)]
+        interface Multicall3 {
+            struct Call3 {
+                address target;
+                bool allowFailure;
+                bytes callData;
+            }
+
+            struct Result {
+                bool success;
+                bytes returnData;
+            }
+
+            function aggregate3(Call3[] calldata calls)
+                external
+                payable
+                returns (Result[] memory returnData);
+
+            function getCurrentBlockTimestamp() external view returns (uint256 timestamp);
+        }
+    }
+}
+
+/// Wrap an encoded contract read for inclusion in a `Multicall3::aggregate3` batch.
+/// `allowFailure` is always set so a single reverting slot cannot sink the whole batch.
+pub fn mc_call<C: alloy::sol_types::SolCall>(
+    target: alloy::primitives::Address,
+    call: C,
+) -> Multicall3::Call3 {
+    Multicall3::Call3 {
+        target,
+        allowFailure: true,
+        callData: call.abi_encode().into(),
+    }
+}
+
+/// Decode the return payload of batch slot `idx`. Returns `None` when the slot
+/// reverted, is missing, or carries malformed return data, letting callers apply
+/// their own per-field fallback.
+pub fn mc_decode<C: alloy::sol_types::SolCall>(
+    results: &[Multicall3::Result],
+    idx: usize,
+) -> Option<C::Return> {
+    let slot = results.get(idx)?;
+    if !slot.success {
+        return None;
+    }
+    C::abi_decode_returns(&slot.returnData).ok()
+}
+
 pub use autonomous_treasury_abi::AutonomousTreasury;
 pub use bonding_curve_abi::BondingCurve;
 pub use boost_vault_abi::BoostVault;
 pub use cto_governor_abi::CTOGovernor;
 pub use fee_disbursement_abi::FeeDisbursementContract;
+pub use multicall3_abi::Multicall3;
 pub use safe_super_hook_abi::SafeSuperHook;
 pub use safe_super_token_abi::SafeSuperToken;
 pub use sibling_registry_abi::SiblingRegistry;

@@ -31,11 +31,21 @@
 	} = $props();
 
 	let side = $state<'buy' | 'sell'>('buy');
-	let amountInput = $state('0.01');
+	// Default stays under the opening-phase cap so fresh Micro launches do not trip
+	// the first-15-minute 0.25% max single buy limit.
+	let amountInput = $state('0.002');
 	let slippageBps = $state(100);
 	let submitting = $state(false);
 	let txHash = $state<Hex | null>(null);
 	let errorMsg = $state<string | null>(null);
+	let nowSec = $state(Math.floor(Date.now() / 1000));
+
+	$effect(() => {
+		const timer = setInterval(() => {
+			nowSec = Math.floor(Date.now() / 1000);
+		}, 1000);
+		return () => clearInterval(timer);
+	});
 
 	let ethRaised = $derived(parseBigIntSafe(live?.ethRaised ?? launch.eth_raised));
 	let gradTarget = $derived(
@@ -80,6 +90,12 @@
 
 	let belowDustFloor = $derived(side === 'buy' && parsedWei > 0n && parsedWei < PROTOCOL_CONSTANTS.minTradeWei);
 	let txExplorerUrl = $derived(txHash ? explorerTxUrl(chainId, txHash) : null);
+	let openingPhaseActive = $derived(
+		!isGraduated &&
+			launch.deployed_timestamp > 0 &&
+			nowSec >= launch.deployed_timestamp &&
+			nowSec - launch.deployed_timestamp < 15 * 60
+	);
 
 	async function submitTrade() {
 		errorMsg = null;
@@ -106,6 +122,11 @@
 		}
 		if (quote?.exceedsImpactCap) {
 			errorMsg = 'Estimated price impact exceeds the permanent 3.00% single-trade cap.';
+			return;
+		}
+		if (side === 'sell' && parsedWei > parseBigIntSafe(sellableBalance)) {
+			errorMsg =
+				'Amount exceeds your currently unlocked sellable balance (hard lockup linear ramp active).';
 			return;
 		}
 
@@ -199,7 +220,8 @@
 				class="btn btn-sm {side === 'buy' ? 'btn-primary' : 'btn-ghost border border-base-300'}"
 				onclick={() => {
 					side = 'buy';
-					amountInput = '0.01';
+					amountInput = '0.002';
+					errorMsg = null;
 				}}
 			>
 				Buy {launch.symbol}
@@ -209,6 +231,7 @@
 				onclick={() => {
 					side = 'sell';
 					amountInput = '1000';
+					errorMsg = null;
 				}}
 			>
 				Sell {launch.symbol}
@@ -216,6 +239,15 @@
 		</div>
 
 		<div class="mt-4 space-y-3">
+			{#if openingPhaseActive}
+				<div class="rounded-lg border border-accent/40 bg-accent/10 p-2.5 text-xs text-base-content/85">
+					Opening phase: the first 15 minutes after launch enforce a
+					{(PROTOCOL_CONSTANTS.openingMaxTxBps / 100).toFixed(2)}% max single buy and a
+					{(PROTOCOL_CONSTANTS.openingMaxWalletBps / 100).toFixed(2)}% max wallet. The 0.002 ETH
+					default stays inside the single-trade cap.
+				</div>
+			{/if}
+
 			<label class="block">
 				<span class="mb-1 flex justify-between text-xs text-base-content/75">
 					<span>{side === 'buy' ? 'Spend (ETH)' : `Sell (${launch.symbol})`}</span>
@@ -230,7 +262,7 @@
 					inputmode="decimal"
 					class="input input-bordered w-full bg-base-100 font-mono text-sm"
 					bind:value={amountInput}
-					placeholder={side === 'buy' ? '0.01' : '1000'}
+					placeholder={side === 'buy' ? '0.002' : '1000'}
 				/>
 			</label>
 

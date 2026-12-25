@@ -208,12 +208,27 @@
 				creatorPayoutAddress: effectivePayout as Address
 			};
 
+			const estimatedGas = await publicClient.estimateContractGas({
+				address: manifest.contracts.tokenFactory,
+				abi: ABIS.tokenFactory,
+				functionName: 'launchToken',
+				args: [launchParams],
+				value: initialBuyWei,
+				account: wallet.address
+			});
+			// Keep buffered gas strictly below the EIP-7825 per-transaction cap (16,777,216)
+			// so wallets like MetaMask do not pad ~14.9M atomic 7-contract deploys past the cap.
+			const EIP7825_SAFE_CAP = 16_500_000n;
+			const bufferedGas = estimatedGas + 1_000_000n;
+			const gasLimit = bufferedGas > EIP7825_SAFE_CAP ? EIP7825_SAFE_CAP : bufferedGas;
+
 			const { request } = await publicClient.simulateContract({
 				address: manifest.contracts.tokenFactory,
 				abi: ABIS.tokenFactory,
 				functionName: 'launchToken',
 				args: [launchParams],
 				value: initialBuyWei,
+				gas: gasLimit,
 				account: wallet.address
 			});
 

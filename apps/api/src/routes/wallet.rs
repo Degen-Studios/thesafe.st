@@ -11,13 +11,14 @@ use axum::response::IntoResponse;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
-use crate::abi::{BoostVault, SafeSuperToken};
+use crate::abi::{MULTICALL3_ADDRESS, BoostVault, Multicall3, SafeSuperToken, mc_call, mc_decode};
 use crate::config::chain_meta;
 use crate::db::repo::{self, normalize_hex};
 use crate::routes::ApiError;
 use crate::state::AppState;
 
 const BOOST_COHORT_SECONDS: u64 = 30 * 86_400;
+const MAX_BOOST_COHORTS: u64 = 13;
 
 #[derive(Debug, Deserialize)]
 pub struct WalletPath {
@@ -55,6 +56,7 @@ pub struct WalletPositionResponse {
     pub ramp_discount_bps: u64,
     pub cto_min_age_met: bool,
     pub twab_14d: String,
+    pub chain_timestamp: String,
     pub cohorts: Vec<BoostCohortView>,
 }
 
@@ -79,45 +81,168 @@ pub async fn get_wallet_position(
             .parse()
             .map_err(|_| ApiError::Internal("invalid chain RPC URL".into()))?,
     );
+    let mc = Multicall3::new(MULTICALL3_ADDRESS, &provider);
 
-    let token = SafeSuperToken::new(token_addr, &provider);
-
-    // Resolve boostVault address from DB when available, otherwise directly from token.boostVault().
-    let boost_addr = if let Some(db) = state.db.as_ref() {
+    // Resolve boostVault address from DB when available, otherwise directly from
+    // token.boostVault() inside batch 1 (whenever the DB yields no non-zero value).
+    let mut boost_addr = Address::ZERO;
+    let mut resolve_boost_onchain = true;
+    if let Some(db) = state.db.as_ref() {
         let token_hex = normalize_hex(&format!("{token_addr:#x}"));
-        match repo::get_launch_by_token(db, chain_id_i64, &token_hex).await? {
-            Some(launch) => Address::from_str(&launch.boost_vault).unwrap_or(Address::ZERO),
-            None => token.boostVault().call().await.unwrap_or(Address::ZERO),
+        if let Some(launch) = repo::get_launch_by_token(db, chain_id_i64, &token_hex).await? {
+            let parsed = Address::from_str(&launch.boost_vault).unwrap_or(Address::ZERO);
+            if !parsed.is_zero() {
+                boost_addr = parsed;
+                resolve_boost_onchain = false;
+            }
         }
-    } else {
-        token.boostVault().call().await.unwrap_or(Address::ZERO)
+    }
+
+    // Batch 1: holder balances, lockup ramp inputs, token launch timestamp, the
+    // chain clock, and (when needed) the boostVault address. Slot layout:
+    //   0 balanceOf  1 freeBalanceOf  2 sellableBalanceOf  3 bucketCountOf
+    //   4 lockupPeriod  5 tenureOf  6 launchTimestamp  7 getCurrentBlockTimestamp
+    //   8 boostVault (only present when resolve_boost_onchain)
+    let mut calls = Vec::with_capacity(9);
+    calls.push(mc_call(
+        token_addr,
+        SafeSuperToken::balanceOfCall {
+            account: holder_addr,
+        },
+    ));
+    calls.push(mc_call(
+        token_addr,
+        SafeSuperToken::freeBalanceOfCall {
+            account: holder_addr,
+        },
+    ));
+    calls.push(mc_call(
+        token_addr,
+        SafeSuperToken::sellableBalanceOfCall {
+            account: holder_addr,
+        },
+    ));
+    calls.push(mc_call(
+        token_addr,
+        SafeSuperToken::bucketCountOfCall {
+            account: holder_addr,
+        },
+    ));
+    calls.push(mc_call(token_addr, SafeSuperToken::lockupPeriodCall));
+    calls.push(mc_call(
+        token_addr,
+        SafeSuperToken::tenureOfCall {
+            account: holder_addr,
+        },
+    ));
+    calls.push(mc_call(token_addr, SafeSuperToken::launchTimestampCall));
+    calls.push(mc_call(
+        MULTICALL3_ADDRESS,
+        Multicall3::getCurrentBlockTimestampCall,
+    ));
+    if resolve_boost_onchain {
+        calls.push(mc_call(token_addr, SafeSuperToken::boostVaultCall));
+    }
+
+    // A failed batch degrades to the same zero/wall-clock defaults the old
+    // per-call unwrap_or fallbacks produced, so the response shape never changes.
+    let batch1 = match mc.aggregate3(calls).call().await {
+        Ok(res) => res,
+        Err(err) => {
+            tracing::warn!(error = %err, "multicall3 batch 1 failed for wallet position; using defaults");
+            Vec::new()
+        }
     };
 
-    let total_balance = token.balanceOf(holder_addr).call().await.unwrap_or_default();
-    let free_balance = token.freeBalanceOf(holder_addr).call().await.unwrap_or_default();
-    let sellable_balance = token
-        .sellableBalanceOf(holder_addr)
-        .call()
-        .await
-        .unwrap_or_default();
+    let total_balance =
+        mc_decode::<SafeSuperToken::balanceOfCall>(&batch1, 0).unwrap_or_default();
+    let free_balance =
+        mc_decode::<SafeSuperToken::freeBalanceOfCall>(&batch1, 1).unwrap_or_default();
+    let sellable_balance =
+        mc_decode::<SafeSuperToken::sellableBalanceOfCall>(&batch1, 2).unwrap_or_default();
     let locked_balance = total_balance.saturating_sub(sellable_balance);
-    let bucket_count = token.bucketCountOf(holder_addr).call().await.unwrap_or_default();
-    let lockup_period = token.lockupPeriod().call().await.unwrap_or_default();
-    let tenure = token.tenureOf(holder_addr).call().await.unwrap_or_default();
-    let launch_ts = token.launchTimestamp().call().await.unwrap_or_default();
+    let bucket_count =
+        mc_decode::<SafeSuperToken::bucketCountOfCall>(&batch1, 3).unwrap_or_default();
+    let lockup_period =
+        mc_decode::<SafeSuperToken::lockupPeriodCall>(&batch1, 4).unwrap_or_default();
+    let tenure = mc_decode::<SafeSuperToken::tenureOfCall>(&batch1, 5).unwrap_or_default();
+    let launch_ts =
+        mc_decode::<SafeSuperToken::launchTimestampCall>(&batch1, 6).unwrap_or_default();
 
-    let now_ts = u64::try_from(Utc::now().timestamp().max(0)).unwrap_or(0);
+    // Anchor all time math to the chain clock; only fall back to wall time if the
+    // timestamp slot failed or its value is out of u64 range.
+    let now_ts = mc_decode::<Multicall3::getCurrentBlockTimestampCall>(&batch1, 7)
+        .and_then(|ts| u64::try_from(ts).ok())
+        .unwrap_or_else(|| u64::try_from(Utc::now().timestamp().max(0)).unwrap_or(0));
     let start_14d = now_ts.saturating_sub(14 * 86_400);
-    let cto_min_age_met = token
-        .minAgeMet(holder_addr, U256::from(now_ts))
-        .call()
-        .await
-        .unwrap_or(false);
-    let twab_14d = token
-        .twabAt(holder_addr, U256::from(start_14d), U256::from(now_ts))
-        .call()
-        .await
-        .unwrap_or_default();
+
+    if resolve_boost_onchain {
+        boost_addr =
+            mc_decode::<SafeSuperToken::boostVaultCall>(&batch1, 8).unwrap_or(Address::ZERO);
+    }
+
+    // Batch 2: CTO minimum-age check, 14-day TWAB, and the Birthday Boost cohort
+    // reads. Slots 0-1 are fixed; each inspected epoch then contributes three
+    // slots (cohortAmountOf, commits, epochWindow).
+    let mut calls2 = Vec::new();
+    calls2.push(mc_call(
+        token_addr,
+        SafeSuperToken::minAgeMetCall {
+            account: holder_addr,
+            snapshotTs: U256::from(now_ts),
+        },
+    ));
+    calls2.push(mc_call(
+        token_addr,
+        SafeSuperToken::twabAtCall {
+            account: holder_addr,
+            startTs: U256::from(start_14d),
+            endTs: U256::from(now_ts),
+        },
+    ));
+
+    // Inspect all active monthly Birthday Boost cohorts across the full 13-slot
+    // ring buffer (365-day anniversary lands ~13 epochs after purchase).
+    let mut cohort_epochs = Vec::new();
+    if !boost_addr.is_zero() && !launch_ts.is_zero() {
+        let launch_u64 = u64::try_from(launch_ts).unwrap_or(0);
+        let current_epoch = now_ts.saturating_sub(launch_u64) / BOOST_COHORT_SECONDS;
+        let first_epoch = current_epoch.saturating_sub(MAX_BOOST_COHORTS);
+        for epoch_id in first_epoch..=current_epoch {
+            let epoch_u256 = U256::from(epoch_id);
+            calls2.push(mc_call(
+                token_addr,
+                SafeSuperToken::cohortAmountOfCall {
+                    account: holder_addr,
+                    epochId: epoch_u256,
+                },
+            ));
+            calls2.push(mc_call(
+                boost_addr,
+                BoostVault::commitsCall {
+                    _0: epoch_u256,
+                    _1: holder_addr,
+                },
+            ));
+            calls2.push(mc_call(
+                boost_addr,
+                BoostVault::epochWindowCall { epochId: epoch_u256 },
+            ));
+            cohort_epochs.push(epoch_id);
+        }
+    }
+
+    let batch2 = match mc.aggregate3(calls2).call().await {
+        Ok(res) => res,
+        Err(err) => {
+            tracing::warn!(error = %err, "multicall3 batch 2 failed for wallet position; using defaults");
+            Vec::new()
+        }
+    };
+
+    let cto_min_age_met =
+        mc_decode::<SafeSuperToken::minAgeMetCall>(&batch2, 0).unwrap_or(false);
+    let twab_14d = mc_decode::<SafeSuperToken::twabAtCall>(&batch2, 1).unwrap_or_default();
 
     // Unlocked percentage in bps (0..=10000)
     let unlocked_percent_bps = if total_balance.is_zero() {
@@ -137,42 +262,34 @@ pub async fn get_wallet_position(
         u64::try_from(bps).unwrap_or(0).min(5_000)
     };
 
-    // Inspect recent monthly Birthday Boost cohorts (up to 4 latest epochs)
+    // Retain non-empty/committed/claimed/forfeited cohorts plus the current epoch.
+    let current_epoch = cohort_epochs.last().copied().unwrap_or(0);
     let mut cohorts = Vec::new();
-    if !boost_addr.is_zero() && !launch_ts.is_zero() {
-        let launch_u64 = u64::try_from(launch_ts).unwrap_or(0);
-        let current_epoch = now_ts.saturating_sub(launch_u64) / BOOST_COHORT_SECONDS;
-        let first_epoch = current_epoch.saturating_sub(3);
-        let boost = BoostVault::new(boost_addr, &provider);
-
-        for epoch_id in first_epoch..=current_epoch {
-            let epoch_u256 = U256::from(epoch_id);
-            let bal = token
-                .cohortAmountOf(holder_addr, epoch_u256)
-                .call()
-                .await
-                .unwrap_or_default();
-            let (win_start, win_end) = boost
-                .epochWindow(epoch_u256)
-                .call()
-                .await
+    for (n, epoch_id) in cohort_epochs.into_iter().enumerate() {
+        let base = 2 + n * 3;
+        let bal =
+            mc_decode::<SafeSuperToken::cohortAmountOfCall>(&batch2, base).unwrap_or_default();
+        let commit = mc_decode::<BoostVault::commitsCall>(&batch2, base + 1);
+        let (committed, claimed, forfeited) = match commit {
+            Some(c) => (!c.commitHash.is_zero(), c.claimed, c.forfeited),
+            None => (false, false, false),
+        };
+        if bal.is_zero() && !committed && !claimed && !forfeited && epoch_id != current_epoch {
+            continue;
+        }
+        let (win_start, win_end) =
+            mc_decode::<BoostVault::epochWindowCall>(&batch2, base + 2)
                 .map(|r| (r.windowStart, r.windowEnd))
                 .unwrap_or_default();
-            let commit = boost.commits(epoch_u256, holder_addr).call().await.ok();
-            let (committed, claimed, forfeited) = match commit {
-                Some(c) => (!c.commitHash.is_zero(), c.claimed, c.forfeited),
-                None => (false, false, false),
-            };
-            cohorts.push(BoostCohortView {
-                epoch_id,
-                cohort_balance: bal.to_string(),
-                window_start: win_start.to_string(),
-                window_end: win_end.to_string(),
-                committed,
-                claimed,
-                forfeited,
-            });
-        }
+        cohorts.push(BoostCohortView {
+            epoch_id,
+            cohort_balance: bal.to_string(),
+            window_start: win_start.to_string(),
+            window_end: win_end.to_string(),
+            committed,
+            claimed,
+            forfeited,
+        });
     }
 
     Ok(Json(WalletPositionResponse {
@@ -190,6 +307,7 @@ pub async fn get_wallet_position(
         ramp_discount_bps,
         cto_min_age_met,
         twab_14d: twab_14d.to_string(),
+        chain_timestamp: now_ts.to_string(),
         cohorts,
     }))
 }
