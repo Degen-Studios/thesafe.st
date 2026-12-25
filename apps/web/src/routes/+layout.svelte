@@ -57,6 +57,8 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+				<a href="/whitepaper" class="link-hover font-semibold text-primary">Whitepaper</a>
+				<span class="text-base-content/30">|</span>
 				{#if activeManifest}
 					<span class="badge badge-primary badge-outline badge-xs">{activeChain.name}</span>
 					{#if factoryUrl}

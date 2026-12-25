@@ -7,7 +7,7 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 ## Repository Layout
 
 - [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
-- [docs/](docs/) : External audit scope and pre-audit report ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)) and Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)).
+- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and pre-audit report ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), and Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)).
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
@@ -18,6 +18,7 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 
 - **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (also [https://www.thesafe.st](https://www.thesafe.st) and preview [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev))
 - **Launch Wizard (Audited Base Sepolia v1):** [https://thesafe.st/launch](https://thesafe.st/launch)
+- **Standalone Protocol Whitepaper:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered directly from [docs/WHITEPAPER.md](docs/WHITEPAPER.md))
 - **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st`, `www.thesafe.st`, and `thesafest-web.flyingmongoose.workers.dev`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
 - **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
