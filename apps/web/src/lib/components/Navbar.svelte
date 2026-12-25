@@ -136,8 +136,18 @@
 	</div>
 
 	{#if wallet.error}
-		<div class="border-t border-error/30 bg-error/10 px-4 py-1.5 text-center text-xs text-error">
-			{wallet.error}
+		<div
+			class="flex items-center justify-center gap-3 border-t border-error/30 bg-error/10 px-4 py-1.5 text-center text-xs text-error"
+		>
+			<span>{wallet.error}</span>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 font-mono text-error hover:bg-error/20"
+				aria-label="Dismiss wallet notice"
+				onclick={() => (wallet.error = null)}
+			>
+				&times;
+			</button>
 		</div>
 	{/if}
 </header>

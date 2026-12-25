@@ -501,6 +501,13 @@
 				Launch Rug-Resistant Suite on {activeChain.name}
 			{/if}
 		</button>
+
+		<p class="text-[11px] leading-relaxed text-base-content/60">
+			MetaMask tip: atomic 7-contract deployment uses ~15.3M gas. If MetaMask defaults Network
+			Fee to <span class="font-medium text-base-content/80">Paid by MetaMask</span> (smart account
+			activation), switch Network Fee to standard <span class="font-mono text-base-content/80">ETH</span>
+			gas before confirming.
+		</p>
 	</form>
 
 	<!-- Right Column: Live Deterministic CREATE2 Suite Preview -->

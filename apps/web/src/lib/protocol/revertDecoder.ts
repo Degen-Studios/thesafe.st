@@ -189,6 +189,32 @@ function findNumericCode(err: unknown, depth = 0): number | null {
 	return null;
 }
 
+const BOILERPLATE_LINE_RE =
+	/^(contract call|request arguments|raw call arguments|version|account|address|chain id|docs|sender|gas|nonce|data|to|from|value)\b/i;
+
+function truncateReason(line: string, maxLen = 200): string {
+	const cleaned = line.replace(/\s+/g, ' ').trim();
+	return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 3)}...` : cleaned;
+}
+
+function extractReadableLine(text: string): string | null {
+	const lines = text
+		.split('\n')
+		.map((l) => l.trim())
+		.filter((l) => l.length > 0 && !BOILERPLATE_LINE_RE.test(l));
+	if (lines.length === 0) return null;
+
+	const first = lines[0];
+	if (first.endsWith(':')) {
+		const detail = lines.slice(1).find((l) => !l.endsWith(':'));
+		if (detail) {
+			return truncateReason(`${first} ${detail}`);
+		}
+		return null;
+	}
+	return truncateReason(first);
+}
+
 /**
  * Decodes Viem / wallet / Solidity custom revert errors into concise, human-readable guidance.
  */
@@ -208,6 +234,10 @@ export function decodeProtocolError(
 		lower.includes('action_rejected')
 	) {
 		return 'Transaction cancelled in wallet.';
+	}
+
+	if (code === 4100 || lower.includes('not been authorized')) {
+		return 'Wallet session needs re-authorization on this network. Disconnect and reconnect your wallet, then try again.';
 	}
 
 	if (
@@ -250,19 +280,24 @@ export function decodeProtocolError(
 		}
 	}
 
-	// 4. Clean short fallback without raw calldata blobs.
+	// 4. Clean short fallback without raw calldata blobs or dangling colons.
 	if (err && typeof err === 'object') {
 		const rec = err as Record<string, unknown>;
-		if (typeof rec.shortMessage === 'string' && rec.shortMessage.trim()) {
-			return rec.shortMessage.split('\n')[0].trim();
+		for (const key of ['shortMessage', 'details', 'message']) {
+			const val = rec[key];
+			if (typeof val === 'string' && val.trim()) {
+				const readable = extractReadableLine(val);
+				if (readable) return readable;
+			}
 		}
-		if (typeof rec.message === 'string' && rec.message.trim()) {
-			const firstLine = rec.message.split('\n')[0].trim();
-			return firstLine.length > 180 ? `${firstLine.slice(0, 177)}...` : firstLine;
+		const fromFull = extractReadableLine(fullText);
+		if (fromFull) return fromFull;
+		if (typeof rec.shortMessage === 'string' && rec.shortMessage.trim()) {
+			return truncateReason(rec.shortMessage.split('\n')[0]);
 		}
 	}
 	if (typeof err === 'string' && err.trim()) {
-		return err.trim().slice(0, 180);
+		return truncateReason(err);
 	}
 	return fallback;
 }

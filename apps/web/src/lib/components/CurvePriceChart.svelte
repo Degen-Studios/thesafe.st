@@ -3,6 +3,8 @@
 	import type { TradeRow } from '#lib/api.ts';
 	import {
 		CURVE_PRESETS,
+		curveSpotPricePerMillion,
+		formatChartPrice,
 		formatEth,
 		formatToken,
 		parseBigIntSafe
@@ -33,7 +35,7 @@
 
 	const SVG_W = 600;
 	const SVG_H = 210;
-	const PAD_L = 56;
+	const PAD_L = 62;
 	const PAD_R = 18;
 	const PAD_T = 18;
 	const PAD_B = 30;
@@ -57,14 +59,8 @@
 	let raisedEth = $derived(graduated ? targetEth : Math.min(targetEth, weiToEthFloat(ethRaised)));
 	let progressRatio = $derived(targetEth > 0 ? Math.min(1, Math.max(0, raisedEth / targetEth)) : 0);
 
-	// Spot price in ETH per 1M tokens along constant-product curve: P(e) = (v0 + e)^2 / (v0 * 1000)
-	function curvePricePerMillion(eth: number): number {
-		const num = (v0Eth + eth) * (v0Eth + eth);
-		return num / (v0Eth * 1000);
-	}
-
-	let launchPricePerM = $derived(curvePricePerMillion(0));
-	let gradPricePerM = $derived(curvePricePerMillion(targetEth));
+	let launchPricePerM = $derived(curveSpotPricePerMillion(v0Eth, 0));
+	let gradPricePerM = $derived(curveSpotPricePerMillion(v0Eth, targetEth));
 
 	let liveSpotPricePerM = $derived.by(() => {
 		const vEth = weiToEthFloat(virtualEthReserve);
@@ -72,7 +68,7 @@
 		if (vEth > 0 && vTok > 0) {
 			return (vEth / vTok) * 1_000_000;
 		}
-		return curvePricePerMillion(raisedEth);
+		return curveSpotPricePerMillion(v0Eth, raisedEth);
 	});
 
 	let priceMultiple = $derived(launchPricePerM > 0 ? liveSpotPricePerM / launchPricePerM : 1);
@@ -87,7 +83,7 @@
 		const filledPts: string[] = [];
 		for (let i = 0; i <= samples; i += 1) {
 			const e = (targetEth * i) / samples;
-			const p = curvePricePerMillion(e);
+			const p = curveSpotPricePerMillion(v0Eth, e);
 			const x = toX(e);
 			const y = toY(p);
 			allPts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
@@ -97,7 +93,7 @@
 		}
 
 		const curX = toX(raisedEth);
-		const curY = toY(curvePricePerMillion(raisedEth));
+		const curY = toY(curveSpotPricePerMillion(v0Eth, raisedEth));
 		if (filledPts.length === 0) {
 			filledPts.push(`M${PAD_L.toFixed(1)},${toY(launchPricePerM).toFixed(1)}`);
 		}
@@ -184,23 +180,17 @@
 		[0, 0.25, 0.5, 0.75, 1].map((step) => ({
 			step,
 			y: PAD_T + PLOT_H * (1 - step),
-			label: formatPricePerM(gradPricePerM * step)
+			label: formatChartPrice(gradPricePerM * step, gradPricePerM)
 		}))
 	);
-	let tradeGridLines = $derived(
-		[0, 0.5, 1].map((step) => ({
+	let tradeGridLines = $derived.by(() => {
+		const span = tradeStats.maxP - tradeStats.minP;
+		return [0, 0.5, 1].map((step) => ({
 			step,
 			y: PAD_T + PLOT_H * (1 - step),
-			label: formatPricePerM(tradeStats.minP + (tradeStats.maxP - tradeStats.minP) * step)
-		}))
-	);
-
-	function formatPricePerM(val: number): string {
-		if (!Number.isFinite(val) || val <= 0) return '0';
-		if (val >= 0.1) return val.toFixed(4);
-		if (val >= 0.001) return val.toFixed(5);
-		return val.toFixed(6);
-	}
+			label: formatChartPrice(tradeStats.minP + span * step, span)
+		}));
+	});
 </script>
 
 <section class="rounded-xl border border-base-300 bg-base-200 p-5" data-testid="curve-price-chart">
@@ -237,7 +227,7 @@
 	<div class="mt-3 grid grid-cols-3 gap-2 font-mono text-xs">
 		<div class="rounded-lg border border-base-300 bg-base-100 px-3 py-2">
 			<div class="text-[10px] uppercase text-base-content/55">Spot / 1M {symbol}</div>
-			<div class="mt-0.5 font-semibold text-primary">{formatPricePerM(liveSpotPricePerM)} ETH</div>
+			<div class="mt-0.5 font-semibold text-primary">{formatChartPrice(liveSpotPricePerM)} ETH</div>
 		</div>
 		<div class="rounded-lg border border-base-300 bg-base-100 px-3 py-2">
 			<div class="text-[10px] uppercase text-base-content/55">Vs. Launch Price</div>
@@ -435,7 +425,7 @@
 						stroke-width="1.5"
 						role="button"
 						tabindex="0"
-						aria-label="{pt.trade.side.toUpperCase()} {formatEth(pt.trade.eth_amount, 4)} ETH at {formatPricePerM(pt.pricePerM)} ETH per 1M {symbol}"
+						aria-label="{pt.trade.side.toUpperCase()} {formatEth(pt.trade.eth_amount, 4)} ETH at {formatChartPrice(pt.pricePerM, tradeStats.maxP - tradeStats.minP)} ETH per 1M {symbol}"
 						onmouseenter={() => (hoveredIdx = pt.idx)}
 						onmouseleave={() => (hoveredIdx = null)}
 						onfocus={() => (hoveredIdx = pt.idx)}
@@ -478,7 +468,7 @@
 						{symbol}
 					</span>
 					<span>
-						{formatPricePerM(activeTradePoint.pricePerM)} ETH per 1M {symbol} (Block #{activeTradePoint.trade.block_number})
+						{formatChartPrice(activeTradePoint.pricePerM, tradeStats.maxP - tradeStats.minP)} ETH per 1M {symbol} (Block #{activeTradePoint.trade.block_number})
 					</span>
 				</div>
 			{/if}

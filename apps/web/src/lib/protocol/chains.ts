@@ -292,3 +292,38 @@ export function venueLabel(venue: number): string {
 export function presetLabel(preset: number): string {
 	return CURVE_PRESETS[preset]?.label ?? 'Standard';
 }
+
+/**
+ * Initial virtual token reserve in millions, matching CurveMathLib.initialVirtualTokens():
+ * ySale (5/6) + yLp (1/6) + yPad (1/24) = (25/24) * 1,000M = 1,041.666667M tokens.
+ */
+export const INITIAL_VIRTUAL_TOKENS_MILLIONS = (1000 * 25) / 24;
+
+/**
+ * Exact constant-product bonding curve spot price in ETH per 1M tokens:
+ * P(e) = (v0 + e)^2 / (v0 * INITIAL_VIRTUAL_TOKENS_MILLIONS).
+ * At e = 0 this equals the initial virtualEth / virtualToken ratio (1.00x);
+ * at graduation (e = 4 * v0) this reaches exactly 25.00x.
+ */
+export function curveSpotPricePerMillion(virtualEth: number, raisedEth: number): number {
+	if (!Number.isFinite(virtualEth) || virtualEth <= 0) return 0;
+	const totalEth = virtualEth + Math.max(0, Number.isFinite(raisedEth) ? raisedEth : 0);
+	return (totalEth * totalEth) / (virtualEth * INITIAL_VIRTUAL_TOKENS_MILLIONS);
+}
+
+/**
+ * Formats ETH-per-1M chart labels, widening decimal precision automatically when the
+ * visible tick span is narrow so adjacent Y-axis labels stay distinct.
+ */
+export function formatChartPrice(val: number, tickSpan?: number): string {
+	if (!Number.isFinite(val) || val <= 0) return '0';
+	let decimals = val >= 0.1 ? 4 : val >= 0.001 ? 5 : 6;
+	if (tickSpan !== undefined && Number.isFinite(tickSpan) && tickSpan > 0) {
+		const step = tickSpan / 2;
+		if (step < 1e-4) {
+			const needed = Math.ceil(-Math.log10(step));
+			decimals = Math.min(7, Math.max(decimals, needed));
+		}
+	}
+	return val.toFixed(decimals);
+}

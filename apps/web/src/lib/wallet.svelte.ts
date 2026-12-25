@@ -310,6 +310,68 @@ class WalletStore {
 		}
 	}
 
+	private isUnauthorizedError(err: unknown, depth = 0): boolean {
+		if (!err || depth > 4 || typeof err !== 'object') return false;
+		const rec = err as { code?: unknown; message?: unknown; cause?: unknown };
+		if (rec.code === 4100) return true;
+		if (
+			typeof rec.message === 'string' &&
+			rec.message.toLowerCase().includes('not been authorized')
+		) {
+			return true;
+		}
+		return this.isUnauthorizedError(rec.cause, depth + 1);
+	}
+
+	/**
+	 * Refreshes CAIP-25 wallet session permissions on the active chain.
+	 * Workaround for MetaMask v13+ throwing 4100 on eth_sendTransaction
+	 * immediately after wallet_addEthereumChain adds a new network.
+	 */
+	private async refreshAuthorization(provider: InjectedProvider) {
+		try {
+			await provider.request({
+				method: 'wallet_revokePermissions',
+				params: [{ eth_accounts: {} }] as never
+			});
+		} catch {
+			// Some wallets do not support wallet_revokePermissions; continue to eth_requestAccounts.
+		}
+		const accounts = (await provider.request({
+			method: 'eth_requestAccounts'
+		})) as Address[];
+		this.address = accounts[0] ?? this.address;
+		this.error = null;
+		const hexId = (await provider.request({
+			method: 'eth_chainId'
+		})) as string;
+		this.chainId = Number.parseInt(hexId, 16);
+	}
+
+	private wrapProviderForWrite(provider: InjectedProvider): {
+		request: (args: { method: string; params?: unknown }) => Promise<unknown>;
+	} {
+		const forward = (args: { method: string; params?: unknown }) =>
+			provider.request(args as Parameters<InjectedProvider['request']>[0]);
+		return {
+			request: async (args) => {
+				try {
+					return await forward(args);
+				} catch (err) {
+					const isWriteMethod =
+						args.method === 'eth_sendTransaction' ||
+						args.method === 'eth_signTransaction' ||
+						args.method === 'personal_sign';
+					if (!isWriteMethod || !this.isUnauthorizedError(err)) {
+						throw err;
+					}
+					await this.refreshAuthorization(provider);
+					return forward(args);
+				}
+			}
+		};
+	}
+
 	getWalletClient(chainId = this.selectedChainId): WalletClient {
 		const provider = this.activeProvider ?? this.resolveDefaultProvider()?.provider;
 		if (!browser || !provider) {
@@ -322,7 +384,7 @@ class WalletStore {
 		return createWalletClient({
 			account: this.address,
 			chain,
-			transport: custom(provider)
+			transport: custom(this.wrapProviderForWrite(provider))
 		});
 	}
 }
