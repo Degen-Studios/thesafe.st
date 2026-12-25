@@ -67,9 +67,17 @@ fn build_cors(origin: &str) -> CorsLayer {
         return base.allow_origin(Any);
     }
 
-    match HeaderValue::from_str(origin.trim()) {
-        Ok(val) => base.allow_origin(val),
-        Err(_) => base.allow_origin(Any),
+    let origins: Vec<HeaderValue> = origin
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| HeaderValue::from_str(s).ok())
+        .collect();
+
+    if origins.is_empty() {
+        base.allow_origin(Any)
+    } else {
+        base.allow_origin(origins)
     }
 }
 

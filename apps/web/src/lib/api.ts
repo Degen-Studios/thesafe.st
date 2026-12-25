@@ -1,5 +1,5 @@
 // apps/web/src/lib/api.ts
-const DEFAULT_STAGING_API_URL = 'https://thesafest-api.fly.dev';
+const DEFAULT_STAGING_API_URL = 'https://api.thesafe.st';
 
 function resolveApiBaseUrl(): string {
 	const configured = (import.meta.env.PUBLIC_API_URL as string | undefined)?.trim();
