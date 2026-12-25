@@ -1,7 +1,20 @@
 // apps/web/src/lib/api.ts
-export const API_BASE_URL: string =
-	(import.meta.env.PUBLIC_API_URL as string | undefined)?.replace(/\/$/, '') ||
-	'http://127.0.0.1:8080';
+const DEFAULT_STAGING_API_URL = 'https://thesafest-api.fly.dev';
+
+function resolveApiBaseUrl(): string {
+	const configured = (import.meta.env.PUBLIC_API_URL as string | undefined)?.trim();
+	if (configured) return configured.replace(/\/$/, '');
+	if (import.meta.env.DEV) return 'http://127.0.0.1:8080';
+	if (typeof window !== 'undefined') {
+		const host = window.location.hostname;
+		if (host === 'localhost' || host === '127.0.0.1') {
+			return 'http://127.0.0.1:8080';
+		}
+	}
+	return DEFAULT_STAGING_API_URL;
+}
+
+export const API_BASE_URL: string = resolveApiBaseUrl();
 
 export interface HealthResponse {
 	status: string;

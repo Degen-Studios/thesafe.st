@@ -9,7 +9,7 @@ export default defineConfig({
 			enabled: true
 		},
 		env: {
-			PUBLIC_API_URL: bindings.text('http://127.0.0.1:8080'),
+			PUBLIC_API_URL: bindings.text('https://thesafest-api.fly.dev'),
 			PUBLIC_DEFAULT_CHAIN_ID: bindings.text('84532')
 		}
 	}
