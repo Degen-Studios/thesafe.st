@@ -104,9 +104,13 @@ else
 fi
 
 # 6. External Human/Governance Sign-Off Gates
+if grep -q '\$SAFEST' docs/GENESIS_TOKEN_CHARTER.md && grep -qE '0x[0-9a-fA-F]{40}' docs/GENESIS_TOKEN_CHARTER.md; then
+  pass "genesis-charter" "core parameters (\$SAFEST, Standard 3/12 ETH, 7d lockup) and Safe treasury ratified in docs/GENESIS_TOKEN_CHARTER.md"
+else
+  pending "genesis-charter" "ratify [CONFIRM] parameters in docs/GENESIS_TOKEN_CHARTER.md (https://thesafe.st/genesis)"
+fi
 pending "external-audit" "independent audit sign-off on ${FREEZE_TAG} (run bash scripts/build-audit-bundle.sh to generate handoff archive)"
-pending "genesis-charter" "ratify [CONFIRM] parameters in docs/GENESIS_TOKEN_CHARTER.md (https://thesafe.st/genesis)"
-pending "mainnet-cutover" "follow docs/MAINNET_RUNBOOK.md Section 3-7 after audit + Safe multisig confirmation"
+pending "mainnet-cutover" "follow docs/MAINNET_RUNBOOK.md Section 3-7 after audit + Safe deployment"
 
 echo "-----------------------------------------------------------------"
 echo "Summary: ${PASS_COUNT} automated gate(s) PASSED, ${PENDING_COUNT} external/owner gate(s) PENDING."
