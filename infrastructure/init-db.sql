@@ -161,3 +161,26 @@ CREATE INDEX IF NOT EXISTS idx_governance_events_chain_token_block
 CREATE INDEX IF NOT EXISTS idx_governance_events_proposal
     ON governance_events (chain_id, proposal_id)
     WHERE proposal_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS creator_updates (
+    chain_id          BIGINT      NOT NULL,
+    token             VARCHAR(42) NOT NULL,
+    quarter_index     BIGINT      NOT NULL,
+    update_hash       VARCHAR(66) NOT NULL,
+    author            VARCHAR(42) NOT NULL,
+    title             TEXT        NOT NULL,
+    body              TEXT        NOT NULL,
+    channel_platform  VARCHAR(24),
+    channel_url       TEXT,
+    handle_commitment VARCHAR(66),
+    privacy_mode      BOOLEAN     NOT NULL DEFAULT FALSE,
+    canonical_json    TEXT        NOT NULL,
+    signature         TEXT        NOT NULL,
+    tx_hash           VARCHAR(66),
+    published_at_unix BIGINT      NOT NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (chain_id, token, update_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_creator_updates_chain_token_time
+    ON creator_updates (chain_id, token, published_at_unix DESC);

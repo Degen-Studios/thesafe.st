@@ -10,6 +10,7 @@ alloy = { version = "2.9.1", default-features = false, features = [
     "std",
     "contract",
     "eips",
+    "k256",
     "network",
     "providers",
     "reqwest-rustls-tls",

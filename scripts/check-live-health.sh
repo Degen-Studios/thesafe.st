@@ -43,6 +43,7 @@ echo "OK   [api-ready]: HTTP 200 status=ok (${API_BASE}/health/ready)"
 check_http_200 "${WEB_BASE}/" "web-explorer"
 check_http_200 "${WEB_BASE}/launch" "web-launch"
 check_http_200 "${WEB_BASE}/whitepaper" "web-whitepaper"
+check_http_200 "${WEB_BASE}/genesis" "web-genesis"
 check_http_200 "${WEB_BASE}/verify" "web-verify"
 
 # 3. Public Read-Only On-Chain Verifier API (§8.7)
@@ -61,5 +62,20 @@ if ! printf '%s' "${VERIFY_JSON}" | grep -q '"verified":true' || ! printf '%s' "
   exit 1
 fi
 echo "OK   [onchain-verify]: HTTP 200 verified=true on-chain RPC (${VERIFY_URL})"
+
+# 4. Public OpenAPI 3.1 Specification for Scanners & Wallets
+SPEC_URL="${API_BASE}/api/v1/verify/openapi.json"
+SPEC_BODY=$(curl -sS --max-time 15 -w "\n%{http_code}" "${SPEC_URL}")
+SPEC_CODE=$(printf '%s\n' "${SPEC_BODY}" | tail -n 1)
+SPEC_JSON=$(printf '%s\n' "${SPEC_BODY}" | sed '$d')
+if [ "${SPEC_CODE}" != "200" ]; then
+  echo "FAIL [verify-openapi]: HTTP ${SPEC_CODE} from ${SPEC_URL}" >&2
+  exit 1
+fi
+if ! printf '%s' "${SPEC_JSON}" | grep -q '"openapi":"3.1.0"' || ! printf '%s' "${SPEC_JSON}" | grep -q '/api/v1/verify/{chain_id}/{address}'; then
+  echo "FAIL [verify-openapi]: OpenAPI 3.1 payload missing expected spec fields" >&2
+  exit 1
+fi
+echo "OK   [verify-openapi]: HTTP 200 OpenAPI 3.1.0 (${SPEC_URL})"
 
 echo "All live health and on-chain verification probes PASSED."

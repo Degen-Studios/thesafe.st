@@ -16,6 +16,13 @@ import {
 	PROTOCOL_CONSTANTS
 } from '../../src/lib/protocol/chains.ts';
 import {
+	buildCanonicalCreatorUpdate,
+	computeCreatorUpdateHash,
+	computeHandleCommitment,
+	creatorUpdateSigningMessage,
+	serializeCanonicalCreatorUpdate
+} from '../../src/lib/protocol/creatorUpdate.ts';
+import {
 	buildSealedPoolExplorerUrl,
 	buildUniswapSwapUrl,
 	dexSwapCtaLabel
@@ -216,5 +223,64 @@ describe('DEX deep links and explorer helpers', () => {
 		);
 		assert.equal(explorerAddressUrl(31337, token), null);
 		assert.equal(explorerAddressUrl(84532, token), `https://sepolia.basescan.org/address/${token}`);
+	});
+});
+
+describe('CreatorUpdateV1 commitment parity (§7.5)', () => {
+	const TOKEN = '0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE';
+	const EXPECTED_HASH = '0xfc4d306352e9c19ec0f7dd80094b97435c414b34c3abfe8791c99074c489004d';
+
+	it('produces exact canonical JSON and commitment hash matching Rust updates_tests.rs', () => {
+		const canonical = buildCanonicalCreatorUpdate({
+			chainId: 84532,
+			token: TOKEN,
+			quarterIndex: 0,
+			publishedAtUnix: 1798236000,
+			title: '  Q1 Liquidity & Verifier Milestone  ',
+			body: 'Published standalone /verify portal and Base Sepolia safety proofs.',
+			channelPlatform: 'X',
+			channelUrl: 'https://x.com/thesafest/status/1234567890',
+			handleCommitment: '',
+			privacyMode: false
+		});
+
+		const json = serializeCanonicalCreatorUpdate(canonical);
+		assert.equal(
+			json,
+			'{"version":"1","chainId":84532,"token":"0xab2b04b4528b6a32035ed6fa2e4b59929436ddbe","quarterIndex":0,"publishedAtUnix":1798236000,"title":"Q1 Liquidity & Verifier Milestone","body":"Published standalone /verify portal and Base Sepolia safety proofs.","channelPlatform":"x","channelUrl":"https://x.com/thesafest/status/1234567890","handleCommitment":"","privacyMode":false}'
+		);
+
+		const hash = computeCreatorUpdateHash(84532, TOKEN, 0, json);
+		assert.equal(hash, EXPECTED_HASH);
+		assert.notEqual(computeCreatorUpdateHash(84532, TOKEN, 1, json), hash);
+		assert.notEqual(computeCreatorUpdateHash(8453, TOKEN, 0, json), hash);
+		assert.equal(
+			creatorUpdateSigningMessage(hash),
+			`TheSafe.st CreatorUpdateV1\nupdateHash: ${EXPECTED_HASH}`
+		);
+	});
+
+	it('strips channelUrl in privacy mode and computes normalized handle commitments', () => {
+		const commitment = computeHandleCommitment(' X ', ' @TheSafest ', 'salt-123');
+		assert.equal(
+			commitment,
+			'0xd3b3e7ee0049b83797598349be35cbc9421543938e3daac42e0e29b8d663d035'
+		);
+
+		const privatePayload = buildCanonicalCreatorUpdate({
+			chainId: 84532,
+			token: TOKEN,
+			quarterIndex: 1,
+			publishedAtUnix: 1798236000,
+			title: 'Private Milestone',
+			body: 'Committed handle without exposing personal URL.',
+			channelPlatform: 'x',
+			channelUrl: 'https://x.com/should-be-stripped',
+			handleCommitment: commitment,
+			privacyMode: true
+		});
+		assert.equal(privatePayload.channelUrl, '');
+		assert.equal(privatePayload.privacyMode, true);
+		assert.equal(privatePayload.handleCommitment, commitment);
 	});
 });

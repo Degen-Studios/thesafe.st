@@ -237,3 +237,37 @@ pub mod governance_events {
 
     impl ActiveModelBehavior for ActiveModel {}
 }
+
+pub mod creator_updates {
+    use sea_orm::entity::prelude::*;
+    use serde::Serialize;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize)]
+    #[sea_orm(table_name = "creator_updates")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub chain_id: i64,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub token: String,
+        pub quarter_index: i64,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub update_hash: String,
+        pub author: String,
+        pub title: String,
+        pub body: String,
+        pub channel_platform: Option<String>,
+        pub channel_url: Option<String>,
+        pub handle_commitment: Option<String>,
+        pub privacy_mode: bool,
+        pub canonical_json: String,
+        pub signature: String,
+        pub tx_hash: Option<String>,
+        pub published_at_unix: i64,
+        pub created_at: DateTimeWithTimeZone,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}

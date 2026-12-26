@@ -411,6 +411,41 @@ async function installMockApiAndWallet(
 		})
 	);
 
+	await page.route(`**/api/v1/launches/84532/${PREGRAD_TOKEN}/updates`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ updates: [] })
+		})
+	);
+
+	await page.route(`**/api/v1/launches/84532/${GRAD_TOKEN}/updates`, (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				updates: [
+					{
+						updateHash: '0x' + 'ab'.repeat(32),
+						quarterIndex: 0,
+						author: MOCK_WALLET,
+						title: 'Q0 Sealed Liquidity & Verifier Launch',
+						body: 'Graduated to Uniswap V4 sealed NFT custody and published on-chain verifier proofs.',
+						channelPlatform: 'x',
+						channelUrl: 'https://x.com/thesafest/status/1234567890',
+						handleCommitment: null,
+						privacyMode: false,
+						publishedAtUnix: NOW_SEC - 1800,
+						onChainAnchored: true,
+						txHash: '0x' + 'ee'.repeat(32),
+						blockNumber: 76_495_400,
+						hasOffchainMetadata: true
+					}
+				]
+			})
+		})
+	);
+
 	await page.route(`**/api/v1/launches/84532/${PREGRAD_TOKEN}/wallet/*`, (route) =>
 		route.fulfill({
 			status: 200,
@@ -745,6 +780,17 @@ test('graduated token dashboard renders Uniswap deep-link, FDC queue, pull-payou
 	await expect(cards).toContainText('Proposal #1');
 	await expect(cards).toContainText('EXPIRED > 7d');
 	await expect(cards.getByRole('button', { name: 'Execute Proposal #2' })).toBeVisible();
+
+	// Verified Creator Updates (§7.5) timeline & structured composer
+	const timeline = page.getByTestId('creator-updates-timeline');
+	await expect(timeline).toBeVisible();
+	await expect(timeline).toContainText('Q0 Sealed Liquidity & Verifier Launch');
+	await expect(timeline).toContainText('ON-CHAIN ANCHORED');
+	await expect(timeline.getByRole('link', { name: /Proof Link/i })).toHaveAttribute(
+		'href',
+		'https://x.com/thesafest/status/1234567890'
+	);
+	await expect(page.getByTestId('creator-update-composer')).toBeVisible();
 });
 
 test('standalone /whitepaper renders themed markdown spec, TOC navigation, tables, and code without Google Docs links', async ({
@@ -814,6 +860,26 @@ test('public /verify portal displays verified sibling proofs, unofficial warning
 	expect(pageErrors).toEqual([]);
 });
 
+test('standalone /genesis charter page renders all 7 articles and tables cleanly', async ({
+	page
+}) => {
+	const pageErrors: Error[] = [];
+	page.on('pageerror', (err) => pageErrors.push(err));
+	await installMockApiAndWallet(page);
+
+	await page.goto('/genesis');
+	await expect(page.getByTestId('genesis-hero')).toContainText(
+		'Genesis Platform Community Token Charter'
+	);
+	await expect(page.getByTestId('genesis-hero')).toContainText('WHITEPAPER §7.6');
+	await expect(page.getByTestId('genesis-toc')).toContainText('Article I');
+	await expect(page.getByTestId('genesis-toc')).toContainText('Article VII');
+	await expect(page.getByTestId('genesis-article')).toContainText('Eat Your Own Cooking');
+	await expect(page.getByTestId('genesis-article')).toContainText('Permanently Non-Governable');
+	expect(await page.locator('a[href*="docs.google.com"]').count()).toBe(0);
+	expect(pageErrors).toEqual([]);
+});
+
 test('mobile viewport has zero horizontal overflow, keyboard focus works, and 404 renders branded page', async ({
 	page
 }) => {
@@ -826,6 +892,7 @@ test('mobile viewport has zero horizontal overflow, keyboard focus works, and 40
 		'/verify',
 		`/verify?address=${GRAD_TOKEN}&chain=84532`,
 		'/whitepaper',
+		'/genesis',
 		`/token/84532/${GRAD_TOKEN}`
 	]) {
 		await page.goto(route);

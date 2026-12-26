@@ -3,7 +3,9 @@
 
 pub mod launches;
 pub mod stream;
+pub mod updates;
 pub mod verify;
+pub mod verify_spec;
 pub mod wallet;
 
 use std::fmt;
@@ -34,6 +36,10 @@ pub fn build_router(state: AppState) -> Router {
     let rate_limiter = state.rate_limiter.clone();
 
     let public_verify_router = Router::new()
+        .route(
+            "/api/v1/verify/openapi.json",
+            get(verify_spec::verify_openapi_spec),
+        )
         .route(
             "/api/v1/verify/{chain_id}/{address}",
             get(verify::verify_on_chain),
@@ -70,6 +76,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/launches/{chain_id}/{token}/governance",
             get(launches::list_governance),
         )
+        .route(
+            "/api/v1/launches/{chain_id}/{token}/updates",
+            get(updates::list_updates).post(updates::publish_update),
+        )
         .route("/api/v1/events/stream", get(stream::stream_events))
         .layer(cors);
 
@@ -86,7 +96,7 @@ pub fn build_router(state: AppState) -> Router {
 
 fn build_cors(origin: &str) -> CorsLayer {
     let base = CorsLayer::new()
-        .allow_methods([Method::GET, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::CACHE_CONTROL]);
 
     if origin.trim() == "*" {
@@ -111,6 +121,7 @@ fn build_cors(origin: &str) -> CorsLayer {
 #[derive(Debug)]
 pub enum ApiError {
     BadRequest(String),
+    Forbidden(String),
     NotFound(String),
     ServiceUnavailable(String),
     Internal(String),
@@ -120,6 +131,7 @@ impl ApiError {
     const fn status(&self) -> StatusCode {
         match self {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+            Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -129,6 +141,7 @@ impl ApiError {
     fn message(&self) -> &str {
         match self {
             Self::BadRequest(m)
+            | Self::Forbidden(m)
             | Self::NotFound(m)
             | Self::ServiceUnavailable(m)
             | Self::Internal(m) => m.as_str(),

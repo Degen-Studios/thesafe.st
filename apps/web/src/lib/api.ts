@@ -314,6 +314,46 @@ export interface CrossChainVerifyResponse {
 	results: ChainVerifyResponse[];
 }
 
+export interface CreatorUpdateView {
+	chainId: number;
+	token: string;
+	quarterIndex: number;
+	updateHash: string;
+	author: string | null;
+	title: string | null;
+	body: string | null;
+	channelPlatform: string | null;
+	channelUrl: string | null;
+	handleCommitment: string | null;
+	privacyMode: boolean;
+	publishedAtUnix: number;
+	onChainAnchored: boolean;
+	txHash: string | null;
+	blockNumber: number | null;
+	hasOffchainMetadata: boolean;
+}
+
+export interface PublishCreatorUpdatePayload {
+	quarterIndex: number;
+	publishedAtUnix: number;
+	title: string;
+	body: string;
+	channelPlatform: string;
+	channelUrl: string;
+	handleCommitment: string;
+	privacyMode: boolean;
+	author: string;
+	signature: string;
+	txHash?: string | null;
+}
+
+export interface PublishCreatorUpdateResponse {
+	updateHash: string;
+	canonicalJson: string;
+	author: string;
+	verified: boolean;
+}
+
 async function fetchJson<T>(path: string): Promise<T> {
 	const resp = await fetch(`${API_BASE_URL}${path}`, {
 		headers: { Accept: 'application/json' }
@@ -403,6 +443,45 @@ export function verifyTokenOnChain(
 
 export function verifyTokenAcrossChains(address: string): Promise<CrossChainVerifyResponse> {
 	return fetchJson<CrossChainVerifyResponse>(`/api/v1/verify/${encodeURIComponent(address)}`);
+}
+
+export async function getCreatorUpdates(
+	chainId: number,
+	token: string
+): Promise<CreatorUpdateView[]> {
+	const data = await fetchJson<{ updates: CreatorUpdateView[] }>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/updates`
+	);
+	return data.updates;
+}
+
+export async function publishCreatorUpdate(
+	chainId: number,
+	token: string,
+	payload: PublishCreatorUpdatePayload
+): Promise<PublishCreatorUpdateResponse> {
+	const resp = await fetch(
+		`${API_BASE_URL}/api/v1/launches/${chainId}/${encodeURIComponent(token)}/updates`,
+		{
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Accept: 'application/json'
+			},
+			body: JSON.stringify(payload)
+		}
+	);
+	if (!resp.ok) {
+		let msg = resp.statusText;
+		try {
+			const body = (await resp.json()) as { error?: string };
+			if (body.error) msg = body.error;
+		} catch {
+			// Fallback to statusText.
+		}
+		throw new Error(`${resp.status}: ${msg}`);
+	}
+	return (await resp.json()) as PublishCreatorUpdateResponse;
 }
 
 const SSE_EVENT_TYPES = [

@@ -8,6 +8,7 @@
 
 Complete every item before broadcasting a single mainnet transaction:
 
+- [ ] **Automated Launch-Readiness Scorecard & Auditor Bundle:** Run `bash scripts/check-mainnet-readiness.sh` (with final `PLATFORM_TREASURY` and `BOOTSTRAPPER` set for non-broadcast 2-chain CREATE2 parity verification) and generate the external auditor archive with `bash scripts/build-audit-bundle.sh /tmp/thesafest-audit-v1.0.0-rc1`.
 - [ ] **External Audit Sign-Off:** Independent audit of the frozen commit documented in [AUDIT_SCOPE.md](AUDIT_SCOPE.md) completed with all Critical, High, and Medium findings resolved and re-verified.
 - [ ] **Green CI, Playwright QA & Live 3-Chain Fork Verification:** `hygiene`, `contracts:build-and-test`, `api:clippy-and-test`, `web:check-and-build` (including `pnpm test:unit`), `web:e2e-playwright`, local `bash scripts/verify-full-lifecycle-e2e.sh`, and live `contracts:fork-base` (covering `8453`, `4663`, and `84532`) all green on the exact release commit.
 - [ ] **Final `PLATFORM_TREASURY` Multisig (Safe):**
@@ -16,7 +17,8 @@ Complete every item before broadcasting a single mainnet transaction:
   - Verify `PLATFORM_TREASURY` can accept plain ETH `call{gas: 20_000}("")` OR note that any gas-exceeding push automatically credits `pendingPayouts[PLATFORM_TREASURY]` for permissionless/treasury `claimPendingPayout()` withdrawal on `BondingCurve`, `SafeSuperHook`, and `UniswapV2Adapter`.
 - [ ] **Dedicated `BOOTSTRAPPER` EOA:** Hardware wallet (`--ledger` / `--trezor`) or encrypted Foundry keystore (`cast wallet import`), NEVER a plaintext private key in `.env` or shell history. The `BOOTSTRAPPER` receives zero post-deploy privileges once `TokenFactory.bindHook()` executes inside `DeployProtocol.s.sol`.
 - [ ] **Dedicated RPC Endpoints:** Provision production RPC URLs for Base Mainnet (`BASE_MAINNET_RPC_URL`) and Robinhood Chain (`ROBINHOOD_RPC_URL`) for both deployment and the Fly.io `thesafest-api` indexer, plus a BaseScan API key (`BASESCAN_API_KEY`).
-- [ ] **Genesis Platform Community Token Charter & Config:** Ratify [GENESIS_TOKEN_CHARTER.md](GENESIS_TOKEN_CHARTER.md) and finalize the Genesis `SafeSuperToken` name, ticker, curve preset, lockup period (recommended 7-day default), creator fee rate (0 to 2% in ETH), and initial buy budget, clearly defining what TWAB holders govern (ecosystem growth, grants, candidate chain/roadmap priorities, SaaS utility perks) versus what remains permanently immutable (every launched token, bonding curve, sealed LP adapter, FDC, T1 treasury, and the buys-never-closed invariant).
+- [ ] **Genesis Platform Community Token Charter & Config:** Ratify [GENESIS_TOKEN_CHARTER.md](GENESIS_TOKEN_CHARTER.md) (published live at [https://thesafe.st/genesis](https://thesafe.st/genesis)) and finalize the Genesis `SafeSuperToken` name, ticker, curve preset, lockup period (recommended 7-day default), creator fee rate (0 to 2% in ETH), and initial buy budget, clearly defining what TWAB holders govern (ecosystem growth, grants, candidate chain/roadmap priorities, SaaS utility perks) versus what remains permanently immutable (every launched token, bonding curve, sealed LP adapter, FDC, T1 treasury, and the buys-never-closed invariant).
+- [ ] **External Scanner & Wallet Outreach:** Share [SCANNER_INTEGRATION.md](SCANNER_INTEGRATION.md) and the OpenAPI 3.1 schema (`https://api.thesafe.st/api/v1/verify/openapi.json`) with DexScreener, GoPlus, TokenSniffer, BaseScan, and Blockscout immediately after mainnet registry addresses are live.
 
 ---
 

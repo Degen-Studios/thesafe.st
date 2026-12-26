@@ -15,8 +15,8 @@ use sea_orm::{
 
 use crate::config::ChainManifest;
 use crate::db::entities::{
-    boost_events, external_siblings, governance_events, launches, liquidity_events,
-    protocol_deployments, trades,
+    boost_events, creator_updates, external_siblings, governance_events, launches,
+    liquidity_events, protocol_deployments, trades,
 };
 
 const SCHEMA_SQL: &str = include_str!("../../../../infrastructure/init-db.sql");
@@ -513,6 +513,40 @@ pub async fn list_governance_events(
         .order_by_desc(governance_events::Column::BlockNumber)
         .order_by_desc(governance_events::Column::LogIndex)
         .limit(limit.clamp(1, 200))
+        .all(db)
+        .await?)
+}
+
+pub async fn upsert_creator_update(
+    db: &DatabaseConnection,
+    model: creator_updates::ActiveModel,
+) -> Result<()> {
+    creator_updates::Entity::insert(model)
+        .on_conflict(
+            OnConflict::columns([
+                creator_updates::Column::ChainId,
+                creator_updates::Column::Token,
+                creator_updates::Column::UpdateHash,
+            ])
+            .update_columns([creator_updates::Column::TxHash])
+            .to_owned(),
+        )
+        .exec(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn list_creator_updates(
+    db: &DatabaseConnection,
+    chain_id: i64,
+    token: &str,
+    limit: u64,
+) -> Result<Vec<creator_updates::Model>> {
+    Ok(creator_updates::Entity::find()
+        .filter(creator_updates::Column::ChainId.eq(chain_id))
+        .filter(creator_updates::Column::Token.eq(normalize_hex(token)))
+        .order_by_desc(creator_updates::Column::PublishedAtUnix)
+        .limit(limit.clamp(1, 100))
         .all(db)
         .await?)
 }
