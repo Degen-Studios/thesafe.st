@@ -1,6 +1,6 @@
 <!-- apps/web/src/lib/components/CtoGovernanceSection.svelte -->
 <script lang="ts">
-	import { isAddress, keccak256, stringToHex, zeroAddress, type Address } from 'viem';
+	import { isAddress, zeroAddress, type Address, type Hex } from 'viem';
 
 	import type {
 		CtoProposalSummary,
@@ -8,6 +8,7 @@
 		LiveSuiteTelemetry,
 		WalletPositionResponse
 	} from '#lib/api.ts';
+	import CreatorUpdateComposer from '#lib/components/CreatorUpdateComposer.svelte';
 	import { ABIS } from '#lib/protocol/abis.ts';
 	import {
 		explorerAddressUrl,
@@ -24,7 +25,7 @@
 		abi: (typeof ABIS)[keyof typeof ABIS],
 		functionName: string,
 		args?: readonly unknown[]
-	) => Promise<void>;
+	) => Promise<Hex | null>;
 
 	let {
 		chainId,
@@ -33,7 +34,8 @@
 		walletPos = null,
 		busyAction = null,
 		runTx,
-		onLocalError
+		onLocalError,
+		onPublished
 	}: {
 		chainId: number;
 		launch: LaunchRow;
@@ -42,12 +44,13 @@
 		busyAction?: string | null;
 		runTx: RunTxFn;
 		onLocalError: (msg: string) => void;
+		onPublished?: () => void;
 	} = $props();
 
-	let updateNote = $state('');
 	let newPayoutInput = $state('');
 	let ctoCandidate = $state('');
 	let voteProposalId = $state('1');
+	let activeQuarter = $derived(Number.parseInt(live?.boostActiveQuarter ?? '0', 10) || 0);
 
 	let isOwner = $derived(
 		Boolean(
@@ -131,18 +134,6 @@
 		if (days > 0) return `${days}d ${hours}h left`;
 		const mins = Math.floor((diff % 3600) / 60);
 		return `${hours}h ${mins}m left`;
-	}
-
-	async function postCreatorUpdate() {
-		if (!updateNote.trim()) {
-			onLocalError('Enter an update summary or IPFS CID to hash on-chain.');
-			return;
-		}
-		const contentHash = keccak256(stringToHex(updateNote.trim()));
-		await runTx('postUpdate', launch.boost_vault as Address, ABIS.boostVault, 'postUpdate', [
-			contentHash
-		]);
-		updateNote = '';
 	}
 
 	async function queuePayout() {
@@ -291,28 +282,17 @@
 	</div>
 
 	<div class="mt-4 space-y-3">
-		<!-- Creator update -->
-		<div class="space-y-1.5">
-			<div class="flex justify-between text-xs">
-				<span class="font-medium text-base-content/80">Creator Quarterly Update</span>
-				<span class="text-base-content/60">Min 7d spacing, 3 per quarter</span>
-			</div>
-			<div class="flex gap-2">
-				<input
-					type="text"
-					class="input input-sm input-bordered flex-1 bg-base-100 text-xs"
-					bind:value={updateNote}
-					placeholder="Release notes hash or IPFS CID..."
-				/>
-				<button
-					class="btn btn-sm btn-accent"
-					disabled={busyAction !== null || !isOwner}
-					onclick={postCreatorUpdate}
-				>
-					Post Update
-				</button>
-			</div>
-		</div>
+		<!-- Creator update (§7.5 structured attestation + sovereign raw fallback) -->
+		<CreatorUpdateComposer
+			{chainId}
+			{launch}
+			{activeQuarter}
+			{isOwner}
+			{busyAction}
+			{runTx}
+			{onLocalError}
+			{onPublished}
+		/>
 
 		<!-- 48h Payout timelock -->
 		<div class="space-y-1.5">

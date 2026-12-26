@@ -40,12 +40,12 @@
 		abi: (typeof ABIS)[keyof typeof ABIS],
 		functionName: string,
 		args: readonly unknown[] = []
-	) {
+	): Promise<Hex | null> {
 		errorMsg = null;
 		lastTx = null;
 		if (!wallet.isConnected || !wallet.address) {
 			errorMsg = 'Connect a browser wallet to invoke on-chain protocol actions.';
-			return;
+			return null;
 		}
 		if (wallet.chainId !== chainId) {
 			await wallet.switchChain(chainId);
@@ -65,8 +65,10 @@
 			lastTx = hash;
 			await publicClient.waitForTransactionReceipt({ hash });
 			onSuccess?.();
+			return hash;
 		} catch (err) {
 			errorMsg = decodeProtocolError(err, `${label} failed.`);
+			return null;
 		} finally {
 			busyAction = null;
 		}
@@ -230,6 +232,7 @@
 		{busyAction}
 		{runTx}
 		onLocalError={(msg) => (errorMsg = msg)}
+		onPublished={() => onSuccess?.()}
 	/>
 </div>
 

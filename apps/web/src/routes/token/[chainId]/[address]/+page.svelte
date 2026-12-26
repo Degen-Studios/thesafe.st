@@ -5,11 +5,13 @@
 	import { isAddress, zeroAddress, type Address } from 'viem';
 
 	import {
+		getCreatorUpdates,
 		getLaunchDetail,
 		getLaunchEvents,
 		getLaunchTrades,
 		getWalletPosition,
 		subscribeEvents,
+		type CreatorUpdateView,
 		type ExternalSiblingRow,
 		type LaunchDetailResponse,
 		type LaunchRow,
@@ -43,6 +45,7 @@
 	let liquidityEvents = $state<ProtocolEventRow[]>([]);
 	let boostEvents = $state<ProtocolEventRow[]>([]);
 	let govEvents = $state<ProtocolEventRow[]>([]);
+	let creatorUpdates = $state<CreatorUpdateView[]>([]);
 	let walletPos = $state<WalletPositionResponse | null>(null);
 
 	let loading = $state(true);
@@ -185,18 +188,20 @@
 		errorMsg = null;
 
 		try {
-			const [d, t, liq, bst, gov] = await Promise.all([
+			const [d, t, liq, bst, gov, upd] = await Promise.all([
 				getLaunchDetail(chainId, tokenParam),
 				getLaunchTrades(chainId, tokenParam),
 				getLaunchEvents(chainId, tokenParam, 'liquidity'),
 				getLaunchEvents(chainId, tokenParam, 'boost'),
-				getLaunchEvents(chainId, tokenParam, 'governance')
+				getLaunchEvents(chainId, tokenParam, 'governance'),
+				getCreatorUpdates(chainId, tokenParam).catch(() => [])
 			]);
 			detail = d;
 			trades = t;
 			liquidityEvents = liq;
 			boostEvents = bst;
 			govEvents = gov;
+			creatorUpdates = upd;
 		} catch (apiErr) {
 			try {
 				const onChain = await fallbackLoadOnChain(chainId, tokenParam as Address);
@@ -421,6 +426,95 @@
 					{/each}
 				</div>
 			</section>
+
+			{#if creatorUpdates.length > 0}
+				<section
+					class="rounded-xl border border-base-300 bg-base-200 p-5"
+					data-testid="creator-updates-timeline"
+				>
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<div>
+							<h2 class="text-base font-semibold text-base-content">
+								Verified Creator Updates (§7.5)
+							</h2>
+							<p class="mt-0.5 text-xs text-base-content/65">
+								Cryptographically committed to BoostVault.postUpdate(bytes32) on-chain.
+							</p>
+						</div>
+						<span class="badge badge-outline font-mono text-xs">
+							{creatorUpdates.length} RECORDED
+						</span>
+					</div>
+
+					<div class="mt-4 space-y-3">
+						{#each creatorUpdates as upd (upd.updateHash)}
+							<article class="rounded-lg border border-base-300 bg-base-100 p-4">
+								<div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+									<div class="flex flex-wrap items-center gap-1.5">
+										<span class="badge badge-xs badge-neutral">Q{upd.quarterIndex}</span>
+										<span
+											class="badge badge-xs {upd.onChainAnchored
+												? 'badge-primary'
+												: 'badge-warning'}"
+										>
+											{upd.onChainAnchored ? 'ON-CHAIN ANCHORED' : 'PENDING ANCHOR'}
+										</span>
+										{#if upd.channelPlatform}
+											<span class="badge badge-xs badge-outline uppercase">
+												{upd.channelPlatform}
+											</span>
+										{/if}
+									</div>
+									<span class="text-base-content/55">
+										{new Date(upd.publishedAtUnix * 1000).toLocaleDateString()}
+									</span>
+								</div>
+
+								{#if upd.hasOffchainMetadata && upd.title}
+									<h3 class="mt-2 text-sm font-semibold text-base-content">{upd.title}</h3>
+									{#if upd.body}
+										<p class="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-base-content/80">
+											{upd.body}
+										</p>
+									{/if}
+								{:else}
+									<p class="mt-2 text-xs text-base-content/70">
+										Direct sovereign on-chain commitment posted to BoostVault (no off-chain note).
+									</p>
+								{/if}
+
+								<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 pt-2 font-mono text-[10px] text-base-content/60">
+									<span class="break-all">Hash: {upd.updateHash.slice(0, 18)}...</span>
+									<div class="flex flex-wrap items-center gap-3">
+										{#if upd.channelUrl && !upd.privacyMode}
+											<a
+												href={upd.channelUrl}
+												target="_blank"
+												rel="noreferrer"
+												class="text-accent hover:underline"
+											>
+												Proof Link &rarr;
+											</a>
+										{:else if upd.privacyMode && upd.handleCommitment}
+											<span title={upd.handleCommitment}>Privacy Commitment Verified</span>
+										{/if}
+										{#if upd.txHash && explorerTxUrl(chainId, upd.txHash)}
+											<a
+												href={explorerTxUrl(chainId, upd.txHash)}
+												target="_blank"
+												rel="noreferrer"
+												class="text-primary hover:underline"
+											>
+												Tx {upd.txHash.slice(0, 10)}...
+											</a>
+										{/if}
+									</div>
+								</div>
+							</article>
+						{/each}
+					</div>
+				</section>
+			{/if}
 
 			{#if siblings.length > 0}
 				<section class="rounded-xl border border-base-300 bg-base-200 p-5">

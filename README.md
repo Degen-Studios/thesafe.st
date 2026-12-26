@@ -7,20 +7,22 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 ## Repository Layout
 
 - [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
-- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and `v1.0.0-rc1` freeze handoff ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)), Genesis Community Token governance charter ([docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), Solana SVM architecture blueprint ([docs/SOLANA_ARCHITECTURE.md](docs/SOLANA_ARCHITECTURE.md)), and Creator Social Attestation spec ([docs/SOCIAL_ATTESTATION_SPEC.md](docs/SOCIAL_ATTESTATION_SPEC.md)).
+- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and `v1.0.0-rc1` freeze handoff ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)), Genesis Community Token governance charter ([docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), external scanner and wallet verifier guide ([docs/SCANNER_INTEGRATION.md](docs/SCANNER_INTEGRATION.md)), Solana SVM architecture blueprint ([docs/SOLANA_ARCHITECTURE.md](docs/SOLANA_ARCHITECTURE.md)), and Creator Social Attestation spec ([docs/SOCIAL_ATTESTATION_SPEC.md](docs/SOCIAL_ATTESTATION_SPEC.md)).
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
 - [fly.toml](fly.toml) : Fly.io deployment manifest for the always-on `safest-api` Rust indexer and HTTP/SSE service (`shared-cpu-1x`, 256MB, `iad`).
 - [scripts/check-hygiene.sh](scripts/check-hygiene.sh) : Mechanical CI ratchet enforcing the 750-line file cap, line-1 workspace path headers, prose punctuation rules, and rug-resistant compliance wording.
-- [scripts/check-live-health.sh](scripts/check-live-health.sh) : Synthetic uptime and readiness probe verifying `/health/ready`, all public frontend routes (`/`, `/launch`, `/whitepaper`, `/verify`), and live on-chain RPC verification of the reference Base Sepolia token (`$SSLD`).
+- [scripts/check-live-health.sh](scripts/check-live-health.sh) : Synthetic uptime and readiness probe verifying `/health/ready`, all public frontend routes (`/`, `/launch`, `/whitepaper`, `/genesis`, `/verify`), OpenAPI 3.1 schema (`/api/v1/verify/openapi.json`), and live on-chain RPC verification of the reference Base Sepolia token (`$SSLD`).
+- [scripts/build-audit-bundle.sh](scripts/build-audit-bundle.sh) : Deterministic external-auditor handoff archive builder validating the `v1.0.0-rc1` contract freeze, capturing Foundry sizes/tests/coverage, and producing a SHA-256 verified `.tar.gz` bundle outside the repository.
+- [scripts/check-mainnet-readiness.sh](scripts/check-mainnet-readiness.sh) : Zero-broadcast pre-mainnet launch-readiness scorecard verifying contract freeze, repo hygiene, EIP-170 caps, Foundry tests, live staging health, and optional 2-chain Base (`8453`) / Robinhood (`4663`) CREATE2 parity dry-run.
 
 ## Live Public Staging Environment
 
 - **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (also [https://www.thesafe.st](https://www.thesafe.st) and preview [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev))
 - **Launch Wizard (Audited Base Sepolia v1):** [https://thesafe.st/launch](https://thesafe.st/launch)
-- **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...`)
-- **Standalone Protocol Whitepaper:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered directly from [docs/WHITEPAPER.md](docs/WHITEPAPER.md))
+- **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...` and OpenAPI 3.1 spec at `https://api.thesafe.st/api/v1/verify/openapi.json`)
+- **Standalone Protocol Whitepaper & Genesis Charter:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered from [docs/WHITEPAPER.md](docs/WHITEPAPER.md)) and [https://thesafe.st/genesis](https://thesafe.st/genesis) (rendered from [docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md))
 - **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st`, `www.thesafe.st`, and `thesafest-web.flyingmongoose.workers.dev`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
 - **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
@@ -86,12 +88,13 @@ cargo run --bin safest-api
 Key API routes:
 - `GET /health` (liveness, loaded chains, active SSE count, and per-chain indexer health/lag)
 - `GET /health/ready` (readiness gate: returns `503` if PostgreSQL is unreachable or any enabled indexer chain exceeds `INDEXER_STALE_SECONDS`)
-- `GET /api/v1/verify/{chain_id}/{address}` and `GET /api/v1/verify/{address}` (public read-only, strictly on-chain Multicall3 sibling & invariant verification with zero PostgreSQL reads, `Access-Control-Allow-Origin: *`, and `Cache-Control: public, max-age=15` for external scanners, wallets, and aggregators; see Whitepaper section 8.7)
+- `GET /api/v1/verify/{chain_id}/{address}`, `GET /api/v1/verify/{address}`, and `GET /api/v1/verify/openapi.json` (public read-only, strictly on-chain Multicall3 sibling & invariant verification plus OpenAPI 3.1 schema with zero PostgreSQL reads, `Access-Control-Allow-Origin: *`, and `Cache-Control: public, max-age=15` for external scanners, wallets, and aggregators; see [docs/SCANNER_INTEGRATION.md](docs/SCANNER_INTEGRATION.md) and Whitepaper section 8.7)
 - `GET /api/v1/chains`
 - `GET /api/v1/launches` (supports `chain_id`, `venue`, `graduated`, `sort=recent|volume`, `limit`)
 - `GET /api/v1/launches/{chain_id}/{token}` (returns indexed suite + live Multicall3 safety verification, FDC pending creator tokens, and live CTO proposals)
 - `GET /api/v1/launches/{chain_id}/{token}/wallet/{address}` (free/sellable/locked balances, TWAB tenure, boost cohorts, and pull-fallback `pendingPayouts`)
 - `GET /api/v1/launches/{chain_id}/{token}/{trades|liquidity|boost|governance}`
+- `GET /api/v1/launches/{chain_id}/{token}/updates` and `POST /api/v1/launches/{chain_id}/{token}/updates` (structured §7.5 `CreatorUpdateV1` signed envelopes, privacy commitment mode, and on-chain `BoostVault.postUpdate(bytes32)` anchoring cross-reference)
 - `GET /api/v1/events/stream` (Server-Sent Events with 15s keep-alive and bounded global/per-IP connection caps)
 
 API hardening & operational env vars (see [apps/api/.env.example](apps/api/.env.example)):

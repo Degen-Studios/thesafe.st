@@ -180,6 +180,9 @@
 
 			<div class="flex flex-wrap items-center gap-2.5 print:hidden">
 				<a href="/launch" class="btn btn-primary btn-sm font-semibold">Launch Token</a>
+				<a href="/genesis" class="btn btn-outline btn-sm border-primary/40 text-primary">
+					Genesis Charter
+				</a>
 				<a href="/" class="btn btn-outline btn-sm border-base-300">Explore Launches</a>
 				<button
 					type="button"

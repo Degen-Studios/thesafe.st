@@ -16,6 +16,8 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WHITEPAPER_PATH = resolve(HERE, '../../../../docs/WHITEPAPER.md');
 const WHITEPAPER_MD = readFileSync(WHITEPAPER_PATH, 'utf8');
+const GENESIS_PATH = resolve(HERE, '../../../../docs/GENESIS_TOKEN_CHARTER.md');
+const GENESIS_MD = readFileSync(GENESIS_PATH, 'utf8');
 
 function collectTokens(tokens: InlineToken[], out: InlineToken[] = []): InlineToken[] {
 	for (const token of tokens) {
@@ -132,4 +134,30 @@ test('duplicate headings get consistent deduplicated slugs across section index 
 	const doc = parseWhitepaperMarkdown(md);
 	const noteSlugs = doc.toc.filter((e) => e.label === 'Notes').map((e) => e.slug);
 	assert.deepEqual(noteSlugs, ['notes', 'notes-2']);
+});
+
+test('parses canonical docs/GENESIS_TOKEN_CHARTER.md with all 7 articles, tables, and compliance notice', () => {
+	const doc = parseWhitepaperMarkdown(GENESIS_MD);
+
+	assert.match(doc.title, /Genesis Platform Community Token Charter/i);
+	const h2Labels = doc.toc.filter((e) => e.level === 2).map((e) => e.label);
+	for (const article of [
+		'Article I:',
+		'Article II:',
+		'Article III:',
+		'Article IV:',
+		'Article V:',
+		'Article VI:',
+		'Article VII:'
+	]) {
+		assert.ok(
+			h2Labels.some((label) => label.startsWith(article)),
+			`expected ${article} heading in Genesis charter`
+		);
+	}
+
+	const tables = doc.blocks.filter((b) => b.kind === 'table');
+	assert.equal(tables.length, 2, 'expected governance scope and pre-launch checklist tables');
+	assert.match(GENESIS_MD, /never risk-free/i);
+	assert.doesNotMatch(GENESIS_MD, /docs\.google\.com/i);
 });

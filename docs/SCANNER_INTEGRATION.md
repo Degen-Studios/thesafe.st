@@ -1,0 +1,168 @@
+# TheSafe.st Public On-Chain Verifier & Scanner Integration Guide
+
+> **Compliance & Security Scope:** Tokens launched through TheSafe.st are **rug-resistant** by verifiable on-chain design, never risk-free. This verifier confirms deterministic factory deployment, registry inclusion, and live contract invariants directly from EVM RPC state; market volatility, liquidity depth, smart-contract risk, and L2 infrastructure risks remain.
+
+This guide is for token scanners, security engines, wallets, block explorers, and DEX aggregators (such as DexScreener, GoPlus, TokenSniffer, BaseScan, Blockscout, and wallet transaction simulators) integrating TheSafe.st `SafeSuperToken v1` verification badges per [WHITEPAPER.md](WHITEPAPER.md) §8.7.
+
+---
+
+## 1. Zero-Database Public HTTP API
+
+All verifier routes under `/api/v1/verify/*` are:
+
+- **Strictly On-Chain (`source: "on_chain_rpc_only"`):** Every request executes an atomic `Multicall3` read directly against canonical chain RPC state. PostgreSQL and local indexer tables are never read on this path.
+- **Public & Open CORS:** Zero API keys or authentication required. Responses set `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=15`.
+- **Machine-Readable Schema:** OpenAPI 3.1.0 specification served live at:
+  - `https://api.thesafe.st/api/v1/verify/openapi.json`
+- **Human Verification Portal:** Deep-link users directly to:
+  - `https://thesafe.st/verify?chain=<chain_id>&address=<token_address>`
+
+### Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/verify/openapi.json` | OpenAPI 3.1.0 schema for automated client generation |
+| `GET` | `/api/v1/verify/{chain_id}/{address}` | Verify an address against the canonical `SiblingRegistry` on a single EVM chain |
+| `GET` | `/api/v1/verify/{address}` | Cross-chain scan across all configured chains (Base Sepolia `84532`, Base `8453`, Robinhood Chain `4663`) |
+
+### Classification Taxonomy
+
+| `classification` | `verified` | Meaning for Scanners & Wallets |
+| --- | --- | --- |
+| `verified_sibling` | `true` | Address is registered in the canonical append-only `SiblingRegistry` deployed by the zero-admin `TokenFactory` on this chain, with live on-chain invariants attached. |
+| `unofficial` | `false` | Address is **not** registered in `SiblingRegistry` on this chain. Do **not** render an official TheSafe.st badge. |
+| `chain_not_deployed` | `false` | Chain is configured for launch (`8453` Base or `4663` Robinhood Chain) but the audited v1 factory is not yet deployed there. |
+| `unsupported_chain` | `false` | Chain ID is not part of TheSafe.st v1 deployment registry. |
+
+---
+
+## 2. Canonical Registry & Contract Addresses
+
+| Network | Chain ID | Status | `TokenFactory` | `SiblingRegistry` | `SafeSuperHook` |
+| --- | ---: | --- | --- | --- | --- |
+| **Base Sepolia** | `84532` | Live Staging (Audited `v1.0.0-rc1`) | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` |
+| **Base Mainnet** | `8453` | Audited Mainnet Gated | Pending `deployments/8453.json` | Pending `deployments/8453.json` | Pending `deployments/8453.json` |
+| **Robinhood Chain** | `4663` | Audited Mainnet Gated | Pending `deployments/4663.json` | Pending `deployments/4663.json` | Pending `deployments/4663.json` |
+
+---
+
+## 3. Recommended Scanner Checks & Badge Criteria
+
+When `verified === true` and `classification === "verified_sibling"`, scanners can inspect the `invariants` object returned by `/api/v1/verify/{chain_id}/{address}`:
+
+- `invariants.registeredInSiblingRegistry === true`: Immutable append-only registry membership confirmed.
+- `invariants.fixedSupplyVerified === true`: `currentTotalSupply <= 1,000,000,000e18` (zero mint authority; only direct 30 bps trade burns and T3 burns reduce supply).
+- `registry.zeroAdminFactory === true` and `registry.hookBound === true`: Factory bootstrap completed and permanently locked.
+- `invariants.whaleWallBps === 100` (`1.00%` per-wallet cap) and `invariants.maxPriceImpactBps === 300` (`3.00%` single-trade spot impact cap).
+- `invariants.buysNeverClosed === true`: Trading and buys are never closed; T2 circuit breaker (`invariants.t2CircuitBreakerActive`) pauses T1 treasury outflows only.
+- `invariants.graduated` and `invariants.lpSealed`: When graduated, full-range V4 LP NFT (`invariants.sealedPositionId`) is permanently custodied by the keyless `UniswapV4Adapter` (zero withdrawal path), or V2 LP is permanently burned to `0x...dEaD`.
+- `siblings`: Any cross-chain or external sibling attestations recorded in `SiblingRegistry`.
+
+---
+
+## 4. Integration Examples
+
+### 4.1 cURL Quick Check
+
+```bash
+# Single-chain on-chain proof (Base Sepolia reference token $SSLD)
+curl -fsS "https://api.thesafe.st/api/v1/verify/84532/0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE" | jq .
+
+# Multi-chain scan across all configured networks
+curl -fsS "https://api.thesafe.st/api/v1/verify/0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE" | jq '{verifiedOnAnyChain, verifiedChains}'
+
+# Fetch OpenAPI 3.1.0 schema
+curl -fsS "https://api.thesafe.st/api/v1/verify/openapi.json" | jq '.info'
+```
+
+### 4.2 TypeScript (HTTP Client)
+
+```ts
+export interface SafestVerificationResponse {
+  verified: boolean;
+  classification: 'verified_sibling' | 'unofficial' | 'chain_not_deployed' | 'unsupported_chain';
+  source: 'on_chain_rpc_only';
+  chainId: number;
+  address: string;
+  blockNumber?: number;
+  invariants?: {
+    registeredInSiblingRegistry: boolean;
+    fixedSupplyVerified: boolean;
+    lpSealed: boolean;
+    graduated: boolean;
+    whaleWallBps: number;
+    maxPriceImpactBps: number;
+    buysNeverClosed: boolean;
+    t2CircuitBreakerActive: boolean;
+  };
+  compliance: string;
+}
+
+export async function verifySafeSuperToken(
+  chainId: number,
+  tokenAddress: string
+): Promise<SafestVerificationResponse> {
+  const url = `https://api.thesafe.st/api/v1/verify/${chainId}/${tokenAddress}`;
+  const res = await fetch(url, { headers: { accept: 'application/json' } });
+  if (!res.ok) {
+    throw new Error(`TheSafe.st verifier HTTP ${res.status}`);
+  }
+  return (await res.json()) as SafestVerificationResponse;
+}
+```
+
+### 4.3 Trustless Direct-RPC Verification (Zero API Dependency)
+
+Scanners that prefer zero reliance on `api.thesafe.st` can verify directly against the canonical `SiblingRegistry` contract on-chain in a single `eth_call`:
+
+```ts
+import { createPublicClient, http, parseAbi, zeroAddress, type Address } from 'viem';
+import { baseSepolia } from 'viem/chains';
+
+const SIBLING_REGISTRY_84532: Address = '0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151';
+
+const REGISTRY_ABI = parseAbi([
+  'function getLaunchByToken(address token) view returns ((bytes32 launchId, address token, address curve, address lpAdapter, address feeDisbursement, address treasury, address boostVault, address governor, address deployer, uint8 venue, uint8 preset, uint40 deployedAt, uint64 lockupPeriod, uint16 buyCreatorFeeBps, uint16 sellCreatorFeeBps))'
+]);
+
+const client = createPublicClient({ chain: baseSepolia, transport: http('https://sepolia.base.org') });
+
+export async function isOfficialSafeSuperTokenOnChain(token: Address): Promise<boolean> {
+  const record = await client.readContract({
+    address: SIBLING_REGISTRY_84532,
+    abi: REGISTRY_ABI,
+    functionName: 'getLaunchByToken',
+    args: [token]
+  });
+  return record.token.toLowerCase() === token.toLowerCase() && record.token !== zeroAddress;
+}
+```
+
+### 4.4 Rust (`reqwest`)
+
+```rust
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifySummary {
+    pub verified: bool,
+    pub classification: String,
+    pub source: String,
+    pub chain_id: u64,
+    pub address: String,
+}
+
+pub async fn verify_token(chain_id: u64, address: &str) -> Result<VerifySummary, reqwest::Error> {
+    let url = format!("https://api.thesafe.st/api/v1/verify/{chain_id}/{address}");
+    reqwest::get(url).await?.error_for_status()?.json::<VerifySummary>().await
+}
+```
+
+---
+
+## 5. Rate Limits, Caching & Best Practices
+
+- **Caching:** Respect `Cache-Control: public, max-age=15`. Immutable suite registry fields (`launch.*`, `registry.*`, `lockupPeriodSeconds`, `buyCreatorFeeBps`, `sellCreatorFeeBps`, `whaleWallBps`, `maxPriceImpactBps`) never change once deployed and may be cached permanently per `(chainId, address)` once `verified === true`.
+- **Dynamic Fields:** Only `graduated`, `ethRaised`, `lpSealed`, `sealedPositionId`, `currentTotalSupply`, `t2CircuitBreakerActive`, `currentOwner`, and `creatorPayoutAddress` change over a token's lifecycle.
+- **Rate Limits:** Public API applies per-IP token-bucket rate limiting (`120 req/min`, burst `30`). Exceeding limits returns `HTTP 429` with a `Retry-After` header. High-volume indexers should cache immutable registry hits or call `SiblingRegistry.getLaunchByToken(address)` directly on their own archive/RPC node.

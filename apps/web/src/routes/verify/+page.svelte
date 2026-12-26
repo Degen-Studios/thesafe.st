@@ -647,7 +647,7 @@
 		class="mt-3 overflow-x-auto rounded-xl border border-base-300 bg-base-100 p-3.5 font-mono text-xs text-primary"
 	><code>{curlSnippet}</code></pre>
 
-	<div class="mt-3 grid gap-2 font-mono text-[11px] text-base-content/70 sm:grid-cols-2">
+	<div class="mt-3 grid gap-2 font-mono text-[11px] text-base-content/70 sm:grid-cols-3">
 		<div class="min-w-0 rounded-lg border border-base-300 bg-base-100/70 p-2.5 [overflow-wrap:anywhere]">
 			<span class="text-base-content font-semibold">Single-chain:</span>
 			GET /api/v1/verify/&#123;chain_id&#125;/&#123;address&#125;
@@ -656,6 +656,15 @@
 			<span class="text-base-content font-semibold">Cross-chain:</span>
 			GET /api/v1/verify/&#123;address&#125;
 		</div>
+		<a
+			href={`${API_BASE_URL.replace(/\/$/, '')}/api/v1/verify/openapi.json`}
+			target="_blank"
+			rel="noreferrer"
+			class="min-w-0 rounded-lg border border-primary/40 bg-base-100/70 p-2.5 text-primary transition hover:border-primary [overflow-wrap:anywhere]"
+		>
+			<span class="font-semibold">OpenAPI 3.1 Spec:</span>
+			GET /api/v1/verify/openapi.json &rarr;
+		</a>
 	</div>
 
 	<p class="mt-3 text-[11px] text-base-content/60">

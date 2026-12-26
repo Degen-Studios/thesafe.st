@@ -106,3 +106,32 @@ async fn verify_works_without_database_and_sets_open_cors_and_cache_headers() {
     assert_eq!(multi_json["source"], "on_chain_rpc_only");
     assert!(multi_json["results"].as_array().is_some_and(|a| a.len() >= 3));
 }
+
+#[tokio::test]
+async fn verify_openapi_spec_serves_open_cors_schema() {
+    let app = build_router(test_state_with_strict_cors());
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/verify/openapi.json")
+                .header(header::ORIGIN, "https://tokensniffer.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(
+        resp.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some("*")
+    );
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let spec: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(spec["openapi"], "3.1.0");
+    assert!(spec["paths"]["/api/v1/verify/{chain_id}/{address}"].is_object());
+    assert!(spec["paths"]["/api/v1/verify/{address}"].is_object());
+}
