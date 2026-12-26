@@ -180,7 +180,10 @@
 
 			<div class="flex flex-wrap items-center gap-2.5 print:hidden">
 				<a href="/launch" class="btn btn-primary btn-sm font-semibold">Launch Token</a>
-				<a href="/genesis" class="btn btn-outline btn-sm border-primary/40 text-primary">
+				<a href="/audit" class="btn btn-outline btn-sm border-primary/40 text-primary">
+					Security Review
+				</a>
+				<a href="/genesis" class="btn btn-outline btn-sm border-base-300">
 					Genesis Charter
 				</a>
 				<a href="/" class="btn btn-outline btn-sm border-base-300">Explore Launches</a>
@@ -456,6 +459,8 @@
 				<span>TheSafe.st SafeSuperToken Whitepaper · Standalone protocol reference</span>
 				<div class="flex items-center gap-3">
 					<a href="#top" class="font-mono text-primary hover:underline">Back to top ↑</a>
+					<span class="text-base-content/30">|</span>
+					<a href="/audit" class="font-mono text-primary hover:underline">Audit Package</a>
 					<span class="text-base-content/30">|</span>
 					<a href="/launch" class="font-mono text-primary hover:underline">Launch Token →</a>
 				</div>

@@ -230,6 +230,12 @@
 		>
 			WHITEPAPER &sect;8.7
 		</a>
+		<a
+			href="/audit"
+			class="badge badge-outline border-primary/40 font-mono text-xs text-primary hover:bg-primary/10"
+		>
+			OPEN AUDIT PACKAGE (v1.0.0-rc1)
+		</a>
 	</div>
 
 	<h1 class="mt-3 text-2xl font-bold tracking-tight text-base-content sm:text-4xl">
