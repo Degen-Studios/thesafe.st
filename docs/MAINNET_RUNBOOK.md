@@ -34,7 +34,7 @@ Measured via live non-broadcast `forge script script/DeployProtocol.s.sol:Deploy
 
 Note: The 5 stateless zero-arg CREATE2 deployers below are invariant across every `PLATFORM_TREASURY` and `BOOTSTRAPPER` for the audited v1 bytecode. Individual Safe signer EOAs and the `BOOTSTRAPPER` EOA are kept offline in local operator notes/env vars (never committed to git):
 
-- **Confirmed Deterministic `PLATFORM_TREASURY` (2-of-3 Safe v1.4.1, `saltNonce = 8453466301`):** `0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B`
+- **Confirmed Deterministic `PLATFORM_TREASURY` (2-of-3 Safe v1.4.1, `saltNonce = 8453466301`):** `0xB789835b1346554b9704BB82a1AeB013FA67AAE7`
   - Signers: `<OWNER_1>,<OWNER_2>,<OWNER_3>` (threshold `2 of 3`; stored offline, reproduce via `bash scripts/predict-treasury-safe.sh "<OWNER_1>,<OWNER_2>,<OWNER_3>" 2`)
 - **Dedicated `BOOTSTRAPPER` EOA:** `<BOOTSTRAPPER_EOA>` (fresh zero-nonce EOA or hardware wallet; receives zero post-deploy privileges after `bindHook`)
 - **Verified Invariant Stateless Deployers (Base `8453` == Robinhood `4663` == Base Sepolia `84532`):**
@@ -43,7 +43,7 @@ Note: The 5 stateless zero-arg CREATE2 deployers below are invariant across ever
   - `AdapterDeployer`: `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84`
   - `TreasuryDeployer`: `0xe35e55283005a49A709623C0b1888CDb17642BB2`
   - `GovernanceDeployer`: `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2`
-- **Parameterized Singletons (`TokenFactory`, `SiblingRegistry`, `SafeSuperHook`):** Run `PLATFORM_TREASURY=0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B BOOTSTRAPPER=<BOOTSTRAPPER_EOA> bash scripts/check-mainnet-readiness.sh` prior to broadcast to verify byte-for-byte identical CREATE2 addresses across Base (`8453`) and Robinhood Chain (`4663`).
+- **Parameterized Singletons (`TokenFactory`, `SiblingRegistry`, `SafeSuperHook`):** Run `PLATFORM_TREASURY=0xB789835b1346554b9704BB82a1AeB013FA67AAE7 BOOTSTRAPPER=<BOOTSTRAPPER_EOA> bash scripts/check-mainnet-readiness.sh` prior to broadcast to verify byte-for-byte identical CREATE2 addresses across Base (`8453`) and Robinhood Chain (`4663`).
 
 ---
 
@@ -53,12 +53,12 @@ Note: The 5 stateless zero-arg CREATE2 deployers below are invariant across ever
 >
 > ```bash
 > # 1. Zero-tx pre-flight and 2-chain CREATE2 parity simulation (safe default)
-> PLATFORM_TREASURY="0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B" \
+> PLATFORM_TREASURY="0xB789835b1346554b9704BB82a1AeB013FA67AAE7" \
 > BOOTSTRAPPER="0x<FINAL_DEPLOYER_EOA_ADDRESS>" \
 > bash scripts/deploy-mainnet.sh --dry-run
 >
 > # 2. Live broadcast + on-chain assertions + explorer verification (only after all gates pass)
-> PLATFORM_TREASURY="0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B" \
+> PLATFORM_TREASURY="0xB789835b1346554b9704BB82a1AeB013FA67AAE7" \
 > BOOTSTRAPPER="0x<FINAL_DEPLOYER_EOA_ADDRESS>" \
 > BASESCAN_API_KEY="<YOUR_BASESCAN_V2_API_KEY>" \
 > bash scripts/deploy-mainnet.sh --broadcast --account safest-deployer --verify-sources
