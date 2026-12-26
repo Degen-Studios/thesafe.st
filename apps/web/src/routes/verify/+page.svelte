@@ -11,6 +11,7 @@
 		type ChainVerifyResponse,
 		type CrossChainVerifyResponse
 	} from '#lib/api.ts';
+	import { DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import {
 		DEFAULT_CHAIN_ID,
 		formatEth,
@@ -23,9 +24,18 @@
 
 	const CHAIN_OPTIONS = [
 		{ value: 'all', label: 'All Configured Chains (Cross-Chain)' },
-		{ value: '84532', label: 'Base Sepolia (84532) - Live Staging' },
-		{ value: '8453', label: 'Base Mainnet (8453) - Pre-Launch' },
-		{ value: '4663', label: 'Robinhood Chain (4663) - Pre-Launch' }
+		{
+			value: '84532',
+			label: `Base Sepolia (84532) (${DEPLOYED_MANIFESTS[84532] ? 'Live Staging' : 'Pre-Launch'})`
+		},
+		{
+			value: '8453',
+			label: `Base Mainnet (8453) (${DEPLOYED_MANIFESTS[8453] ? 'Live' : 'Pre-Launch'})`
+		},
+		{
+			value: '4663',
+			label: `Robinhood Chain (4663) (${DEPLOYED_MANIFESTS[4663] ? 'Live' : 'Pre-Launch'})`
+		}
 	] as const;
 
 	let addressInput = $state('');

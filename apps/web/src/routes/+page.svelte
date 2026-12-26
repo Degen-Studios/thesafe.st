@@ -14,10 +14,12 @@
 		type LaunchRow,
 		type StreamEvent
 	} from '#lib/api.ts';
-	import { BASE_SEPOLIA_MANIFEST } from '#lib/protocol/abis.ts';
+	import { BASE_SEPOLIA_MANIFEST, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import {
+		DEFAULT_CHAIN_ID,
 		explorerAddressUrl,
 		formatEth,
+		getChainById,
 		parseBigIntSafe,
 		presetLabel,
 		shortenAddress,
@@ -41,7 +43,25 @@
 	let verifyInput = $state('');
 	let verifyError = $state<string | null>(null);
 
-	let activeBaseSepolia = $derived(chains.find((c) => c.chainId === 84532) ?? null);
+	let activeManifest = $derived(
+		DEPLOYED_MANIFESTS[wallet.selectedChainId] ??
+			DEPLOYED_MANIFESTS[DEFAULT_CHAIN_ID] ??
+			BASE_SEPOLIA_MANIFEST
+	);
+	let activeChain = $derived(getChainById(activeManifest.chainId));
+	let activeChainSummary = $derived(
+		chains.find((c) => c.chainId === activeManifest.chainId) ?? null
+	);
+	let activeExplorerLabel = $derived(activeManifest.chainId === 4663 ? 'Blockscout' : 'BaseScan');
+	let factoryExplorerUrl = $derived(
+		explorerAddressUrl(activeManifest.chainId, activeManifest.contracts.tokenFactory)
+	);
+	let registryExplorerUrl = $derived(
+		explorerAddressUrl(activeManifest.chainId, activeManifest.contracts.siblingRegistry)
+	);
+	let hookExplorerUrl = $derived(
+		explorerAddressUrl(activeManifest.chainId, activeManifest.contracts.safeSuperHook)
+	);
 
 	async function loadProtocolData() {
 		loading = true;
@@ -132,13 +152,13 @@
 		<div class="max-w-2xl">
 			<div class="flex flex-wrap items-center gap-2">
 				<span class="badge badge-primary font-mono text-xs font-semibold">
-					BASE SEPOLIA LIVE (84532)
+					{activeChain.name.toUpperCase()} LIVE ({activeManifest.chainId})
 				</span>
 				<span class="badge badge-outline border-base-content/25 font-mono text-xs">
 					ZERO-ADMIN FACTORY
 				</span>
 				<span class="badge badge-outline border-primary/40 font-mono text-xs text-primary">
-					8/8 VERIFIED ON BASESCAN & SOURCIFY
+					8/8 VERIFIED ON {activeExplorerLabel.toUpperCase()} & SOURCIFY
 				</span>
 			</div>
 
@@ -155,14 +175,16 @@
 				<a href="/launch" class="btn btn-primary btn-sm sm:btn-md font-semibold">
 					Launch a Token Suite
 				</a>
-				<a
-					href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.tokenFactory)}#code`}
-					target="_blank"
-					rel="noreferrer"
-					class="btn btn-ghost btn-sm sm:btn-md border border-base-300 font-mono text-xs"
-				>
-					Inspect TokenFactory
-				</a>
+				{#if factoryExplorerUrl}
+					<a
+						href={`${factoryExplorerUrl}#code`}
+						target="_blank"
+						rel="noreferrer"
+						class="btn btn-ghost btn-sm sm:btn-md border border-base-300 font-mono text-xs"
+					>
+						Inspect TokenFactory
+					</a>
+				{/if}
 			</div>
 		</div>
 
@@ -210,53 +232,73 @@
 			</span>
 		</div>
 		<div class="mt-2 font-mono text-lg font-bold text-base-content">
-			{#if activeBaseSepolia?.lastIndexedBlock}
-				#{activeBaseSepolia.lastIndexedBlock.toLocaleString()}
+			{#if activeChainSummary?.lastIndexedBlock}
+				#{activeChainSummary.lastIndexedBlock.toLocaleString()}
 			{:else}
-				#{BASE_SEPOLIA_MANIFEST.deployedAtBlock.toLocaleString()}
+				#{activeManifest.deployedAtBlock.toLocaleString()}
 			{/if}
 		</div>
 		<div class="mt-0.5 text-[11px] text-base-content/60">
-			Base Sepolia indexed block (deploy #{BASE_SEPOLIA_MANIFEST.deployedAtBlock.toLocaleString()})
+			{activeChain.name} indexed block (deploy #{activeManifest.deployedAtBlock.toLocaleString()})
 		</div>
 	</div>
 
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
 		<div class="text-xs text-base-content/65">TokenFactory (Zero-Admin)</div>
-		<a
-			href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.tokenFactory)}#code`}
-			target="_blank"
-			rel="noreferrer"
-			class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
-		>
-			{shortenAddress(BASE_SEPOLIA_MANIFEST.contracts.tokenFactory, 10, 8)}
-		</a>
-		<div class="mt-1 text-[11px] text-base-content/60">Verified on BaseScan & Sourcify</div>
+		{#if factoryExplorerUrl}
+			<a
+				href={`${factoryExplorerUrl}#code`}
+				target="_blank"
+				rel="noreferrer"
+				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+			>
+				{shortenAddress(activeManifest.contracts.tokenFactory, 10, 8)}
+			</a>
+		{:else}
+			<div class="mt-2 font-mono text-sm font-semibold text-primary">
+				{shortenAddress(activeManifest.contracts.tokenFactory, 10, 8)}
+			</div>
+		{/if}
+		<div class="mt-1 text-[11px] text-base-content/60">
+			Verified on {activeExplorerLabel} & Sourcify
+		</div>
 	</div>
 
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
 		<div class="text-xs text-base-content/65">SiblingRegistry (Append-Only)</div>
-		<a
-			href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.siblingRegistry)}#code`}
-			target="_blank"
-			rel="noreferrer"
-			class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
-		>
-			{shortenAddress(BASE_SEPOLIA_MANIFEST.contracts.siblingRegistry, 10, 8)}
-		</a>
+		{#if registryExplorerUrl}
+			<a
+				href={`${registryExplorerUrl}#code`}
+				target="_blank"
+				rel="noreferrer"
+				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+			>
+				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
+			</a>
+		{:else}
+			<div class="mt-2 font-mono text-sm font-semibold text-primary">
+				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
+			</div>
+		{/if}
 		<div class="mt-1 text-[11px] text-base-content/60">Canonical 7-contract proof registry</div>
 	</div>
 
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
 		<div class="text-xs text-base-content/65">SafeSuperHook Singleton (0x30CC)</div>
-		<a
-			href={`${explorerAddressUrl(84532, BASE_SEPOLIA_MANIFEST.contracts.safeSuperHook)}#code`}
-			target="_blank"
-			rel="noreferrer"
-			class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
-		>
-			{shortenAddress(BASE_SEPOLIA_MANIFEST.contracts.safeSuperHook, 10, 8)}
-		</a>
+		{#if hookExplorerUrl}
+			<a
+				href={`${hookExplorerUrl}#code`}
+				target="_blank"
+				rel="noreferrer"
+				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+			>
+				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
+			</a>
+		{:else}
+			<div class="mt-2 font-mono text-sm font-semibold text-primary">
+				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
+			</div>
+		{/if}
 		<div class="mt-1 text-[11px] text-base-content/60">Uniswap V4 fee & impact enforcement</div>
 	</div>
 </section>
@@ -333,12 +375,12 @@
 		<div class="mt-6 rounded-xl border border-dashed border-base-300 bg-base-200/60 p-10 text-center">
 			<h3 class="text-base font-semibold text-base-content">No Indexed Launches Yet</h3>
 			<p class="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-base-content/70">
-				The Base Sepolia v1 protocol singletons are deployed and verified, and the Rust indexer is
-				listening for live <span class="font-mono text-primary">TokenLaunched</span> events. Deploy
-				the first rug-resistant suite to see it appear here automatically.
+				The {activeChain.name} v1 protocol singletons are deployed and verified, and the Rust
+				indexer is listening for live <span class="font-mono text-primary">TokenLaunched</span>
+				events. Deploy the first rug-resistant suite to see it appear here automatically.
 			</p>
 			<a href="/launch" class="btn btn-primary btn-sm mt-5 font-semibold">
-				Deploy First Base Sepolia Suite
+				Deploy First {activeChain.name} Suite
 			</a>
 		</div>
 	{:else}

@@ -2,6 +2,7 @@
 //! Multi-chain EVM event indexer for TheSafe.st v1 suites.
 
 pub mod handlers;
+pub mod rpc_policy;
 pub mod worker;
 
 use tracing::info;
