@@ -22,6 +22,7 @@
 		getChainById,
 		parseBigIntSafe,
 		presetLabel,
+		resolveInitialExplorerChainFilter,
 		shortenAddress,
 		venueLabel
 	} from '#lib/protocol/chains.ts';
@@ -35,7 +36,7 @@
 	let loading = $state(true);
 	let apiError = $state<string | null>(null);
 
-	let filterChainId = $state<string>('all');
+	let filterChainId = $state<string>(resolveInitialExplorerChainFilter(DEFAULT_CHAIN_ID));
 	let filterVenue = $state<string>('all');
 	let filterGraduated = $state<string>('all');
 	let sortBy = $state<'recent' | 'volume'>('recent');
