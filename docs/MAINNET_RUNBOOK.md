@@ -12,7 +12,8 @@ Complete every item before broadcasting a single mainnet transaction:
 - [ ] **External Audit Sign-Off:** Independent audit of the frozen commit documented in [AUDIT_SCOPE.md](AUDIT_SCOPE.md) completed with all Critical, High, and Medium findings resolved and re-verified.
 - [ ] **Green CI, Playwright QA & Live 3-Chain Fork Verification:** `hygiene`, `contracts:build-and-test`, `api:clippy-and-test`, `web:check-and-build` (including `pnpm test:unit`), `web:e2e-playwright`, local `bash scripts/verify-full-lifecycle-e2e.sh`, and live `contracts:fork-base` (covering `8453`, `4663`, and `84532`) all green on the exact release commit.
 - [ ] **Final `PLATFORM_TREASURY` Multisig (Safe):**
-  - Deploy a Safe multisig (e.g. `2-of-3` or `3-of-5`) to the **exact same deterministic address** on both Base Mainnet (`8453`) and Robinhood Chain (`4663`).
+  - Canonical Safe v1.4.1 singletons (`SafeL2` `0x29fcB43b46531BcA003ddC8FCB67FFE91900C762`, `SafeProxyFactory` `0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67`, `CompatibilityFallbackHandler` `0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99`) are verified deployed on **both** Base Mainnet (`8453`) and Robinhood Chain (`4663`).
+  - Run `bash scripts/predict-treasury-safe.sh "<owner1>,<owner2>,<owner3>" 2` to simulate and confirm the **exact same deterministic Safe address** across Base (`8453`) and Robinhood Chain (`4663`) before spending any gas.
   - **Why identical treasury address matters:** `TokenFactory` and `SafeSuperHook` take `platformTreasury` as a constructor argument, which is hashed into the Arachnid CREATE2 initcode. Using the identical `PLATFORM_TREASURY` and `BOOTSTRAPPER` addresses on both chains guarantees **byte-for-byte identical protocol singleton addresses and identical child suite addresses** across Base (`8453`) and Robinhood Chain (`4663`).
   - Verify `PLATFORM_TREASURY` can accept plain ETH `call{gas: 20_000}("")` OR note that any gas-exceeding push automatically credits `pendingPayouts[PLATFORM_TREASURY]` for permissionless/treasury `claimPendingPayout()` withdrawal on `BondingCurve`, `SafeSuperHook`, and `UniswapV2Adapter`.
 - [ ] **Dedicated `BOOTSTRAPPER` EOA:** Hardware wallet (`--ledger` / `--trezor`) or encrypted Foundry keystore (`cast wallet import`), NEVER a plaintext private key in `.env` or shell history. The `BOOTSTRAPPER` receives zero post-deploy privileges once `TokenFactory.bindHook()` executes inside `DeployProtocol.s.sol`.
@@ -31,12 +32,20 @@ Measured via live non-broadcast `forge script script/DeployProtocol.s.sol:Deploy
 | **Base Mainnet** | `8453` | `0x498581fF718922c3f8e6A244956aF099B2652b2b` | `0x7C5f5A4bBd8fD63184577525326123B519429bDc` | `37,790,388` | `0.01065 gwei` | `~0.000403 ETH` | `0.01 ETH` |
 | **Robinhood Chain** | `4663` | `0x8366a39CC670B4001A1121B8F6A443A643e40951` | `0x58daec3116aae6D93017bAAea7749052E8a04fA7` | `35,964,801` | `0.04006 gwei` | `~0.001441 ETH` | `0.02 ETH` |
 
-Note: The 5 stateless zero-arg CREATE2 deployers are invariant across every `PLATFORM_TREASURY` and `BOOTSTRAPPER` for the audited v1 bytecode:
-- `TokenDeployer`: `0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a`
-- `CurveDeployer`: `0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15`
-- `AdapterDeployer`: `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84`
-- `TreasuryDeployer`: `0xe35e55283005a49A709623C0b1888CDb17642BB2`
-- `GovernanceDeployer`: `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2`
+Note: The 5 stateless zero-arg CREATE2 deployers are invariant across every `PLATFORM_TREASURY` and `BOOTSTRAPPER` for the audited v1 bytecode, and the 3 parameterized protocol singletons below are verified byte-for-byte identical across Base (`8453`) and Robinhood Chain (`4663`) for the confirmed production configuration:
+
+- **Confirmed Deterministic `PLATFORM_TREASURY` (2-of-3 Safe v1.4.1, `saltNonce = 8453466301`):** `0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B`
+  - Signers: `0x2E78182fAb3A5E55e0A77f318e19736d1c24bF82`, `0x890D65e4D2a80E885A1AB553EDF21984e4A0e72e`, `0x22BDdC0b81ea5Bbe941CEc071AD3391D76C38322` (threshold `2 of 3`; reproduce via `bash scripts/predict-treasury-safe.sh`)
+- **Confirmed `BOOTSTRAPPER` EOA:** `0xe1A4b424EC0b43a62e9482b2353080C1f82F2270` (zero post-deploy privileges after `bindHook`)
+- **Projected Identical Singletons (Base `8453` == Robinhood `4663`):**
+  - `TokenFactory`: `0x22a69D5A839FBCefd7D116A92056BeBcc3eda560`
+  - `SiblingRegistry`: `0xb4C424095860D01e86E21F0799A99c74bf2971Bd`
+  - `SafeSuperHook` (`0x30CC` flags, `hookSalt = 0x1525`): `0x4c9DAC4a75A23Eb4F2c7bf47A3D5Dc4Ee47c30CC`
+  - `TokenDeployer`: `0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a`
+  - `CurveDeployer`: `0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15`
+  - `AdapterDeployer`: `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84`
+  - `TreasuryDeployer`: `0xe35e55283005a49A709623C0b1888CDb17642BB2`
+  - `GovernanceDeployer`: `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2`
 
 ---
 
