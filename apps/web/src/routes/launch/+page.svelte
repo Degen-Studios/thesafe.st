@@ -52,6 +52,12 @@
 	let v2Supported = $derived(
 		Boolean(manifest && manifest.chainConfig.v2Factory !== zeroAddress)
 	);
+	let deployedChainsSummary = $derived(
+		Object.values(DEPLOYED_MANIFESTS)
+			.map((m) => `${getChainById(m.chainId).name} (${m.chainId})`)
+			.join(', ')
+	);
+	let explorerName = $derived(chainId === 4663 ? 'Blockscout' : 'BaseScan');
 
 	// Auto-populate payout address with connected wallet when empty.
 	$effect(() => {
@@ -144,7 +150,7 @@
 		deployedToken = null;
 
 		if (!manifest) {
-			errorMsg = `TokenFactory is not deployed on ${activeChain.name} (${chainId}) yet. Switch to Base Sepolia (84532).`;
+			errorMsg = `TokenFactory is not deployed on ${activeChain.name} (${chainId}) yet. Switch to a deployed network (${deployedChainsSummary}).`;
 			return;
 		}
 		if (!wallet.isConnected || !wallet.address) {
@@ -262,7 +268,7 @@
 {#if !manifest}
 	<div class="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning">
 		No v1 TokenFactory manifest is active for {activeChain.name} ({chainId}) yet. Switch your
-		network selector to <strong>Base Sepolia (84532)</strong> to deploy live on testnet.
+		network selector to <strong>{deployedChainsSummary}</strong> to deploy live.
 	</div>
 {/if}
 
@@ -423,7 +429,7 @@
 					<p class="mt-1 text-[11px] text-base-content/65">
 						{v2Supported
 							? 'LP tokens permanently burned to 0x...dEaD at graduation.'
-							: 'Uniswap V2 factory is not configured in ChainConfigLib on Base Sepolia.'}
+							: `Uniswap V2 factory is not configured in ChainConfigLib on ${activeChain.name}.`}
 					</p>
 				</button>
 			</div>
@@ -481,7 +487,7 @@
 					</a>
 					{#if launchTxUrl}
 						<a href={launchTxUrl} target="_blank" rel="noreferrer" class="btn btn-ghost btn-xs font-mono">
-							View Tx on BaseScan
+							View Tx on {explorerName}
 						</a>
 					{/if}
 				</div>

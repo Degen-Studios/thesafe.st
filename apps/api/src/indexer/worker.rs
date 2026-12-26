@@ -22,6 +22,7 @@ use crate::db::repo::{self, normalize_hex, u256_to_bigdecimal};
 use crate::indexer::handlers::{
     SuiteRole, fmt_addr, fmt_b256, handle_singleton_log, handle_suite_log, u256_to_i64,
 };
+use crate::indexer::rpc_policy::{AdaptiveRpcPolicy, RpcErrKind, classify_rpc_error};
 use crate::state::{AppState, IndexerChainHealth, StreamEvent};
 
 fn parse_addr(s: &str) -> Result<Address> {
@@ -73,34 +74,85 @@ fn record_indexer_error(state: &AppState, chain_id: u64, error: String) {
 pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url: String) {
     let chain_id = manifest.chain_id;
     let poll = Duration::from_millis(state.config.poll_interval_ms.max(500));
-    let catchup_delay = Duration::from_millis(250);
+    let catchup_delay = Duration::from_millis(350);
     let redacted_rpc = redact_rpc_url(&rpc_url);
-    info!(chain_id, rpc = %redacted_rpc, "starting chain indexer worker");
+
+    let parsed_url = match rpc_url.parse() {
+        Ok(url) => url,
+        Err(err) => {
+            let msg = format!("invalid RPC URL: {err}").replace(&rpc_url, &redacted_rpc);
+            record_indexer_error(&state, chain_id, msg.clone());
+            warn!(chain_id, error = %msg, "chain indexer worker aborted on invalid RPC URL");
+            return;
+        }
+    };
+    let provider = ProviderBuilder::new().connect_http(parsed_url);
+    let mut policy = AdaptiveRpcPolicy::new(state.config.log_chunk_size);
+    info!(
+        chain_id,
+        rpc = %redacted_rpc,
+        log_chunk_size = policy.chunk(),
+        "starting chain indexer worker"
+    );
 
     loop {
-        let delay = match poll_once(&state, &manifest, &rpc_url).await {
-            Ok(true) => catchup_delay,
-            Ok(false) => poll,
+        let delay = match poll_once(&state, &manifest, &provider, &mut policy).await {
+            Ok(true) => {
+                policy.reset_rate_limit();
+                catchup_delay
+            }
+            Ok(false) => {
+                policy.reset_rate_limit();
+                poll
+            }
             Err(err) => {
                 let error = format!("{err:#}").replace(&rpc_url, &redacted_rpc);
                 record_indexer_error(&state, chain_id, error.clone());
-                warn!(chain_id, %error, "indexer poll iteration failed; retrying");
-                poll
+                match classify_rpc_error(&error) {
+                    Some(RpcErrKind::RateLimit) => {
+                        let backoff = policy.note_rate_limit(chain_id);
+                        warn!(
+                            chain_id,
+                            backoff_ms = backoff.as_millis() as u64,
+                            %error,
+                            "indexer hit RPC rate limit; backing off"
+                        );
+                        backoff
+                    }
+                    Some(RpcErrKind::Range) => {
+                        let shrank = policy.shrink_chunk();
+                        warn!(
+                            chain_id,
+                            chunk = policy.chunk(),
+                            shrank,
+                            %error,
+                            "indexer hit RPC range limit; retrying"
+                        );
+                        if shrank { catchup_delay } else { poll }
+                    }
+                    None => {
+                        policy.reset_rate_limit();
+                        warn!(chain_id, %error, "indexer poll iteration failed; retrying");
+                        poll
+                    }
+                }
             }
         };
         tokio::time::sleep(delay).await;
     }
 }
 
-async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) -> Result<bool> {
+async fn poll_once<P: Provider>(
+    state: &AppState,
+    manifest: &ChainManifest,
+    provider: &P,
+    policy: &mut AdaptiveRpcPolicy,
+) -> Result<bool> {
     let Some(db) = state.db.as_ref() else {
         return Ok(false);
     };
     let chain_id = manifest.chain_id;
     let chain_id_i64 = i64::try_from(chain_id)?;
-
-    let url = rpc_url.parse().context("invalid RPC URL")?;
-    let provider = ProviderBuilder::new().connect_http(url);
 
     let head = provider.get_block_number().await.context("get_block_number")?;
     let safe_head = head.saturating_sub(state.config.finality_confirmations);
@@ -115,7 +167,7 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
     let factory_addr = parse_addr(manifest.required_contract("tokenFactory")?)?;
 
     // Sync launches directly via SiblingRegistry enumeration in case public RPCs pruned logs.
-    let launch_count = sync_registry_launches(state, &provider, chain_id, registry_addr).await?;
+    let launch_count = sync_registry_launches(state, provider, chain_id, registry_addr).await?;
 
     // A fresh database with no registered launches has nothing to scan yet; jump the
     // cursor to the safe head instead of burning hundreds of RPC calls on empty
@@ -131,25 +183,39 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
         return Ok(false);
     }
 
-    let chunk = state.config.log_chunk_size.max(10);
-    let max_blocks_per_tick = chunk.saturating_mul(5);
+    let max_blocks_per_tick = policy.chunk().saturating_mul(5);
     let tick_end = safe_head.min(cursor.saturating_add(max_blocks_per_tick).saturating_sub(1));
 
     while cursor <= tick_end {
+        let chunk = policy.chunk();
         let to_block = tick_end.min(cursor.saturating_add(chunk).saturating_sub(1));
-        debug!(chain_id, from = cursor, to = to_block, "scanning block chunk");
+        debug!(chain_id, from = cursor, to = to_block, chunk, "scanning block chunk");
 
         // 1. Scan protocol singletons
         let singleton_filter = Filter::new()
             .address(vec![factory_addr, registry_addr, hook_addr])
             .from_block(cursor)
             .to_block(to_block);
-        let singleton_logs = provider
-            .get_logs(&singleton_filter)
-            .await
-            .context("singleton get_logs")?;
+        let singleton_logs = match provider.get_logs(&singleton_filter).await {
+            Ok(logs) => logs,
+            Err(err) => {
+                let err_str = format!("{err:#}");
+                if classify_rpc_error(&err_str) == Some(RpcErrKind::Range) && policy.shrink_chunk()
+                {
+                    warn!(
+                        chain_id,
+                        from = cursor,
+                        to = to_block,
+                        next_chunk = policy.chunk(),
+                        "singleton get_logs exceeded RPC range limit; halving chunk"
+                    );
+                    continue;
+                }
+                return Err(err).context("singleton get_logs");
+            }
+        };
         for log in singleton_logs {
-            handle_singleton_log(state, &provider, chain_id, registry_addr, &log).await?;
+            handle_singleton_log(state, provider, chain_id, registry_addr, &log).await?;
         }
 
         // 2. Scan all tracked suites on this chain
@@ -177,19 +243,39 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
             // Some RPC providers omit block_timestamp on eth_getLogs results; memoize
             // resolved timestamps per chunk so repeat blocks cost one extra RPC call.
             let mut block_ts_cache: HashMap<u64, u64> = HashMap::new();
+            let mut retry_smaller_chunk = false;
             for batch in addresses.chunks(120) {
                 let suite_filter = Filter::new()
                     .address(batch.to_vec())
                     .from_block(cursor)
                     .to_block(to_block);
-                let logs = provider.get_logs(&suite_filter).await.context("suite get_logs")?;
+                let logs = match provider.get_logs(&suite_filter).await {
+                    Ok(logs) => logs,
+                    Err(err) => {
+                        let err_str = format!("{err:#}");
+                        if classify_rpc_error(&err_str) == Some(RpcErrKind::Range)
+                            && policy.shrink_chunk()
+                        {
+                            warn!(
+                                chain_id,
+                                from = cursor,
+                                to = to_block,
+                                next_chunk = policy.chunk(),
+                                "suite get_logs exceeded RPC range limit; halving chunk"
+                            );
+                            retry_smaller_chunk = true;
+                            break;
+                        }
+                        return Err(err).context("suite get_logs");
+                    }
+                };
                 for log in logs {
                     if let Some((token, role)) = lookup.get(&log.address()) {
                         let resolved_block_ts = match log.block_timestamp {
                             Some(ts) => ts,
                             None => {
                                 resolve_block_timestamp(
-                                    &provider,
+                                    provider,
                                     &mut block_ts_cache,
                                     log.block_number.unwrap_or(0),
                                 )
@@ -199,7 +285,7 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
                         // For Curve logs the emitting address is the suite's bonding curve.
                         handle_suite_log(
                             state,
-                            &provider,
+                            provider,
                             chain_id,
                             token,
                             *role,
@@ -211,10 +297,14 @@ async fn poll_once(state: &AppState, manifest: &ChainManifest, rpc_url: &str) ->
                     }
                 }
             }
+            if retry_smaller_chunk {
+                continue;
+            }
         }
 
         repo::update_last_indexed_block(db, chain_id_i64, i64::try_from(to_block)?).await?;
         record_indexer_success(state, chain_id, head, to_block);
+        policy.note_clean_chunk();
         cursor = to_block.saturating_add(1);
     }
 

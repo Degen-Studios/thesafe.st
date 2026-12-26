@@ -17,6 +17,8 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 - [scripts/build-audit-bundle.sh](scripts/build-audit-bundle.sh) : Deterministic auditor handoff archive builder validating the `v1.0.0-rc1` contract freeze, capturing Foundry sizes/tests/coverage, and producing a SHA-256 verified `.tar.gz` bundle outside the repository (supports `--public` mode to omit internal runbook EOAs, strip personal preview URLs and tar usernames, and enforce a privacy gate for public download).
 - [scripts/check-mainnet-readiness.sh](scripts/check-mainnet-readiness.sh) : Zero-broadcast pre-mainnet launch-readiness scorecard verifying contract freeze, repo hygiene, EIP-170 caps, Foundry tests, live staging health, and optional 2-chain Base (`8453`) / Robinhood (`4663`) CREATE2 parity dry-run.
 - [scripts/predict-treasury-safe.sh](scripts/predict-treasury-safe.sh) : Read-only deterministic Safe v1.4.1 `PLATFORM_TREASURY` predictor verifying identical Safe proxy addresses across canonical `SafeProxyFactory` deployments on Base (`8453`) and Robinhood Chain (`4663`).
+- [scripts/deploy-mainnet.sh](scripts/deploy-mainnet.sh) : Safe-by-default (`--dry-run`) mainnet deployment orchestrator validating `v1.0.0-rc1` freeze, Safe status, `BOOTSTRAPPER` ETH balance floors, and 8-contract Base (`8453`) / Robinhood (`4663`) CREATE2 parity; requires explicit `--broadcast` plus `--account`, `--ledger`, or `--trezor` for live broadcast and chains `verify-mainnet-deployment.sh`.
+- [scripts/rehearse-genesis-fork.sh](scripts/rehearse-genesis-fork.sh) : Strictly local, zero-gas Base Mainnet (`8453`) fork rehearsal verifying canonical Safe v1.4.1 deployment, 8-singleton Arachnid CREATE2 deployment against live Base Uniswap V4, Genesis Token #1 (`TheSafest` / `$SAFEST`) launch, and direct ETH fee routing to the Safe multisig.
 - [scripts/verify-mainnet-deployment.sh](scripts/verify-mainnet-deployment.sh) : Automated post-deploy verification script running all 5 on-chain `cast call` singleton assertions, Base (`8453`) / Robinhood (`4663`) CREATE2 manifest parity checks, and optional BaseScan v2 / Blockscout + Sourcify source verification.
 
 ## Live Public Staging Environment
@@ -105,7 +107,7 @@ API hardening & operational env vars (see [apps/api/.env.example](apps/api/.env.
 - `SSE_MAX_CONNECTIONS` (default `256`) and `SSE_MAX_PER_IP` (default `8`): RAII-enforced global and per-IP SSE stream caps
 - `INDEXER_STALE_SECONDS` (default `120`): staleness threshold for `/health/ready`
 
-Note: Base Sepolia's public RPC (`https://sepolia.base.org`) enforces a 200-block `eth_getLogs` range cap (`LOG_CHUNK_SIZE` defaults to `180`). Live token telemetry and wallet position endpoints batch their on-chain reads through canonical `Multicall3` (`0xcA11bde05977b3631167028862bE2a173976CA11`) for atomic single-block snapshots and low RPC request volume.
+Note: Base Sepolia's public RPC (`https://sepolia.base.org`) enforces a 200-block `eth_getLogs` range cap (`LOG_CHUNK_SIZE` defaults to `180`). The Rust chain worker reuses a persistent HTTP provider pool and applies AIMD adaptive `eth_getLogs` chunk-size halving on RPC range rejections plus bounded exponential backoff with per-chain jitter on HTTP `429` / JSON-RPC `-32011` rate limits. Live token telemetry and wallet position endpoints batch their on-chain reads through canonical `Multicall3` (`0xcA11bde05977b3631167028862bE2a173976CA11`) for atomic single-block snapshots and low RPC request volume.
 
 ### 3. SvelteKit Frontend (`apps/web/`)
 

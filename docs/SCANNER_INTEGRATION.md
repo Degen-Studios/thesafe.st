@@ -16,6 +16,10 @@ All verifier routes under `/api/v1/verify/*` are:
   - `https://api.thesafe.st/api/v1/verify/openapi.json`
 - **Human Verification Portal:** Deep-link users directly to:
   - `https://thesafe.st/verify?chain=<chain_id>&address=<token_address>`
+- **Open Security Review & Responsible Disclosure:**
+  - Audit portal & scope summary: `https://thesafe.st/audit`
+  - Public `v1.0.0-rc1` review archive (SHA-256 verified): `https://thesafe.st/downloads/thesafest-audit-v1.0.0-rc1.tar.gz`
+  - RFC 9116 security metadata: `https://thesafe.st/.well-known/security.txt`
 
 ### Endpoints
 
@@ -166,3 +170,14 @@ pub async fn verify_token(chain_id: u64, address: &str) -> Result<VerifySummary,
 - **Caching:** Respect `Cache-Control: public, max-age=15`. Immutable suite registry fields (`launch.*`, `registry.*`, `lockupPeriodSeconds`, `buyCreatorFeeBps`, `sellCreatorFeeBps`, `whaleWallBps`, `maxPriceImpactBps`) never change once deployed and may be cached permanently per `(chainId, address)` once `verified === true`.
 - **Dynamic Fields:** Only `graduated`, `ethRaised`, `lpSealed`, `sealedPositionId`, `currentTotalSupply`, `t2CircuitBreakerActive`, `currentOwner`, and `creatorPayoutAddress` change over a token's lifecycle.
 - **Rate Limits:** Public API applies per-IP token-bucket rate limiting (`120 req/min`, burst `30`). Exceeding limits returns `HTTP 429` with a `Retry-After` header. High-volume indexers should cache immutable registry hits or call `SiblingRegistry.getLaunchByToken(address)` directly on their own archive/RPC node.
+
+---
+
+## 6. Post-Cutover Scanner & Explorer Submission Checklist
+
+Immediately after `packages/contracts/deployments/8453.json` and `packages/contracts/deployments/4663.json` are committed and verified on BaseScan v2, Blockscout, and Sourcify, submit the canonical factory/registry details below:
+
+- [ ] **BaseScan (`8453`) & Blockscout (`4663`):** Confirm all 8 singleton contracts show verified source and submit public name tags for `TokenFactory`, `SiblingRegistry`, and `SafeSuperHook` (`0x30CC`).
+- [ ] **DexScreener:** Submit `TokenFactory` / `SiblingRegistry` protocol metadata, `https://thesafe.st/verify` deep-link pattern, and Genesis `$SAFEST` token profile.
+- [ ] **GoPlus Security & TokenSniffer:** Share `https://api.thesafe.st/api/v1/verify/openapi.json`, direct `SiblingRegistry.getLaunchByToken(address)` ABI snippet (Section 4.3), and the `v1.0.0-rc1` public review package (`https://thesafe.st/audit`) so automated scanners recognize immutable `SafeSuperToken` suites and zero-withdrawal V4 LP NFT custody.
+- [ ] **Wallet Simulators (MetaMask / Blockaid / Blowfish / Rabby):** Register `thesafe.st` domain, `TokenFactory` address, and `SafeSuperHook` (`0x30CC`) address along with `https://thesafe.st/.well-known/security.txt`.

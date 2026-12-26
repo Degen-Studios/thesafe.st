@@ -26,6 +26,7 @@
 	import TradePanel from '#lib/components/TradePanel.svelte';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import {
+		DEFAULT_CHAIN_ID,
 		explorerAddressUrl,
 		explorerTxUrl,
 		formatEth,
@@ -37,7 +38,9 @@
 	} from '#lib/protocol/chains.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
-	let chainId = $derived(Number.parseInt(page.params.chainId ?? '84532', 10) || 84532);
+	let chainId = $derived(
+		Number.parseInt(page.params.chainId ?? String(DEFAULT_CHAIN_ID), 10) || DEFAULT_CHAIN_ID
+	);
 	let tokenParam = $derived(page.params.address ?? '');
 
 	let detail = $state<LaunchDetailResponse | null>(null);

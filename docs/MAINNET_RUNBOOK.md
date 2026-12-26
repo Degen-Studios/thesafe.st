@@ -8,7 +8,7 @@
 
 Complete every item before broadcasting a single mainnet transaction:
 
-- [ ] **Automated Launch-Readiness Scorecard & Auditor Bundle:** Run `bash scripts/check-mainnet-readiness.sh` (with final `PLATFORM_TREASURY` and `BOOTSTRAPPER` set for non-broadcast 2-chain CREATE2 parity verification) and generate the external auditor archive with `bash scripts/build-audit-bundle.sh /tmp/thesafest-audit-v1.0.0-rc1`.
+- [ ] **Automated Launch-Readiness Scorecard, Fork Rehearsal & Auditor Bundle:** Run `bash scripts/check-mainnet-readiness.sh` (with final `PLATFORM_TREASURY` and `BOOTSTRAPPER` set for non-broadcast 2-chain CREATE2 parity verification), run `bash scripts/rehearse-genesis-fork.sh` (zero-gas local Anvil fork of live Base Mainnet proving Safe v1.4.1 deployment, 8-singleton CREATE2 deploy, Genesis `$SAFEST` launch, and direct ETH fee push to the Safe), and generate the external auditor archive with `bash scripts/build-audit-bundle.sh /tmp/thesafest-audit-v1.0.0-rc1`.
 - [ ] **External Audit Sign-Off:** Independent audit of the frozen commit documented in [AUDIT_SCOPE.md](AUDIT_SCOPE.md) completed with all Critical, High, and Medium findings resolved and re-verified.
 - [ ] **Green CI, Playwright QA & Live 3-Chain Fork Verification:** `hygiene`, `contracts:build-and-test`, `api:clippy-and-test`, `web:check-and-build` (including `pnpm test:unit`), `web:e2e-playwright`, local `bash scripts/verify-full-lifecycle-e2e.sh`, and live `contracts:fork-base` (covering `8453`, `4663`, and `84532`) all green on the exact release commit.
 - [ ] **Final `PLATFORM_TREASURY` Multisig (Safe):**
@@ -48,6 +48,21 @@ Note: The 5 stateless zero-arg CREATE2 deployers below are invariant across ever
 ---
 
 ## 3. Step-by-Step Deployment Procedure
+
+> **Automated Orchestrator:** `scripts/deploy-mainnet.sh` automates Sections 3 through 5 safely. It defaults to `--dry-run` (verifying `v1.0.0-rc1` freeze, Safe status, `BOOTSTRAPPER` funding, and byte-for-byte 8453/4663 CREATE2 parity without sending transactions) and requires explicit `--broadcast` plus `--account <keystore>`, `--ledger`, or `--trezor` to execute live broadcasts, then automatically runs `scripts/verify-mainnet-deployment.sh`.
+>
+> ```bash
+> # 1. Zero-tx pre-flight and 2-chain CREATE2 parity simulation (safe default)
+> PLATFORM_TREASURY="0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B" \
+> BOOTSTRAPPER="0x<FINAL_DEPLOYER_EOA_ADDRESS>" \
+> bash scripts/deploy-mainnet.sh --dry-run
+>
+> # 2. Live broadcast + on-chain assertions + explorer verification (only after all gates pass)
+> PLATFORM_TREASURY="0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B" \
+> BOOTSTRAPPER="0x<FINAL_DEPLOYER_EOA_ADDRESS>" \
+> BASESCAN_API_KEY="<YOUR_BASESCAN_V2_API_KEY>" \
+> bash scripts/deploy-mainnet.sh --broadcast --account safest-deployer --verify-sources
+> ```
 
 ### Step 3.1: Final Parity Dry-Run (No Broadcast)
 
