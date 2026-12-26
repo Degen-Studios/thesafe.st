@@ -9,7 +9,7 @@ import {
 	type WalletClient
 } from 'viem';
 
-import { getChainById } from './protocol/chains';
+import { DEFAULT_CHAIN_ID, getChainById } from './protocol/chains';
 
 const LAST_WALLET_RDNS_KEY = 'safest:lastWalletRdns';
 
@@ -46,7 +46,7 @@ declare global {
 class WalletStore {
 	address = $state<Address | null>(null);
 	chainId = $state<number | null>(null);
-	selectedChainId = $state<number>(84532);
+	selectedChainId = $state<number>(DEFAULT_CHAIN_ID);
 	connecting = $state<boolean>(false);
 	error = $state<string | null>(null);
 	discoveredWallets = $state<EIP6963ProviderDetail[]>([]);

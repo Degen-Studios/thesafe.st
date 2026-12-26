@@ -17,14 +17,15 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 - [scripts/build-audit-bundle.sh](scripts/build-audit-bundle.sh) : Deterministic auditor handoff archive builder validating the `v1.0.0-rc1` contract freeze, capturing Foundry sizes/tests/coverage, and producing a SHA-256 verified `.tar.gz` bundle outside the repository (supports `--public` mode to omit internal runbook EOAs, strip personal preview URLs and tar usernames, and enforce a privacy gate for public download).
 - [scripts/check-mainnet-readiness.sh](scripts/check-mainnet-readiness.sh) : Zero-broadcast pre-mainnet launch-readiness scorecard verifying contract freeze, repo hygiene, EIP-170 caps, Foundry tests, live staging health, and optional 2-chain Base (`8453`) / Robinhood (`4663`) CREATE2 parity dry-run.
 - [scripts/predict-treasury-safe.sh](scripts/predict-treasury-safe.sh) : Read-only deterministic Safe v1.4.1 `PLATFORM_TREASURY` predictor verifying identical Safe proxy addresses across canonical `SafeProxyFactory` deployments on Base (`8453`) and Robinhood Chain (`4663`).
+- [scripts/verify-mainnet-deployment.sh](scripts/verify-mainnet-deployment.sh) : Automated post-deploy verification script running all 5 on-chain `cast call` singleton assertions, Base (`8453`) / Robinhood (`4663`) CREATE2 manifest parity checks, and optional BaseScan v2 / Blockscout + Sourcify source verification.
 
 ## Live Public Staging Environment
 
-- **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (also [https://www.thesafe.st](https://www.thesafe.st) and preview [https://thesafest-web.flyingmongoose.workers.dev](https://thesafest-web.flyingmongoose.workers.dev))
+- **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (and [https://www.thesafe.st](https://www.thesafe.st))
 - **Launch Wizard (Audited Base Sepolia v1):** [https://thesafe.st/launch](https://thesafe.st/launch)
 - **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...` and OpenAPI 3.1 spec at `https://api.thesafe.st/api/v1/verify/openapi.json`)
 - **Standalone Protocol Whitepaper, Genesis Charter & Open Security Review:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered from [docs/WHITEPAPER.md](docs/WHITEPAPER.md)), [https://thesafe.st/genesis](https://thesafe.st/genesis) (rendered from [docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), and [https://thesafe.st/audit](https://thesafe.st/audit) (rendered from [docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md) with a privacy-scrubbed public `v1.0.0-rc1` review bundle download and SHA-256 checksum)
-- **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st`, `www.thesafe.st`, and `thesafest-web.flyingmongoose.workers.dev`)
+- **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st` and `www.thesafe.st`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
 - **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
 

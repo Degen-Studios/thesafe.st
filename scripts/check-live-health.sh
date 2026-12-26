@@ -46,6 +46,8 @@ check_http_200 "${WEB_BASE}/whitepaper" "web-whitepaper"
 check_http_200 "${WEB_BASE}/genesis" "web-genesis"
 check_http_200 "${WEB_BASE}/audit" "web-audit"
 check_http_200 "${WEB_BASE}/downloads/thesafest-audit-v1.0.0-rc1.tar.gz" "web-audit-tarball"
+check_http_200 "${WEB_BASE}/.well-known/security.txt" "web-security-txt"
+check_http_200 "${WEB_BASE}/sitemap.xml" "web-sitemap"
 check_http_200 "${WEB_BASE}/verify" "web-verify"
 
 # 3. Public Read-Only On-Chain Verifier API (§8.7)

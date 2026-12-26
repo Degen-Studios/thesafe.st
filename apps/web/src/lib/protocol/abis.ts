@@ -57,6 +57,24 @@ export interface DeploymentManifest {
 
 export const BASE_SEPOLIA_MANIFEST = baseSepoliaManifestJson as DeploymentManifest;
 
-export const DEPLOYED_MANIFESTS: Record<number, DeploymentManifest> = {
-	[BASE_SEPOLIA_MANIFEST.chainId]: BASE_SEPOLIA_MANIFEST
-};
+function loadDeployedManifests(): Record<number, DeploymentManifest> {
+	const manifests: Record<number, DeploymentManifest> = {
+		[BASE_SEPOLIA_MANIFEST.chainId]: BASE_SEPOLIA_MANIFEST
+	};
+	const discovered =
+		typeof import.meta.glob === 'function'
+			? import.meta.glob<DeploymentManifest>(
+					'../../../../../packages/contracts/deployments/*.json',
+					{ eager: true, import: 'default' }
+				)
+			: ({} as Record<string, DeploymentManifest>);
+	for (const candidate of Object.values(discovered)) {
+		const manifest = candidate as Partial<DeploymentManifest> | undefined;
+		if (manifest && typeof manifest.chainId === 'number' && manifest.contracts?.tokenFactory) {
+			manifests[manifest.chainId] = manifest as DeploymentManifest;
+		}
+	}
+	return manifests;
+}
+
+export const DEPLOYED_MANIFESTS: Record<number, DeploymentManifest> = loadDeployedManifests();
