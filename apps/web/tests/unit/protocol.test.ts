@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { encodeErrorResult, parseEther } from 'viem';
 
-import { ABIS } from '../../src/lib/protocol/abis.ts';
+import { ABIS, DEPLOYED_MANIFESTS } from '../../src/lib/protocol/abis.ts';
 import {
 	ceilDiv,
 	CURVE_PRESETS,
@@ -13,7 +13,9 @@ import {
 	explorerAddressUrl,
 	formatChartPrice,
 	INITIAL_VIRTUAL_TOKENS_MILLIONS,
-	PROTOCOL_CONSTANTS
+	PROTOCOL_CONSTANTS,
+	resolveDefaultChainId,
+	robinhoodChain
 } from '../../src/lib/protocol/chains.ts';
 import {
 	buildCanonicalCreatorUpdate,
@@ -223,6 +225,20 @@ describe('DEX deep links and explorer helpers', () => {
 		);
 		assert.equal(explorerAddressUrl(31337, token), null);
 		assert.equal(explorerAddressUrl(84532, token), `https://sepolia.basescan.org/address/${token}`);
+	});
+
+	it('resolves PUBLIC_DEFAULT_CHAIN_ID safely and exposes Robinhood explorer & manifests', () => {
+		assert.equal(resolveDefaultChainId('8453'), 8453);
+		assert.equal(resolveDefaultChainId('4663'), 4663);
+		assert.equal(resolveDefaultChainId('84532'), 84532);
+		assert.equal(resolveDefaultChainId(''), 84532);
+		assert.equal(resolveDefaultChainId('999999'), 84532);
+		assert.equal(resolveDefaultChainId(undefined), 84532);
+		assert.equal(
+			robinhoodChain.blockExplorers?.default.url,
+			'https://robinhoodchain.blockscout.com'
+		);
+		assert.equal(DEPLOYED_MANIFESTS[84532]?.chainId, 84532);
 	});
 });
 

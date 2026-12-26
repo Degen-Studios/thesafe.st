@@ -154,17 +154,18 @@ if [ "${PUBLIC_MODE}" = true ]; then
     PRIVACY_FAIL=1
   fi
 
+  ALL_SENSITIVE_ADDRS="${SENSITIVE_ADDRS:-}"
   if [ -f "${RUNBOOK}" ]; then
-    SENSITIVE_ADDRS="$(grep -iE 'Signers:|BOOTSTRAPPER' "${RUNBOOK}" \
+    RUNBOOK_ADDRS="$(grep -iE '^[[:space:]]*-[[:space:]]*(Signers:|\*\*Confirmed `BOOTSTRAPPER`|\*\*Dedicated `BOOTSTRAPPER`)' "${RUNBOOK}" \
       | grep -Eo '0x[0-9a-fA-F]{40}' | tr 'A-F' 'a-f' | sort -u || true)"
-    while IFS= read -r addr; do
-      [ -z "${addr}" ] && continue
-      if grep -rIFqi "${addr}" "${RESOLVED_OUT}"; then
-        echo "ERROR: non-public runbook EOA address ${addr} detected in --public bundle" >&2
-        PRIVACY_FAIL=1
-      fi
-    done <<< "${SENSITIVE_ADDRS}"
+    ALL_SENSITIVE_ADDRS="$(printf '%s\n%s\n' "${ALL_SENSITIVE_ADDRS}" "${RUNBOOK_ADDRS}")"
   fi
+  for addr in $(printf '%s\n' "${ALL_SENSITIVE_ADDRS}" | tr ',' '\n' | grep -Eo '0x[0-9a-fA-F]{40}' | tr 'A-F' 'a-f' | sort -u || true); do
+    if grep -rIFqi "${addr}" "${RESOLVED_OUT}"; then
+      echo "ERROR: non-public EOA address ${addr} detected in --public bundle" >&2
+      PRIVACY_FAIL=1
+    fi
+  done
 
   if [ "${PRIVACY_FAIL}" -ne 0 ]; then
     rm -rf "${RESOLVED_OUT}" "${RESOLVED_OUT}.tar.gz"

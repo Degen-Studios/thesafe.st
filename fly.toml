@@ -15,7 +15,7 @@ primary_region = 'iad'
   POLL_INTERVAL_MS = '4000'
   LOG_CHUNK_SIZE = '950'
   INDEXER_ENABLED = 'true'
-  CORS_ORIGIN = 'https://thesafe.st,https://www.thesafe.st,https://thesafest-web.flyingmongoose.workers.dev'
+  CORS_ORIGIN = 'https://thesafe.st,https://www.thesafe.st'
 
 [http_service]
   internal_port = 8080

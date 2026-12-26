@@ -32,20 +32,18 @@ Measured via live non-broadcast `forge script script/DeployProtocol.s.sol:Deploy
 | **Base Mainnet** | `8453` | `0x498581fF718922c3f8e6A244956aF099B2652b2b` | `0x7C5f5A4bBd8fD63184577525326123B519429bDc` | `37,790,388` | `0.01065 gwei` | `~0.000403 ETH` | `0.01 ETH` |
 | **Robinhood Chain** | `4663` | `0x8366a39CC670B4001A1121B8F6A443A643e40951` | `0x58daec3116aae6D93017bAAea7749052E8a04fA7` | `35,964,801` | `0.04006 gwei` | `~0.001441 ETH` | `0.02 ETH` |
 
-Note: The 5 stateless zero-arg CREATE2 deployers are invariant across every `PLATFORM_TREASURY` and `BOOTSTRAPPER` for the audited v1 bytecode, and the 3 parameterized protocol singletons below are verified byte-for-byte identical across Base (`8453`) and Robinhood Chain (`4663`) for the confirmed production configuration:
+Note: The 5 stateless zero-arg CREATE2 deployers below are invariant across every `PLATFORM_TREASURY` and `BOOTSTRAPPER` for the audited v1 bytecode. Individual Safe signer EOAs and the `BOOTSTRAPPER` EOA are kept offline in local operator notes/env vars (never committed to git):
 
 - **Confirmed Deterministic `PLATFORM_TREASURY` (2-of-3 Safe v1.4.1, `saltNonce = 8453466301`):** `0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B`
-  - Signers: `0x2E78182fAb3A5E55e0A77f318e19736d1c24bF82`, `0x890D65e4D2a80E885A1AB553EDF21984e4A0e72e`, `0x22BDdC0b81ea5Bbe941CEc071AD3391D76C38322` (threshold `2 of 3`; reproduce via `bash scripts/predict-treasury-safe.sh`)
-- **Confirmed `BOOTSTRAPPER` EOA:** `0xe1A4b424EC0b43a62e9482b2353080C1f82F2270` (zero post-deploy privileges after `bindHook`)
-- **Projected Identical Singletons (Base `8453` == Robinhood `4663`):**
-  - `TokenFactory`: `0x22a69D5A839FBCefd7D116A92056BeBcc3eda560`
-  - `SiblingRegistry`: `0xb4C424095860D01e86E21F0799A99c74bf2971Bd`
-  - `SafeSuperHook` (`0x30CC` flags, `hookSalt = 0x1525`): `0x4c9DAC4a75A23Eb4F2c7bf47A3D5Dc4Ee47c30CC`
+  - Signers: `<OWNER_1>,<OWNER_2>,<OWNER_3>` (threshold `2 of 3`; stored offline, reproduce via `bash scripts/predict-treasury-safe.sh "<OWNER_1>,<OWNER_2>,<OWNER_3>" 2`)
+- **Dedicated `BOOTSTRAPPER` EOA:** `<BOOTSTRAPPER_EOA>` (fresh zero-nonce EOA or hardware wallet; receives zero post-deploy privileges after `bindHook`)
+- **Verified Invariant Stateless Deployers (Base `8453` == Robinhood `4663` == Base Sepolia `84532`):**
   - `TokenDeployer`: `0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a`
   - `CurveDeployer`: `0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15`
   - `AdapterDeployer`: `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84`
   - `TreasuryDeployer`: `0xe35e55283005a49A709623C0b1888CDb17642BB2`
   - `GovernanceDeployer`: `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2`
+- **Parameterized Singletons (`TokenFactory`, `SiblingRegistry`, `SafeSuperHook`):** Run `PLATFORM_TREASURY=0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B BOOTSTRAPPER=<BOOTSTRAPPER_EOA> bash scripts/check-mainnet-readiness.sh` prior to broadcast to verify byte-for-byte identical CREATE2 addresses across Base (`8453`) and Robinhood Chain (`4663`).
 
 ---
 
@@ -107,7 +105,15 @@ This writes `packages/contracts/deployments/4663.json`. Immediately compare `con
 
 ## 4. Source Code Verification
 
-Verify all 8 deployed singletons on both explorers and Sourcify so users and auditors can independently inspect exact bytecode matches.
+Verify all 8 deployed singletons on both explorers and Sourcify so users and auditors can independently inspect exact bytecode matches. You can execute Sections 4 and 5 automatically via:
+
+```bash
+# Run on-chain assertions + 8453/4663 parity + BaseScan/Blockscout/Sourcify verification
+BASESCAN_API_KEY="<YOUR_BASESCAN_V2_API_KEY>" \
+  bash scripts/verify-mainnet-deployment.sh --chain all --verify-sources
+```
+
+Or run the commands step-by-step below:
 
 ### 4.1 Base Mainnet (`8453`): BaseScan v2 & Sourcify
 

@@ -1,0 +1,6 @@
+Contact: https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new
+Expires: 2027-12-26T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://thesafe.st/.well-known/security.txt
+Policy: https://thesafe.st/audit
+Acknowledgments: https://thesafe.st/audit

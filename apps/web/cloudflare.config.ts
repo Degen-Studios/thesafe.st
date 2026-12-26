@@ -6,7 +6,7 @@ export default defineConfig({
 		name: 'thesafest-web',
 		compatibilityDate: '2026-12-25',
 		domains: ['thesafe.st', 'www.thesafe.st'],
-		workersDev: true,
+		workersDev: false,
 		observability: {
 			enabled: true
 		},

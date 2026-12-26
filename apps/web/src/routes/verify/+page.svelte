@@ -11,7 +11,12 @@
 		type ChainVerifyResponse,
 		type CrossChainVerifyResponse
 	} from '#lib/api.ts';
-	import { formatEth, formatToken, shortenAddress } from '#lib/protocol/chains.ts';
+	import {
+		DEFAULT_CHAIN_ID,
+		formatEth,
+		formatToken,
+		shortenAddress
+	} from '#lib/protocol/chains.ts';
 
 	const EXAMPLE_VERIFIED_TOKEN = '0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE';
 	const EXAMPLE_UNOFFICIAL_TOKEN = '0x000000000000000000000000000000000000dEaD';
@@ -24,7 +29,7 @@
 	] as const;
 
 	let addressInput = $state('');
-	let selectedChain = $state<string>('84532');
+	let selectedChain = $state<string>(String(DEFAULT_CHAIN_ID));
 	let loading = $state(false);
 	let errorMsg = $state<string | null>(null);
 	let singleResult = $state<ChainVerifyResponse | null>(null);
@@ -195,7 +200,7 @@
 
 	onMount(() => {
 		const initialAddress = page.url.searchParams.get('address')?.trim() ?? '';
-		const initialChain = page.url.searchParams.get('chain')?.trim() ?? '84532';
+		const initialChain = page.url.searchParams.get('chain')?.trim() ?? String(DEFAULT_CHAIN_ID);
 		if (CHAIN_OPTIONS.some((c) => c.value === initialChain)) {
 			selectedChain = initialChain;
 		}

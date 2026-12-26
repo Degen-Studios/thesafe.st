@@ -15,6 +15,9 @@ export const robinhoodChain = defineChain({
 	nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
 	rpcUrls: {
 		default: { http: ['https://rpc.mainnet.chain.robinhood.com'] }
+	},
+	blockExplorers: {
+		default: { name: 'Blockscout', url: 'https://robinhoodchain.blockscout.com' }
 	}
 });
 
@@ -33,6 +36,21 @@ export const SUPPORTED_CHAINS: readonly Chain[] = [
 	robinhoodChain,
 	anvilLocal
 ] as const;
+
+export function resolveDefaultChainId(raw?: string): number {
+	const parsed = raw ? Number.parseInt(raw.trim(), 10) : Number.NaN;
+	if (Number.isInteger(parsed) && SUPPORTED_CHAINS.some((c) => c.id === parsed)) {
+		return parsed;
+	}
+	return baseSepolia.id;
+}
+
+const envForDefaultChain = (import.meta as ImportMeta & { env?: Record<string, string | undefined> })
+	.env;
+
+export const DEFAULT_CHAIN_ID: number = resolveDefaultChainId(
+	envForDefaultChain?.PUBLIC_DEFAULT_CHAIN_ID
+);
 
 export function getChainById(chainId: number): Chain {
 	const found = SUPPORTED_CHAINS.find((c) => c.id === chainId);
