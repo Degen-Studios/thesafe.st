@@ -166,6 +166,7 @@ test('parses canonical docs/GENESIS_TOKEN_CHARTER.md with all 7 articles, tables
 	assert.match(GENESIS_MD, /\$SAFEST/);
 	assert.match(GENESIS_MD, /Standard.*3 ETH.*12 ETH/);
 	assert.match(GENESIS_MD, /0xB789835b1346554b9704BB82a1AeB013FA67AAE7/);
+	assert.match(GENESIS_MD, /0 ETH.*Pure fair launch/i);
 	assert.match(GENESIS_MD, /never risk-free/i);
 	assert.doesNotMatch(GENESIS_MD, /docs\.google\.com/i);
 });

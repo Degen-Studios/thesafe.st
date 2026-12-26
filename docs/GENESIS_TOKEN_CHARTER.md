@@ -65,7 +65,7 @@ Because v1 enforces separate per-chain supply with no bridging (§8.4), Genesis 
 
 ## Article VI: Pre-Launch Parameter Ratification Checklist
 
-Core token parameters below are ratified; complete the remaining audit and multisig rows before executing Step 7.2 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md):
+All launch parameters below are ratified; only independent external audit sign-off remains before executing Step 7.2 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md):
 
 | Parameter | Recommended Default | Final Ratified Value |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ Core token parameters below are ratified; complete the remaining audit and multi
 | **Hard Lockup (`L1`)** | `7 days` (`604,800` seconds) | **`7 days` (`604,800` seconds)** (Ratified) |
 | **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | **`100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH)** (Ratified) |
 | **Creator Payout Address** | Deterministic `PLATFORM_TREASURY` Safe v1.4.1 (2-of-3, `saltNonce = 8453466301`) | **`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`** (Verified identical across Base `8453` & Robinhood `4663`) |
-| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | `[CONFIRM ETH OR 0 ETH PRIOR TO BROADCAST]` |
+| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | **`0 ETH` (Pure fair launch; zero initial team buy)** (Ratified) |
 | **External Audit Sign-Off** | Completed on `v1.0.0-rc1` (`7b2cb80`) | `[PENDING EXTERNAL AUDIT]` |
 
 ---

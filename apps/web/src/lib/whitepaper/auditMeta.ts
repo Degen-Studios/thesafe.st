@@ -24,8 +24,8 @@ export interface AuditBundleMeta {
 export const AUDIT_BUNDLE_META: AuditBundleMeta = {
 	filename: 'thesafest-audit-v1.0.0-rc1.tar.gz',
 	downloadPath: '/downloads/thesafest-audit-v1.0.0-rc1.tar.gz',
-	sha256: '98639f627bd26438fd8e6841e771253689552ae198a1752fafeda675e944c7b2',
-	bytes: 199286,
+	sha256: '0bfc9c7a740903e53d9fb6da758129631eed750717afe75e648602a6fc65dbe4',
+	bytes: 199252,
 	freezeTag: 'v1.0.0-rc1',
 	freezeCommit: '7b2cb80baeee8fc160b934ec5939d6c387282e8d',
 	shortCommit: '7b2cb80',
