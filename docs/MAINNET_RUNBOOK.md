@@ -299,7 +299,7 @@ cf deploy
    - **Single-chain governance anchor (v1):** Keep platform governance canonically anchored on Base Mainnet (`8453`) in v1 so voting never relies on cross-chain messaging or oracles. Any future sibling deployment on Robinhood Chain (`4663`) or Solana must be recorded via `SiblingRegistry` with clear per-chain scope.
    - **Governance boundary:** TWAB-weighted holders (14-day minimum holding age) govern additive platform surfaces only: ecosystem growth and audit/creator grants (funded from ecosystem/creator ETH inflows, never user token treasuries), candidate chain §8.0 eligibility prioritization, §7.5 SaaS marketing/attestation utility features and holder perks, and opt-in future factory versions. Governance has zero control over any deployed token, curve, sealed LP adapter, FDC, T1 treasury, fee cap, or the buys-never-closed invariant.
    - **Messaging & compliance:** Position the Genesis token around community governance, ecosystem growth, and platform utility. Never market it as risk-free, rug-proof, or a passive profit/dividend instrument.
-   - **Live verification checklist:** Immediately after broadcasting the Genesis launch and initial buy, confirm:
+   - **Live verification checklist:** Immediately after broadcasting the Genesis launch (`0 ETH` initial buy) and first public trade, confirm:
      - Indexer ingests `TokenLaunched` and `BuyExecuted` within 1 polling cycle (`<= 4s`).
      - SSE stream pushes the Genesis launch live to `/`.
      - `/token/8453/<address>` renders all safety badges, `Multicall3` telemetry, wallet lockup buckets, and BaseScan explorer links cleanly.
