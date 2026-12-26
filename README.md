@@ -16,6 +16,7 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 - [scripts/check-live-health.sh](scripts/check-live-health.sh) : Synthetic uptime and readiness probe verifying `/health/ready`, all public frontend routes (`/`, `/launch`, `/whitepaper`, `/genesis`, `/verify`), OpenAPI 3.1 schema (`/api/v1/verify/openapi.json`), and live on-chain RPC verification of the reference Base Sepolia token (`$SSLD`).
 - [scripts/build-audit-bundle.sh](scripts/build-audit-bundle.sh) : Deterministic external-auditor handoff archive builder validating the `v1.0.0-rc1` contract freeze, capturing Foundry sizes/tests/coverage, and producing a SHA-256 verified `.tar.gz` bundle outside the repository.
 - [scripts/check-mainnet-readiness.sh](scripts/check-mainnet-readiness.sh) : Zero-broadcast pre-mainnet launch-readiness scorecard verifying contract freeze, repo hygiene, EIP-170 caps, Foundry tests, live staging health, and optional 2-chain Base (`8453`) / Robinhood (`4663`) CREATE2 parity dry-run.
+- [scripts/predict-treasury-safe.sh](scripts/predict-treasury-safe.sh) : Read-only deterministic Safe v1.4.1 `PLATFORM_TREASURY` predictor verifying identical Safe proxy addresses across canonical `SafeProxyFactory` deployments on Base (`8453`) and Robinhood Chain (`4663`).
 
 ## Live Public Staging Environment
 

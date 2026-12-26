@@ -1,6 +1,6 @@
-# TheSafe.st Genesis Platform Community Token Charter (Draft for Ratification)
+# TheSafe.st Genesis Platform Community Token Charter
 
-> **Status:** Pre-mainnet governance charter draft implementing [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
+> **Status:** Core launch parameters ratified (`2026-12-25`); pending independent external audit sign-off on `v1.0.0-rc1` and final `PLATFORM_TREASURY` Safe multisig confirmation. Implements [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
 > **Compliance Disclosure:** The Genesis SafeSuperToken is **rug-resistant** by verifiable on-chain design and is **never risk-free**. It is designed strictly for community governance, ecosystem growth, and platform utility, never as a risk-free asset or a passive profit-sharing or dividend instrument.
 
 ---
@@ -65,20 +65,20 @@ Because v1 enforces separate per-chain supply with no bridging (§8.4), Genesis 
 
 ## Article VI: Pre-Launch Parameter Ratification Checklist
 
-Complete and ratify every `[CONFIRM]` row before executing Step 7.2 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md):
+Core token parameters below are ratified; complete the remaining audit and multisig rows before executing Step 7.2 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md):
 
 | Parameter | Recommended Default | Final Ratified Value |
 | --- | --- | --- |
-| **Network** | Base Mainnet (`8453`), Token #1 | Base Mainnet (`8453`) |
-| **Token Name** | `[CONFIRM]` (e.g., `TheSafest` / `SafeSuper`) | `[CONFIRM]` |
-| **Token Symbol** | `[CONFIRM]` (e.g., `$SAFEST`) | `[CONFIRM]` |
-| **Graduation Venue** | Uniswap V4 (`0`, primary) | Uniswap V4 |
-| **Curve Preset** | `Standard` (`3 ETH` virtual / `12 ETH` target) or `Deep` (`6 ETH` / `24 ETH`) | `[CONFIRM]` |
-| **Hard Lockup (`L1`)** | `7 days` (`604,800` seconds) | `[CONFIRM]` |
-| **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | `[CONFIRM]` |
-| **Creator Payout Address** | Deterministic `PLATFORM_TREASURY` Safe multisig | `[CONFIRM 0x...]` |
-| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | `[CONFIRM ETH]` |
-| **External Audit Sign-Off** | Completed on `v1.0.0-rc1` (`7b2cb80`) | `[PENDING AUDIT]` |
+| **Network** | Base Mainnet (`8453`), Token #1 | **Base Mainnet (`8453`), Token #1** |
+| **Token Name** | `TheSafest` | **`TheSafest`** (Ratified) |
+| **Token Symbol** | `$SAFEST` | **`$SAFEST`** (Ratified) |
+| **Graduation Venue** | Uniswap V4 (`0`, primary) | **Uniswap V4** (Ratified) |
+| **Curve Preset** | `Standard` (`3 ETH` virtual / `12 ETH` target) | **`Standard` (`3 ETH` virtual / `12 ETH` target)** (Ratified) |
+| **Hard Lockup (`L1`)** | `7 days` (`604,800` seconds) | **`7 days` (`604,800` seconds)** (Ratified) |
+| **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | **`100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH)** (Ratified) |
+| **Creator Payout Address** | Deterministic `PLATFORM_TREASURY` Safe multisig | `[PENDING SAFE MULTISIG 0x...]` |
+| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | `[CONFIRM ETH OR 0 ETH PRIOR TO BROADCAST]` |
+| **External Audit Sign-Off** | Completed on `v1.0.0-rc1` (`7b2cb80`) | `[PENDING EXTERNAL AUDIT]` |
 
 ---
 
