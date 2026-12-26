@@ -9,6 +9,30 @@ export PATH="${HOME}/.foundry/bin:${PATH}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_DIR="${ROOT_DIR}/packages/contracts/deployments"
 
+# Load RPC and explorer key defaults from packages/contracts/.env without overriding caller env vars.
+load_contracts_env_defaults() {
+  local env_file="${ROOT_DIR}/packages/contracts/.env"
+  [ -f "${env_file}" ] || return 0
+  local line key val
+  while IFS= read -r line || [ -n "${line}" ]; do
+    case "${line}" in
+      ''|'#'*) continue ;;
+    esac
+    key="$(printf '%s' "${line%%=*}" | tr -d '[:space:]')"
+    val="${line#*=}"
+    case "${key}" in
+      BASE_MAINNET_RPC_URL|ROBINHOOD_RPC_URL|BASE_SEPOLIA_RPC_URL|BASESCAN_API_KEY)
+        if [ -z "${!key:-}" ]; then
+          val="${val%\"}"; val="${val#\"}"
+          val="${val%\'}"; val="${val#\'}"
+          export "${key}=${val}"
+        fi
+        ;;
+    esac
+  done < "${env_file}"
+}
+load_contracts_env_defaults
+
 CHAIN_ARG="all"
 VERIFY_SOURCES=false
 DRY_RUN=false
@@ -155,7 +179,11 @@ verify_chain_sources() {
       echo "ERROR: set BASESCAN_API_KEY to verify chain ${cid} on BaseScan v2" >&2
       exit 1
     fi
-    verifier_flags=(--etherscan-api-key "${BASESCAN_API_KEY:-<BASESCAN_API_KEY>}")
+    if [ "${DRY_RUN}" = true ]; then
+      verifier_flags=(--etherscan-api-key "<BASESCAN_API_KEY>")
+    else
+      verifier_flags=(--etherscan-api-key "${BASESCAN_API_KEY}")
+    fi
   fi
 
   local factory_args registry_args hook_args

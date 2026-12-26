@@ -15,6 +15,7 @@ import {
 	INITIAL_VIRTUAL_TOKENS_MILLIONS,
 	PROTOCOL_CONSTANTS,
 	resolveDefaultChainId,
+	resolveInitialExplorerChainFilter,
 	robinhoodChain
 } from '../../src/lib/protocol/chains.ts';
 import {
@@ -234,6 +235,9 @@ describe('DEX deep links and explorer helpers', () => {
 		assert.equal(resolveDefaultChainId(''), 84532);
 		assert.equal(resolveDefaultChainId('999999'), 84532);
 		assert.equal(resolveDefaultChainId(undefined), 84532);
+		assert.equal(resolveInitialExplorerChainFilter(84532), 'all');
+		assert.equal(resolveInitialExplorerChainFilter(8453), '8453');
+		assert.equal(resolveInitialExplorerChainFilter(4663), '4663');
 		assert.equal(
 			robinhoodChain.blockExplorers?.default.url,
 			'https://robinhoodchain.blockscout.com'

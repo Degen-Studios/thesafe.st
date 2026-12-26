@@ -10,6 +10,30 @@ export PATH="${HOME}/.foundry/bin:${PATH}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
+# Load non-secret config defaults from packages/contracts/.env without overriding caller env vars.
+load_contracts_env_defaults() {
+  local env_file="${ROOT_DIR}/packages/contracts/.env"
+  [ -f "${env_file}" ] || return 0
+  local line key val
+  while IFS= read -r line || [ -n "${line}" ]; do
+    case "${line}" in
+      ''|'#'*) continue ;;
+    esac
+    key="$(printf '%s' "${line%%=*}" | tr -d '[:space:]')"
+    val="${line#*=}"
+    case "${key}" in
+      PLATFORM_TREASURY|BOOTSTRAPPER|BASE_MAINNET_RPC_URL|ROBINHOOD_RPC_URL|BASESCAN_API_KEY)
+        if [ -z "${!key:-}" ]; then
+          val="${val%\"}"; val="${val#\"}"
+          val="${val%\'}"; val="${val#\'}"
+          export "${key}=${val}"
+        fi
+        ;;
+    esac
+  done < "${env_file}"
+}
+load_contracts_env_defaults
+
 FREEZE_TAG="${FREEZE_TAG:-v1.0.0-rc1}"
 FOUNDRY_DEFAULT_SENDER="0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38"
 BASE_MAINNET_RPC_URL="${BASE_MAINNET_RPC_URL:-https://mainnet.base.org}"
@@ -145,6 +169,10 @@ if [ -z "${BOOTSTRAPPER:-}" ] || ! is_evm_addr "${BOOTSTRAPPER}"; then
 fi
 if [ "$(norm_addr "${BOOTSTRAPPER}")" = "$(norm_addr "${FOUNDRY_DEFAULT_SENDER}")" ]; then
   echo "ERROR: BOOTSTRAPPER cannot be Foundry's default sender (${FOUNDRY_DEFAULT_SENDER})" >&2
+  exit 1
+fi
+if [ "$(norm_addr "${PLATFORM_TREASURY}")" = "$(norm_addr "${BOOTSTRAPPER}")" ]; then
+  echo "ERROR: PLATFORM_TREASURY (${PLATFORM_TREASURY}) matches BOOTSTRAPPER; mainnet treasury must be a Safe multisig, not the deployer EOA." >&2
   exit 1
 fi
 if [ "${MODE}" = "broadcast" ] && [ "${#SIGNER_FLAGS[@]}" -eq 0 ]; then

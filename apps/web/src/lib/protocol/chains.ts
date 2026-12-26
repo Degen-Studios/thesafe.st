@@ -45,6 +45,14 @@ export function resolveDefaultChainId(raw?: string): number {
 	return baseSepolia.id;
 }
 
+/**
+ * Keeps Base Sepolia staging test tokens out of the default mainnet Explorer view
+ * once PUBLIC_DEFAULT_CHAIN_ID is switched to Base (8453) or Robinhood Chain (4663).
+ */
+export function resolveInitialExplorerChainFilter(defaultChainId: number): string {
+	return defaultChainId === baseSepolia.id ? 'all' : String(defaultChainId);
+}
+
 const envForDefaultChain = (import.meta as ImportMeta & { env?: Record<string, string | undefined> })
 	.env;
 

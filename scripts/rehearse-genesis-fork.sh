@@ -13,6 +13,22 @@ export PATH="${HOME}/.foundry/bin:${PATH}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
+if [ -z "${BASE_MAINNET_RPC_URL:-}" ] && [ -f "${ROOT_DIR}/packages/contracts/.env" ]; then
+  while IFS= read -r line || [ -n "${line}" ]; do
+    case "${line}" in
+      BASE_MAINNET_RPC_URL=*)
+        val="${line#*=}"
+        val="${val%\"}"; val="${val#\"}"
+        val="${val%\'}"; val="${val#\'}"
+        if [ -n "${val}" ]; then
+          export BASE_MAINNET_RPC_URL="${val}"
+        fi
+        break
+        ;;
+    esac
+  done < "${ROOT_DIR}/packages/contracts/.env"
+fi
+
 BASE_MAINNET_RPC_URL="${BASE_MAINNET_RPC_URL:-https://mainnet.base.org}"
 
 # Canonical Base Mainnet Safe v1.4.1 singletons
@@ -72,10 +88,11 @@ assert_eq_str() {
 ANVIL_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
 FORK_RPC="http://127.0.0.1:${ANVIL_PORT}"
 
+REDACTED_UPSTREAM_RPC="$(printf '%s' "${BASE_MAINNET_RPC_URL}" | sed -E 's|^([^:/]+://)([^/@]+@)?([^/?#]+).*|\1\3|')"
 echo "================================================================="
 echo "  TheSafe.st Zero-Gas Base Mainnet (8453) Genesis Fork Rehearsal"
 echo "================================================================="
-echo "Upstream RPC : ${BASE_MAINNET_RPC_URL}"
+echo "Upstream RPC : ${REDACTED_UPSTREAM_RPC}"
 echo "Local Fork   : ${FORK_RPC} (ephemeral, zero real ETH spent)"
 
 anvil \
