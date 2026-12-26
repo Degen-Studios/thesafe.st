@@ -196,6 +196,8 @@
 				<div class="flex items-center gap-3 font-mono">
 					<a href="/whitepaper" class="text-primary hover:underline">Whitepaper</a>
 					<span class="text-base-content/30">|</span>
+					<a href="/audit" class="text-primary hover:underline">Audit</a>
+					<span class="text-base-content/30">|</span>
 					<a href="/verify" class="text-primary hover:underline">Verify</a>
 					<span class="text-base-content/30">|</span>
 					<a href="/launch" class="text-primary hover:underline">Launch &rarr;</a>

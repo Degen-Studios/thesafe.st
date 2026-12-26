@@ -1,10 +1,12 @@
 // apps/web/tests/unit/whitepaper.test.ts
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { AUDIT_BUNDLE_META } from '../../src/lib/whitepaper/auditMeta.ts';
 import {
 	isSafeUrl,
 	parseInline,
@@ -18,6 +20,9 @@ const WHITEPAPER_PATH = resolve(HERE, '../../../../docs/WHITEPAPER.md');
 const WHITEPAPER_MD = readFileSync(WHITEPAPER_PATH, 'utf8');
 const GENESIS_PATH = resolve(HERE, '../../../../docs/GENESIS_TOKEN_CHARTER.md');
 const GENESIS_MD = readFileSync(GENESIS_PATH, 'utf8');
+const AUDIT_SCOPE_PATH = resolve(HERE, '../../../../docs/AUDIT_SCOPE.md');
+const AUDIT_SCOPE_MD = readFileSync(AUDIT_SCOPE_PATH, 'utf8');
+const AUDIT_TARBALL_PATH = resolve(HERE, '../../static', AUDIT_BUNDLE_META.downloadPath.slice(1));
 
 function collectTokens(tokens: InlineToken[], out: InlineToken[] = []): InlineToken[] {
 	for (const token of tokens) {
@@ -163,4 +168,28 @@ test('parses canonical docs/GENESIS_TOKEN_CHARTER.md with all 7 articles, tables
 	assert.match(GENESIS_MD, /0xCc7bE9fD383e6D6f1B46ff3Ec2d4925988a7a18B/);
 	assert.match(GENESIS_MD, /never risk-free/i);
 	assert.doesNotMatch(GENESIS_MD, /docs\.google\.com/i);
+});
+
+test('parses docs/AUDIT_SCOPE.md and verifies public review tarball matches AUDIT_BUNDLE_META SHA-256', () => {
+	const doc = parseWhitepaperMarkdown(AUDIT_SCOPE_MD);
+
+	assert.match(doc.title, /Security Audit Scope/i);
+	for (let n = 1; n <= 8; n++) {
+		assert.ok(doc.sections.has(String(n)), `expected section ${n} in docs/AUDIT_SCOPE.md`);
+	}
+
+	const tables = doc.blocks.filter((b) => b.kind === 'table');
+	assert.ok(tables.length >= 4, `expected >= 4 tables in AUDIT_SCOPE.md, got ${tables.length}`);
+	const codeBlocks = doc.blocks.filter(
+		(b): b is Extract<BlockNode, { kind: 'code' }> => b.kind === 'code'
+	);
+	assert.ok(codeBlocks.length >= 2, 'expected shell reproduction code blocks in AUDIT_SCOPE.md');
+	assert.match(AUDIT_SCOPE_MD, /never risk-free/i);
+	assert.doesNotMatch(AUDIT_SCOPE_MD, /docs\.google\.com/i);
+
+	// Verify static download artifact exists and matches published SHA-256 and byte length
+	const tarball = readFileSync(AUDIT_TARBALL_PATH);
+	const actualSha = createHash('sha256').update(tarball).digest('hex');
+	assert.equal(tarball.byteLength, AUDIT_BUNDLE_META.bytes);
+	assert.equal(actualSha, AUDIT_BUNDLE_META.sha256);
 });

@@ -62,6 +62,14 @@
 					Verify
 				</a>
 				<a
+					href="/audit"
+					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/audit')
+						? 'bg-base-300 text-primary'
+						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
+				>
+					Audit
+				</a>
+				<a
 					href="/whitepaper"
 					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/whitepaper')
 						? 'bg-base-300 text-primary'

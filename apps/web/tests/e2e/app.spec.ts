@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { encodeErrorResult } from 'viem';
 
 import { ABIS } from '../../src/lib/protocol/abis.ts';
+import { AUDIT_BUNDLE_META } from '../../src/lib/whitepaper/auditMeta.ts';
 
 const MOCK_WALLET = '0x1111111111111111111111111111111111111111';
 const PREGRAD_TOKEN = '0x2222222222222222222222222222222222222222';
@@ -880,6 +881,30 @@ test('standalone /genesis charter page renders all 7 articles and tables cleanly
 	expect(pageErrors).toEqual([]);
 });
 
+test('standalone /audit security review portal renders scope, honest status, download link, and SHA-256', async ({
+	page
+}) => {
+	const pageErrors: Error[] = [];
+	page.on('pageerror', (err) => pageErrors.push(err));
+	await installMockApiAndWallet(page);
+
+	await page.goto('/audit');
+	await expect(page.getByTestId('audit-hero')).toContainText('OPEN SECURITY REVIEW');
+	await expect(page.getByTestId('audit-hero')).toContainText(
+		'SELF-AUDITED · SEEKING INDEPENDENT REVIEW'
+	);
+	await expect(page.getByTestId('audit-download-cta')).toHaveAttribute(
+		'href',
+		AUDIT_BUNDLE_META.downloadPath
+	);
+	await expect(page.getByTestId('audit-sha256')).toHaveText(AUDIT_BUNDLE_META.sha256);
+	await expect(page.getByTestId('audit-toc')).toContainText('Pre-Audit Security Findings');
+	await expect(page.getByTestId('audit-article')).toContainText('F-01');
+	await expect(page.getByTestId('audit-article')).toContainText('forge test --no-match-path');
+	expect(await page.locator('a[href*="docs.google.com"]').count()).toBe(0);
+	expect(pageErrors).toEqual([]);
+});
+
 test('mobile viewport has zero horizontal overflow, keyboard focus works, and 404 renders branded page', async ({
 	page
 }) => {
@@ -891,6 +916,7 @@ test('mobile viewport has zero horizontal overflow, keyboard focus works, and 40
 		'/launch',
 		'/verify',
 		`/verify?address=${GRAD_TOKEN}&chain=84532`,
+		'/audit',
 		'/whitepaper',
 		'/genesis',
 		`/token/84532/${GRAD_TOKEN}`
