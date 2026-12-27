@@ -1,6 +1,6 @@
 # TheSafe.st Genesis Platform Community Token Charter
 
-> **Status:** All launch parameters and deterministic `PLATFORM_TREASURY` Safe (`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`, 2-of-3 cross-wallet Safe v1.4.1) ratified (`2026-12-26`). Launching as **v1 Open Beta** (self-audited, Slither + `forge lint` + 5,000-run fuzz / 512x100 stateful invariants clean; independent external audit pending and designated Priority #1 for early Safe inflows). Implements [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
+> **Status:** **LIVE ON BASE MAINNET (`8453`)** (`2026-12-26`, block `75717204`, tx [`0x017697e6...56f43ac`](https://basescan.org/tx/0x017697e680e5cddf15411156f30e644cb485af118d2f8df2c3d11bf3656f43ac)). Genesis SafeSuperToken (`TheSafest` / `$SAFEST`) is deployed at [`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`](https://basescan.org/address/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D#code) with creator inflows bound to the deterministic 2-of-3 Safe v1.4.1 `PLATFORM_TREASURY` (`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`). Live as **v1 Open Beta** (self-audited, Slither + `forge lint` + 5,000-run fuzz / 512x100 stateful invariants clean; independent external audit pending and designated Priority #1 for early Safe inflows). Implements [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
 > **Compliance Disclosure:** The Genesis SafeSuperToken is **rug-resistant** by verifiable on-chain design and is **never risk-free**. It is designed strictly for community governance, ecosystem growth, and platform utility, never as a risk-free asset or a passive profit-sharing or dividend instrument.
 
 ---
@@ -63,22 +63,35 @@ Because v1 enforces separate per-chain supply with no bridging (§8.4), Genesis 
 
 ---
 
-## Article VI: Pre-Launch Parameter Ratification Checklist
+## Article VI: Live Mainnet Launch Record & Ratified Parameters
 
-All launch parameters below are ratified for **v1 Open Beta** (self-audited, static analysis & deep invariant fuzzing clean; independent external audit pending as Priority #1 for Safe inflows):
+All launch parameters below are ratified and deployed live on **Base Mainnet (`8453`)** for **v1 Open Beta** (self-audited, static analysis & deep invariant fuzzing clean; independent external audit pending as Priority #1 for Safe inflows):
 
-| Parameter | Recommended Default | Final Ratified Value |
+| Parameter | Recommended Default | Deployed Mainnet Value (`8453`) |
 | --- | --- | --- |
-| **Network** | Base Mainnet (`8453`), Token #1 | **Base Mainnet (`8453`), Token #1** |
-| **Token Name** | `TheSafest` | **`TheSafest`** (Ratified) |
-| **Token Symbol** | `$SAFEST` | **`$SAFEST`** (Ratified) |
-| **Graduation Venue** | Uniswap V4 (`0`, primary) | **Uniswap V4** (Ratified) |
-| **Curve Preset** | `Standard` (`3 ETH` virtual / `12 ETH` target) | **`Standard` (`3 ETH` virtual / `12 ETH` target)** (Ratified) |
-| **Hard Lockup (`L1`)** | `7 days` (`604,800` seconds) | **`7 days` (`604,800` seconds)** (Ratified) |
-| **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | **`100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH)** (Ratified) |
+| **Network** | Base Mainnet (`8453`), Token #1 | **Base Mainnet (`8453`), Token #1** (Block `75717204`) |
+| **Genesis Token (`SafeSuperToken`)** | Deployed via canonical `TokenFactory` (`0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1`) | **[`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`](https://basescan.org/address/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D#code)** |
+| **Launch Transaction** | Pure fair launch via `TokenFactory.launchToken` | **[`0x017697e680e5cddf15411156f30e644cb485af118d2f8df2c3d11bf3656f43ac`](https://basescan.org/tx/0x017697e680e5cddf15411156f30e644cb485af118d2f8df2c3d11bf3656f43ac)** |
+| **Launch ID** | Deterministic `keccak256(deployer, nonce, name, symbol)` | `0xac7ec124985f65fe915e7566d1eb07f3bbbb508c5827b19f5e0039380c2c3ce6` |
+| **Token Name** | `TheSafest` | **`TheSafest`** (Live) |
+| **Token Symbol** | `$SAFEST` | **`$SAFEST`** (Live) |
+| **Graduation Venue** | Uniswap V4 (`0`, primary) | **Uniswap V4** (Live) |
+| **Curve Preset** | `Standard` (`3 ETH` virtual / `12 ETH` target) | **`Standard` (`3 ETH` virtual / `12 ETH` target)** (Live) |
+| **Hard Lockup (`L1`)** | `7 days` (`604,800` seconds) | **`7 days` (`604,800` seconds)** (Live) |
+| **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | **`100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH)** (Live) |
 | **Creator Payout Address** | Deterministic `PLATFORM_TREASURY` Safe v1.4.1 (2-of-3, `saltNonce = 8453466301`) | **`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`** (Verified identical across Base `8453` & Robinhood `4663`) |
-| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | **`0 ETH` (Pure fair launch; zero initial team buy)** (Ratified) |
+| **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | **`0 ETH` (Pure fair launch; zero initial team buy)** (Verified on-chain) |
 | **External Audit Status** | Independent third-party review on `v1.0.0-rc1` (`7b2cb80`) | **v1 Open Beta (External Audit Pending; Priority #1 for Safe ETH inflows; open review live at `/audit`)** |
+
+### Live 7-Contract Genesis Suite (Base Mainnet `8453`)
+
+- `SafeSuperToken ($SAFEST)`: [`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`](https://basescan.org/address/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D#code)
+- `BondingCurve`: [`0x17fBBF87B6025f002e45c524704878Fb84863ee6`](https://basescan.org/address/0x17fBBF87B6025f002e45c524704878Fb84863ee6#code)
+- `UniswapV4Adapter`: [`0x50b20A8a64ae744E0a163044B4ECC064DD3d3A72`](https://basescan.org/address/0x50b20A8a64ae744E0a163044B4ECC064DD3d3A72#code)
+- `FeeDisbursementContract`: [`0x7Bc7A3240109ad4e71773A3A06Ba37e8C364de56`](https://basescan.org/address/0x7Bc7A3240109ad4e71773A3A06Ba37e8C364de56#code)
+- `AutonomousTreasury`: [`0x17A31a2222E586b8783E433C076742DaB12AA7a0`](https://basescan.org/address/0x17A31a2222E586b8783E433C076742DaB12AA7a0#code)
+- `BoostVault`: [`0xe37d422f2047f510B8BeDaC45F9133026F4AC462`](https://basescan.org/address/0xe37d422f2047f510B8BeDaC45F9133026F4AC462#code)
+- `CTOGovernor`: [`0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8`](https://basescan.org/address/0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8#code)
 
 ---
 
@@ -86,4 +99,4 @@ All launch parameters below are ratified for **v1 Open Beta** (self-audited, sta
 
 - **Not Risk-Free:** Market price can fall to zero; liquidity can become thin; smart-contract and L2 sequencer risks remain even after independent audit.
 - **No Passive Profit Promise:** Holding the Genesis token does not grant ownership equity, revenue dividends, or guaranteed returns. Platform fees sustain infrastructure, sealed liquidity, and autonomous token mechanics as coded on-chain.
-- **Public Verification:** Immediately upon deployment, the Genesis token address will be verifiable strictly from on-chain state at `https://thesafe.st/verify` and `GET https://api.thesafe.st/api/v1/verify/8453/<genesis_address>`.
+- **Public Verification:** The live Genesis `$SAFEST` contract is verifiable strictly from on-chain RPC state at [https://thesafe.st/verify?chain=8453&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D](https://thesafe.st/verify?chain=8453&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D), `GET https://api.thesafe.st/api/v1/verify/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`, and on the live token dashboard at [https://thesafe.st/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D](https://thesafe.st/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D).

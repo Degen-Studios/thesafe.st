@@ -164,6 +164,7 @@ test('parses canonical docs/GENESIS_TOKEN_CHARTER.md with all 7 articles, tables
 	const tables = doc.blocks.filter((b) => b.kind === 'table');
 	assert.equal(tables.length, 2, 'expected governance scope and pre-launch checklist tables');
 	assert.match(GENESIS_MD, /\$SAFEST/);
+	assert.match(GENESIS_MD, /0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D/);
 	assert.match(GENESIS_MD, /Standard.*3 ETH.*12 ETH/);
 	assert.match(GENESIS_MD, /0xB789835b1346554b9704BB82a1AeB013FA67AAE7/);
 	assert.match(GENESIS_MD, /0 ETH.*Pure fair launch/i);

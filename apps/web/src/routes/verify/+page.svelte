@@ -19,6 +19,7 @@
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
 
+	const GENESIS_MAINNET_TOKEN = '0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D';
 	const EXAMPLE_VERIFIED_TOKEN = '0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE';
 	const EXAMPLE_UNOFFICIAL_TOKEN = '0x000000000000000000000000000000000000dEaD';
 
@@ -61,7 +62,7 @@
 
 	let activeApiUrl = $derived.by(() => {
 		const trimmed = addressInput.trim();
-		const addr = isAddress(trimmed) ? trimmed : EXAMPLE_VERIFIED_TOKEN;
+		const addr = isAddress(trimmed) ? trimmed : GENESIS_MAINNET_TOKEN;
 		const base = API_BASE_URL.replace(/\/$/, '');
 		return selectedChain === 'all'
 			? `${base}/api/v1/verify/${addr}`
@@ -277,7 +278,7 @@
 				type="text"
 				class="input input-sm input-bordered mt-1.5 w-full bg-base-200 font-mono text-xs"
 				bind:value={addressInput}
-				placeholder="0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE"
+				placeholder="0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
 				autocomplete="off"
 				spellcheck="false"
 			/>
@@ -312,22 +313,30 @@
 			<span class="font-mono text-[11px] text-base-content/60">Quick checks:</span>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs border border-primary/40 font-mono text-[11px] text-primary"
-				onclick={() => runPreset(EXAMPLE_VERIFIED_TOKEN, '84532')}
+				class="btn btn-ghost btn-xs border border-primary/50 bg-primary/10 font-mono text-[11px] font-semibold text-primary"
+				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '8453')}
 			>
-				Verified $SSLD (Base Sepolia)
+				Genesis $SAFEST (Base Mainnet)
 			</button>
 			<button
 				type="button"
 				class="btn btn-ghost btn-xs border border-base-300 font-mono text-[11px]"
-				onclick={() => runPreset(EXAMPLE_VERIFIED_TOKEN, 'all')}
+				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, 'all')}
 			>
-				Cross-Chain Scan ($SSLD)
+				Cross-Chain Scan ($SAFEST)
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs border border-base-300 font-mono text-[11px] text-base-content/80"
+				onclick={() => runPreset(EXAMPLE_VERIFIED_TOKEN, '84532')}
+			>
+				Staging $SSLD (Base Sepolia)
 			</button>
 			<button
 				type="button"
 				class="btn btn-ghost btn-xs border border-error/40 font-mono text-[11px] text-error"
-				onclick={() => runPreset(EXAMPLE_UNOFFICIAL_TOKEN, '84532')}
+				onclick={() =>
+					runPreset(EXAMPLE_UNOFFICIAL_TOKEN, selectedChain === 'all' ? '8453' : selectedChain)}
 			>
 				Unofficial Address (0x...dEaD)
 			</button>

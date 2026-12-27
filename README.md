@@ -13,7 +13,7 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
 - [fly.toml](fly.toml) : Fly.io deployment manifest for the always-on `safest-api` Rust indexer and HTTP/SSE service (`shared-cpu-1x`, 256MB, `iad`).
 - [scripts/check-hygiene.sh](scripts/check-hygiene.sh) : Mechanical CI ratchet enforcing the 750-line file cap, line-1 workspace path headers, prose punctuation rules, and rug-resistant compliance wording.
-- [scripts/check-live-health.sh](scripts/check-live-health.sh) : Synthetic uptime and readiness probe verifying `/health/ready`, all public frontend routes (`/`, `/launch`, `/whitepaper`, `/genesis`, `/audit`, `/verify`), the public security review archive (`/downloads/thesafest-audit-v1.0.0-rc1.tar.gz`), OpenAPI 3.1 schema (`/api/v1/verify/openapi.json`), and live on-chain RPC verification of the reference Base Sepolia token (`$SSLD`).
+- [scripts/check-live-health.sh](scripts/check-live-health.sh) : Synthetic uptime and readiness probe verifying `/health/ready`, all public frontend routes (`/`, `/launch`, `/whitepaper`, `/genesis`, `/audit`, `/verify`, and the live Genesis `$SAFEST` dashboard), the public security review archive (`/downloads/thesafest-audit-v1.0.0-rc1.tar.gz`), OpenAPI 3.1 schema (`/api/v1/verify/openapi.json`), and live on-chain RPC verification of both Genesis `$SAFEST` on Base Mainnet (`8453`) and reference `$SSLD` on Base Sepolia (`84532`).
 - [scripts/build-audit-bundle.sh](scripts/build-audit-bundle.sh) : Deterministic auditor handoff archive builder validating the `v1.0.0-rc1` contract freeze, capturing Foundry sizes/tests/coverage, and producing a SHA-256 verified `.tar.gz` bundle outside the repository (supports `--public` mode to omit internal runbook EOAs, strip personal preview URLs and tar usernames, and enforce a privacy gate for public download).
 - [scripts/check-mainnet-readiness.sh](scripts/check-mainnet-readiness.sh) : Zero-broadcast pre-mainnet launch-readiness scorecard verifying contract freeze, repo hygiene, EIP-170 caps, Foundry tests, live staging health, and optional 2-chain Base (`8453`) / Robinhood (`4663`) CREATE2 parity dry-run.
 - [scripts/predict-treasury-safe.sh](scripts/predict-treasury-safe.sh) : Read-only deterministic Safe v1.4.1 `PLATFORM_TREASURY` predictor verifying identical Safe proxy addresses across canonical `SafeProxyFactory` deployments on Base (`8453`) and Robinhood Chain (`4663`).
@@ -46,6 +46,21 @@ All 8 frozen `v1.0.0-rc1` protocol singletons are deployed live with byte-for-by
 | `TreasuryDeployer` | `0xe35e55283005a49A709623C0b1888CDb17642BB2` | [BaseScan](https://basescan.org/address/0xe35e55283005a49A709623C0b1888CDb17642BB2#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xe35e55283005a49A709623C0b1888CDb17642BB2#code) |
 | `GovernanceDeployer` | `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2` | [BaseScan](https://basescan.org/address/0xB842D7441063799bCA60B84D19bbdAF031E7EeE2#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xB842D7441063799bCA60B84D19bbdAF031E7EeE2#code) |
 | `PLATFORM_TREASURY` (Safe v1.4.1, 2-of-3) | `0xB789835b1346554b9704BB82a1AeB013FA67AAE7` | [BaseScan](https://basescan.org/address/0xB789835b1346554b9704BB82a1AeB013FA67AAE7) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xB789835b1346554b9704BB82a1AeB013FA67AAE7) |
+
+### Genesis Token #1: `TheSafest` (`$SAFEST`, Base Mainnet `8453`)
+
+Launched as Token #1 on **Base Mainnet (`8453`, block `75717204`, tx [`0x017697e6...56f43ac`](https://basescan.org/tx/0x017697e680e5cddf15411156f30e644cb485af118d2f8df2c3d11bf3656f43ac))** with a `0 ETH` pure fair launch (`Standard` 3 ETH / 12 ETH Uniswap V4 curve, 7-day lockup, 1% / 1% ETH creator fees routed directly to `PLATFORM_TREASURY` Safe `0xB789835b1346554b9704BB82a1AeB013FA67AAE7`):
+
+- **Live Dashboard:** [https://thesafe.st/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D](https://thesafe.st/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D)
+- **Live On-Chain Verifier:** [https://thesafe.st/verify?chain=8453&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D](https://thesafe.st/verify?chain=8453&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D) (`GET https://api.thesafe.st/api/v1/verify/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`)
+- **Verified 7-Contract Suite (BaseScan + Sourcify):**
+  - `SafeSuperToken`: [`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`](https://basescan.org/address/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D#code)
+  - `BondingCurve`: [`0x17fBBF87B6025f002e45c524704878Fb84863ee6`](https://basescan.org/address/0x17fBBF87B6025f002e45c524704878Fb84863ee6#code)
+  - `UniswapV4Adapter`: [`0x50b20A8a64ae744E0a163044B4ECC064DD3d3A72`](https://basescan.org/address/0x50b20A8a64ae744E0a163044B4ECC064DD3d3A72#code)
+  - `FeeDisbursementContract`: [`0x7Bc7A3240109ad4e71773A3A06Ba37e8C364de56`](https://basescan.org/address/0x7Bc7A3240109ad4e71773A3A06Ba37e8C364de56#code)
+  - `AutonomousTreasury`: [`0x17A31a2222E586b8783E433C076742DaB12AA7a0`](https://basescan.org/address/0x17A31a2222E586b8783E433C076742DaB12AA7a0#code)
+  - `BoostVault`: [`0xe37d422f2047f510B8BeDaC45F9133026F4AC462`](https://basescan.org/address/0xe37d422f2047f510B8BeDaC45F9133026F4AC462#code)
+  - `CTOGovernor`: [`0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8`](https://basescan.org/address/0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8#code)
 
 ## Live Verified Staging Deployment: Base Sepolia (`84532`, `v1.0.0-rc1`)
 

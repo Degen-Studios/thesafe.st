@@ -57,11 +57,23 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2.5 print:hidden">
-				<a href="/whitepaper#7-6-genesis-platform-community-token-added-2026-12-25" class="btn btn-primary btn-sm font-semibold">
-					Read Whitepaper §7.6
+				<a
+					href="/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
+					class="btn btn-primary btn-sm font-semibold"
+				>
+					Live $SAFEST Dashboard
 				</a>
-				<a href="/verify" class="btn btn-outline btn-sm border-base-300 font-mono text-xs">
-					Public Verifier
+				<a
+					href="/verify?chain=8453&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
+					class="btn btn-outline btn-sm border-primary/40 font-mono text-xs text-primary"
+				>
+					Verify On-Chain
+				</a>
+				<a
+					href="/whitepaper#7-6-genesis-platform-community-token-added-2026-12-25"
+					class="btn btn-outline btn-sm border-base-300 font-mono text-xs"
+				>
+					Whitepaper §7.6
 				</a>
 				<button
 					type="button"
