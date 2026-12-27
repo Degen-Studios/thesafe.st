@@ -30,12 +30,22 @@ export const anvilLocal = defineChain({
 	}
 });
 
+export const MAINNET_CHAINS: readonly Chain[] = [base, robinhoodChain] as const;
+
 export const SUPPORTED_CHAINS: readonly Chain[] = [
 	base,
 	robinhoodChain,
 	baseSepolia,
 	anvilLocal
 ] as const;
+
+export function getSelectableChains(defaultChainId: number): readonly Chain[] {
+	if (MAINNET_CHAINS.some((c) => c.id === defaultChainId)) {
+		return MAINNET_CHAINS;
+	}
+	const active = SUPPORTED_CHAINS.find((c) => c.id === defaultChainId);
+	return active ? [...MAINNET_CHAINS, active] : MAINNET_CHAINS;
+}
 
 export function resolveDefaultChainId(raw?: string): number {
 	const parsed = raw ? Number.parseInt(raw.trim(), 10) : Number.NaN;
@@ -59,6 +69,8 @@ const envForDefaultChain = (import.meta as ImportMeta & { env?: Record<string, s
 export const DEFAULT_CHAIN_ID: number = resolveDefaultChainId(
 	envForDefaultChain?.PUBLIC_DEFAULT_CHAIN_ID
 );
+
+export const SELECTABLE_CHAINS: readonly Chain[] = getSelectableChains(DEFAULT_CHAIN_ID);
 
 export function getChainById(chainId: number): Chain {
 	const found = SUPPORTED_CHAINS.find((c) => c.id === chainId);

@@ -16,28 +16,22 @@
 		DEFAULT_CHAIN_ID,
 		formatEth,
 		formatToken,
+		SELECTABLE_CHAINS,
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
 
 	const GENESIS_MAINNET_TOKEN = '0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D';
-	const EXAMPLE_VERIFIED_TOKEN = '0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE';
 	const EXAMPLE_UNOFFICIAL_TOKEN = '0x000000000000000000000000000000000000dEaD';
 
+	const selectableChainIds = new Set(SELECTABLE_CHAINS.map((c) => c.id));
+
 	const CHAIN_OPTIONS = [
-		{ value: 'all', label: 'All Configured Chains (Cross-Chain)' },
-		{
-			value: '8453',
-			label: `Base Mainnet (8453) (${DEPLOYED_MANIFESTS[8453] ? 'Live' : 'Pre-Launch'})`
-		},
-		{
-			value: '4663',
-			label: `Robinhood Chain (4663) (${DEPLOYED_MANIFESTS[4663] ? 'Live' : 'Pre-Launch'})`
-		},
-		{
-			value: '84532',
-			label: `Base Sepolia (84532) (${DEPLOYED_MANIFESTS[84532] ? 'Live Staging' : 'Pre-Launch'})`
-		}
-	] as const;
+		{ value: 'all', label: 'All Mainnet Chains (Cross-Chain)' },
+		...SELECTABLE_CHAINS.map((chain) => ({
+			value: String(chain.id),
+			label: `${chain.name} (${chain.id}) (${DEPLOYED_MANIFESTS[chain.id] ? 'Live' : 'Pre-Launch'})`
+		}))
+	];
 
 	let addressInput = $state('');
 	let selectedChain = $state<string>(String(DEFAULT_CHAIN_ID));
@@ -48,15 +42,29 @@
 	let focusedChainId = $state<number | null>(null);
 	let copiedKey = $state<string | null>(null);
 
+	let visibleCrossResults = $derived.by(() => {
+		if (!crossResult) return [];
+		const filtered = crossResult.results.filter((r) => selectableChainIds.has(r.chainId));
+		return filtered.length > 0 ? filtered : crossResult.results;
+	});
+
+	let visibleCrossVerifiedCount = $derived(
+		visibleCrossResults.filter((r) => r.verified).length
+	);
+
 	let activeResult = $derived.by<ChainVerifyResponse | null>(() => {
 		if (singleResult) return singleResult;
 		if (!crossResult) return null;
 		if (focusedChainId !== null) {
-			const match = crossResult.results.find((r) => r.chainId === focusedChainId);
+			const match = visibleCrossResults.find((r) => r.chainId === focusedChainId);
 			if (match) return match;
 		}
-		return crossResult.results.find((r) => r.verified) ?? crossResult.results[0] ?? null;
+		return visibleCrossResults.find((r) => r.verified) ?? visibleCrossResults[0] ?? null;
 	});
+
+	let visibleSiblings = $derived(
+		(activeResult?.siblings ?? []).filter((sib) => selectableChainIds.has(sib.chainId))
+	);
 
 	let rawPayload = $derived<unknown>(singleResult ?? crossResult);
 
@@ -316,7 +324,14 @@
 				class="btn btn-ghost btn-xs border border-primary/50 bg-primary/10 font-mono text-[11px] font-semibold text-primary"
 				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '8453')}
 			>
-				Genesis $SAFEST (Base Mainnet)
+				Genesis $SAFEST (Base)
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs border border-primary/40 font-mono text-[11px] text-primary"
+				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '4663')}
+			>
+				Genesis $SAFEST (Robinhood)
 			</button>
 			<button
 				type="button"
@@ -324,13 +339,6 @@
 				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, 'all')}
 			>
 				Cross-Chain Scan ($SAFEST)
-			</button>
-			<button
-				type="button"
-				class="btn btn-ghost btn-xs border border-base-300 font-mono text-[11px] text-base-content/80"
-				onclick={() => runPreset(EXAMPLE_VERIFIED_TOKEN, '84532')}
-			>
-				Staging $SSLD (Base Sepolia)
 			</button>
 			<button
 				type="button"
@@ -369,18 +377,18 @@
 				</p>
 			</div>
 			<span
-				class="badge font-mono text-xs font-semibold {crossResult.verifiedOnAnyChain
+				class="badge font-mono text-xs font-semibold {visibleCrossVerifiedCount > 0
 					? 'badge-primary'
 					: 'badge-error'}"
 			>
-				{crossResult.verifiedOnAnyChain
-					? `VERIFIED ON ${crossResult.verifiedChains.length} CHAIN(S)`
+				{visibleCrossVerifiedCount > 0
+					? `VERIFIED ON ${visibleCrossVerifiedCount} CHAIN(S)`
 					: 'NOT REGISTERED ON ANY CHAIN'}
 			</span>
 		</div>
 
-		<div class="mt-4 grid gap-3 sm:grid-cols-3">
-			{#each crossResult.results as item (item.chainId)}
+		<div class="mt-4 grid gap-3 sm:grid-cols-2">
+			{#each visibleCrossResults as item (item.chainId)}
 				<button
 					type="button"
 					class="min-w-0 rounded-xl border p-3.5 text-left transition {activeResult?.chainId ===
@@ -423,7 +431,7 @@
 
 <!-- Primary Chain Verification Verdict & Invariant Proofs -->
 {#if activeResult}
-	{@const meta = verdictMeta(activeResult)}
+	{const meta = $derived(verdictMeta(activeResult))}
 	<section
 		class="mt-6 rounded-2xl border p-5 sm:p-6 {meta.borderClass} {meta.bgClass}"
 		data-testid="verify-verdict-card"
@@ -484,8 +492,8 @@
 	</section>
 
 	{#if activeResult.invariants && activeResult.launch}
-		{@const inv = activeResult.invariants}
-		{@const suite = activeResult.launch}
+		{const inv = $derived(activeResult.invariants)}
+		{const suite = $derived(activeResult.launch)}
 
 		<!-- On-Chain Safety Invariants Grid -->
 		<section class="mt-6 rounded-2xl border border-base-300 bg-base-200 p-5">
@@ -628,11 +636,11 @@
 		</section>
 	{/if}
 
-	{#if activeResult.siblings.length > 0}
+	{#if visibleSiblings.length > 0}
 		<section class="mt-6 rounded-2xl border border-base-300 bg-base-200 p-5">
 			<h3 class="text-base font-bold text-base-content">Other Deployed EVM Chains</h3>
 			<div class="mt-3 grid gap-3 sm:grid-cols-2">
-				{#each activeResult.siblings as sib (sib.chainId)}
+				{#each visibleSiblings as sib (sib.chainId)}
 					<div class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 p-3 font-mono text-xs">
 						<div>
 							<div class="font-semibold text-base-content">{sib.chainName} ({sib.chainId})</div>

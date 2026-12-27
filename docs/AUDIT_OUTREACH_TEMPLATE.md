@@ -13,13 +13,13 @@
 | **Release Status** | Self-audited, static analysis & deep invariant fuzzed; seeking independent external security review / audit |
 | **Freeze Tag & Commit** | `v1.0.0-rc1` (annotated tag on commit `7b2cb80`; zero contract drift) |
 | **Target Networks** | Base Mainnet (`8453`, V4 primary + V2 fallback) and Robinhood Chain (`4663`, V4): **Live Open Beta** with identical CREATE2 singletons (`TokenFactory` `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1`, `SiblingRegistry` `0x936EF18c1B983689503d39d009CBD50F2b040c8a`, `SafeSuperHook` `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC`) |
-| **Genesis Token #1 (`$SAFEST`)** | Base Mainnet (`8453`): `0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` (all 7 child suite contracts verified on BaseScan & Sourcify; live at https://thesafe.st/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D) |
+| **Genesis Token #1 (`$SAFEST`)** | Base Mainnet (`8453`) & Robinhood Chain (`4663`): `0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` (identical deterministic 7-contract sibling suite across both chains; all 7 child contracts verified on BaseScan/Sourcify & Robinhood Blockscout/Sourcify; live at https://thesafe.st/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D and https://thesafe.st/token/4663/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D) |
 | **Contract Scope** | 16 concrete Solidity `0.8.26` contracts, 7 libraries, 11 interfaces (all under EIP-170 cap) |
 | **Automated Verification** | 49 Foundry tests (5,000 fuzz runs), 8 stateful invariants (512 runs x 100 depth, `~44,000+` actions, 0 breaks), Slither & `forge lint` triaged with 0 confirmed exploitable findings |
 | **Pre-Audit Remediations** | 5 security issues (`F-01` Critical through `F-05` Low) fixed and locked with regression tests before freeze |
 | **Public Audit Portal** | https://thesafe.st/audit |
 | **Public Review Archive** | https://thesafe.st/downloads/thesafest-audit-v1.0.0-rc1.tar.gz |
-| **Archive SHA-256** | `647f14000526a0d83e4699224a208d0b581cc9bf14831cd9cbff2af2288f4ae4` |
+| **Archive SHA-256** | `defd6f3efa9cd450a48cbe22246835d011d1ce34687da2966d875a70e46d37bd` |
 | **Source Repository** | https://gitlab.com/degen-studios/thesafe.st/safe.st |
 | **Responsible Disclosure** | https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new (and https://thesafe.st/.well-known/security.txt) |
 | **Public Treasury Safe** | `0xB789835b1346554b9704BB82a1AeB013FA67AAE7` (2-of-3 Safe v1.4.1 on Base `8453` & Robinhood `4663`; independent audit funding is Priority #1 per Genesis Charter Article II) |
@@ -43,7 +43,7 @@ What makes the codebase interesting to review:
 Everything needed to reproduce and review locally in minutes is public:
 - Audit scope & reproduction guide: https://thesafe.st/audit
 - Frozen v1.0.0-rc1 review archive: https://thesafe.st/downloads/thesafest-audit-v1.0.0-rc1.tar.gz
-- Archive SHA-256: 647f14000526a0d83e4699224a208d0b581cc9bf14831cd9cbff2af2288f4ae4
+- Archive SHA-256: defd6f3efa9cd450a48cbe22246835d011d1ce34687da2966d875a70e46d37bd
 - Source repository: https://gitlab.com/degen-studios/thesafe.st/safe.st
 - Confidential disclosure / issue reporting: https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new
 - Security metadata (RFC 9116): https://thesafe.st/.well-known/security.txt
@@ -68,7 +68,7 @@ Scope: 16 contracts, 7 libs, 49 Foundry tests (5k fuzz runs), 8 stateful invaria
 
 Everything is public and reproducible locally in 2 minutes:
 - Scope & bundle: https://thesafe.st/audit
-- Tarball SHA-256: 647f14000526a0d83e4699224a208d0b581cc9bf14831cd9cbff2af2288f4ae4
+- Tarball SHA-256: defd6f3efa9cd450a48cbe22246835d011d1ce34687da2966d875a70e46d37bd
 - Repo: https://gitlab.com/degen-studios/thesafe.st/safe.st
 - Confidential disclosure: https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new
 
