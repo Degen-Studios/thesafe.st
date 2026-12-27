@@ -1034,3 +1034,30 @@ test('navbar wallet switch names the wallet chain and hides after chainChanged t
 	});
 	await expect(switchButton).toHaveCount(0);
 });
+
+test('buy panel explains unlock timing, buy input modes, and token price impact', async ({ page }) => {
+	await installMockApiAndWallet(page);
+	await page.goto(`/token/84532/${PREGRAD_TOKEN}`);
+	await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
+
+	const hint = page.getByTestId('buy-mode-hint');
+	await expect(hint).toHaveText("Type how much ETH to spend; we estimate the tokens you'll get. Same buy either way.");
+	await page.getByRole('button', { name: 'Receive tokens' }).click();
+	await expect(hint).toHaveText('Type how many tokens you want; we estimate the ETH cost. Same buy either way.');
+	await page.getByRole('button', { name: 'Spend ETH' }).click();
+
+	await page.locator('input[inputmode="decimal"]').first().fill('0.002');
+	await expect(page.getByText('Token price impact', { exact: true })).toBeVisible();
+	await expect(page.getByText('Price Impact', { exact: true })).toHaveCount(0);
+	await expect(page.getByTestId('price-impact-note')).toHaveText("How much this trade moves the token's price, not a fee. Trades that would move it 3% or more are rejected.");
+
+	const unlock = page.getByText(/^Locked for 7 days\./);
+	await expect(unlock).toContainText("After that, your tokens unlock steadily until they are fully unlocked, 3.5 to 7 days later (faster the longer you have held).");
+	await expect(unlock).toContainText('A buy now starts unlocking');
+	await expect(unlock).toContainText('at the latest. Nothing unlocks all at once.');
+
+	const ack = page.getByTestId('first-buy-ack');
+	if (await ack.count()) {
+		await expect(ack).toContainText('I understand tokens I buy are locked for 7 days, then unlock steadily over 3.5 to 7 days.');
+	}
+});

@@ -558,6 +558,9 @@
 						Receive tokens
 					</button>
 				</div>
+				<p class="text-xs text-base-content/65" data-testid="buy-mode-hint">
+					{buyMode === 'token' ? 'Type how many tokens you want; we estimate the ETH cost.' : 'Type how much ETH to spend; we estimate the tokens you\'ll get.'} Same buy either way.
+				</p>
 			{/if}
 
 			<label class="block">
@@ -655,11 +658,12 @@
 						</span>
 					</div>
 					<div class="mt-1 flex justify-between">
-						<span class="text-base-content/65">Price Impact</span>
+						<span class="text-base-content/65">Token price impact</span>
 						<span class={quote.exceedsImpactCap ? 'text-error' : 'text-primary'}>
 							{(quote.priceImpactBps / 100).toFixed(2)}% / 3.00% max
 						</span>
 					</div>
+						<p class="mt-1 text-[11px] leading-snug text-base-content/60" data-testid="price-impact-note">How much this trade moves the token's price, not a fee. Trades that would move it 3% or more are rejected.</p>
 				</div>
 			{/if}
 
@@ -671,10 +675,7 @@
 
 			{#if unlockDateLabel}
 				<p class="text-xs text-base-content/70">
-					Tokens you buy start unlocking on {unlockDateLabel} and are fully unlocked by {fullyUnlockedDateLabel} at the latest.
-					{#if unlockRampRange}
-						After the {lockupDays}-day lockup, your tokens unlock gradually over {unlockRampRange}.
-					{/if}
+						Locked for {lockupDays} days.{#if unlockRampRange} After that, your tokens unlock steadily until they are fully unlocked, {unlockRampRange} later (faster the longer you have held).{/if} A buy now starts unlocking {unlockDateLabel} and is fully unlocked by {fullyUnlockedDateLabel} at the latest. Nothing unlocks all at once.
 				</p>
 			{/if}
 
@@ -688,7 +689,7 @@
 						class="checkbox checkbox-warning checkbox-xs mt-0.5 shrink-0"
 						bind:checked={firstBuyAckChecked}
 					/>
-					<span>I understand tokens I buy are locked for {lockupDays} days.{#if unlockRampRange}{' '}After that, they unlock gradually over {unlockRampRange}.{/if}</span>
+					<span>I understand tokens I buy are locked for {lockupDays} days{#if unlockRampRange}, then unlock steadily over {unlockRampRange}{/if}.</span>
 				</label>
 			{/if}
 
