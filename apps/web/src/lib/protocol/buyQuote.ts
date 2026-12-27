@@ -87,7 +87,7 @@ export interface MaxBuyParams {
 export interface MaxBuyResult {
 	ethIn: bigint;
 	tokensOut: bigint;
-	limitedBy: 'wallet_cap' | 'tx_cap' | 'block_cap' | 'impact_cap' | 'graduation' | 'one_buy_per_block' | 'none';
+	limitedBy: 'wallet_cap' | 'tx_cap' | 'block_cap' | 'impact_cap' | 'graduation' | 'one_buy_per_block' | 'balance' | 'none';
 	atCap: boolean;
 	hints: string[];
 }

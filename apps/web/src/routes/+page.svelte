@@ -9,12 +9,15 @@
 		getHealth,
 		getLaunchDetail,
 		getLaunches,
+		getLaunchTrades,
 		subscribeEvents,
 		type ChainSummary,
 		type HealthResponse,
 		type LaunchRow,
 		type StreamEvent
 	} from '#lib/api.ts';
+	import LiveTicker from '#lib/components/LiveTicker.svelte';
+	import PlatformTokenHero from '#lib/components/PlatformTokenHero.svelte';
 	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import { BASE_MAINNET_MANIFEST, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
@@ -31,6 +34,13 @@
 		shortenAddress,
 		venueLabel
 	} from '#lib/protocol/chains.ts';
+	import { curveMarketCapWei, sortLaunches, type ExploreSort } from '#lib/protocol/exploreSort.ts';
+	import {
+		historyTickerItems,
+		mergeTicker,
+		tickerItemFromStreamEvent,
+		type TickerItem
+	} from '#lib/protocol/liveTicker.ts';
 	import {
 		isPlatformToken,
 		missingPinnedChainIds,
@@ -52,8 +62,14 @@
 	let filterChainId = $state<string>(resolveInitialExplorerChainFilter(DEFAULT_CHAIN_ID));
 	let filterVenue = $state<string>('all');
 	let filterGraduated = $state<string>('all');
-	let sortBy = $state<'recent' | 'volume'>('recent');
+	let sortBy = $state<ExploreSort>('recent');
+	// The API sorts by recent or volume only; market cap is sorted client-side.
+	let apiSort = $derived<'recent' | 'volume'>(sortBy === 'volume' ? 'volume' : 'recent');
+	let liveTicker = $state<TickerItem[]>([]);
+	let historyTicker = $state<TickerItem[]>([]);
+	let tickerItems = $derived(mergeTicker(liveTicker, historyTicker, 12));
 	let fetchedPlatformRows = $state<LaunchRow[]>([]);
+	let heroLaunches = $derived([...launches, ...fetchedPlatformRows]);
 
 	let verifyInput = $state('');
 	let verifyError = $state<string | null>(null);
@@ -87,7 +103,7 @@
 	);
 	let displayLaunches = $derived(
 		pinPlatformToken(
-			visibleLaunches,
+			sortLaunches(visibleLaunches, sortBy),
 			fetchedPlatformRows,
 			{ chainId: filterChainId, venue: filterVenue, graduated: filterGraduated },
 			selectableChainIdList
@@ -133,7 +149,7 @@
 					venue: filterVenue === 'all' ? undefined : Number(filterVenue),
 					graduated:
 						filterGraduated === 'all' ? undefined : filterGraduated === 'graduated',
-					sort: sortBy,
+					sort: apiSort,
 					limit: 50
 				})
 			]);
@@ -141,6 +157,7 @@
 			chains = chainsRes;
 			launches = launchesRes;
 			await ensurePlatformRows(launchesRes);
+			void loadTickerHistory(launchesRes);
 		} catch (err) {
 			await ensurePlatformRows(launches);
 			apiError =
@@ -158,7 +175,7 @@
 				chainId: filterChainId === 'all' ? undefined : Number(filterChainId),
 				venue: filterVenue === 'all' ? undefined : Number(filterVenue),
 				graduated: filterGraduated === 'all' ? undefined : filterGraduated === 'graduated',
-				sort: sortBy,
+				sort: apiSort,
 				limit: 50
 			});
 			launches = rows;
@@ -169,11 +186,28 @@
 		}
 	}
 
+	// Idle fallback for the ticker: recent launches plus their recent trades.
+	async function loadTickerHistory(rows: LaunchRow[]) {
+		const sample = rows.slice(0, 8);
+		const results = await Promise.allSettled(
+			sample.map((row) => getLaunchTrades(row.chain_id, row.token))
+		);
+		const trades = new Map<string, Awaited<ReturnType<typeof getLaunchTrades>>>();
+		results.forEach((res, i) => {
+			if (res.status !== 'fulfilled') return;
+			const row = sample[i];
+			trades.set(row.chain_id + '-' + row.token.toLowerCase(), res.value);
+		});
+		historyTicker = historyTickerItems(rows, trades);
+	}
+
 	onMount(() => {
 		void loadProtocolData();
 		const unsubscribe = subscribeEvents(
 			(ev) => {
 				recentEvents = [ev, ...recentEvents].slice(0, 12);
+				const item = tickerItemFromStreamEvent(ev);
+				if (item) liveTicker = [item, ...liveTicker].slice(0, 12);
 				if (
 					ev.eventType === 'launch_registered' ||
 					ev.eventType === 'trade' ||
@@ -208,6 +242,12 @@
 		return Math.min(100, Number((raised * 10_000n) / targetWei) / 100);
 	}
 </script>
+
+<!-- Pinned $SAFEST hero and live activity ticker -->
+<PlatformTokenHero launches={heroLaunches} />
+<div class="mb-4">
+	<LiveTicker items={tickerItems} launches={heroLaunches} connected={sseConnected} />
+</div>
 
 <!-- Hero Banner -->
 <section class="rounded-2xl border border-base-300 bg-gradient-to-br from-base-200 via-base-200 to-base-300/60 p-6 sm:p-8">
@@ -297,87 +337,6 @@
 	<TldrPanel lockupDays={null} />
 </div>
 
-<!-- Live Protocol & Verified Contracts Strip -->
-<section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="flex items-center justify-between text-xs text-base-content/65">
-			<span>Indexer & API Status</span>
-			<span class="badge badge-xs font-mono {health?.database === 'connected' ? 'badge-primary' : 'badge-warning'}">
-				{health?.database === 'connected' ? 'ONLINE' : 'STANDBY'}
-			</span>
-		</div>
-		<div class="mt-2 font-mono text-lg font-bold text-base-content">
-			{#if activeChainSummary?.lastIndexedBlock}
-				#{activeChainSummary.lastIndexedBlock.toLocaleString()}
-			{:else}
-				#{activeManifest.deployedAtBlock.toLocaleString()}
-			{/if}
-		</div>
-		<div class="mt-0.5 text-[11px] text-base-content/60">
-			{activeChain.name} indexed block (deploy #{activeManifest.deployedAtBlock.toLocaleString()})
-		</div>
-	</div>
-
-	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="text-xs text-base-content/65">TokenFactory (Zero-Admin)</div>
-		{#if factoryExplorerUrl}
-			<a
-				href={`${factoryExplorerUrl}#code`}
-				target="_blank"
-				rel="noreferrer"
-				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
-			>
-				{shortenAddress(activeManifest.contracts.tokenFactory, 10, 8)}
-			</a>
-		{:else}
-			<div class="mt-2 font-mono text-sm font-semibold text-primary">
-				{shortenAddress(activeManifest.contracts.tokenFactory, 10, 8)}
-			</div>
-		{/if}
-		<div class="mt-1 text-[11px] text-base-content/60">
-			Verified on {activeExplorerLabel} & Sourcify
-		</div>
-	</div>
-
-	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="text-xs text-base-content/65">SiblingRegistry (Append-Only)</div>
-		{#if registryExplorerUrl}
-			<a
-				href={`${registryExplorerUrl}#code`}
-				target="_blank"
-				rel="noreferrer"
-				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
-			>
-				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
-			</a>
-		{:else}
-			<div class="mt-2 font-mono text-sm font-semibold text-primary">
-				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
-			</div>
-		{/if}
-		<div class="mt-1 text-[11px] text-base-content/60">Canonical 7-contract proof registry</div>
-	</div>
-
-	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="text-xs text-base-content/65">SafeSuperHook Singleton (0x30CC)</div>
-		{#if hookExplorerUrl}
-			<a
-				href={`${hookExplorerUrl}#code`}
-				target="_blank"
-				rel="noreferrer"
-				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
-			>
-				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
-			</a>
-		{:else}
-			<div class="mt-2 font-mono text-sm font-semibold text-primary">
-				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
-			</div>
-		{/if}
-		<div class="mt-1 text-[11px] text-base-content/60">Uniswap V4 fee & impact enforcement</div>
-	</div>
-</section>
-
 <!-- Explorer Controls -->
 <section class="mt-8">
 	<div class="flex flex-wrap items-center justify-between gap-3">
@@ -431,6 +390,7 @@
 			>
 				<option value="recent">Sort: Recent</option>
 				<option value="volume">Sort: Volume</option>
+				<option value="marketcap">Sort: Market cap</option>
 			</select>
 		</div>
 	</div>
@@ -517,7 +477,13 @@
 
 						<div class="mt-4">
 							<div class="mb-1 flex justify-between font-mono text-[11px] text-base-content/70">
-								<span>Raised: {formatEth(row.eth_raised, 3)} ETH</span>
+								<span>
+									{#if sortBy === 'marketcap'}
+										MCap: {formatEth(curveMarketCapWei(row), 2)} ETH
+									{:else}
+										Raised: {formatEth(row.eth_raised, 3)} ETH
+									{/if}
+								</span>
 								<span>{graduationPct(row).toFixed(1)}%</span>
 							</div>
 							<progress
@@ -538,6 +504,87 @@
 			{/each}
 		</div>
 	{/if}
+</section>
+
+<!-- Live Protocol & Verified Contracts Strip -->
+<section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="flex items-center justify-between text-xs text-base-content/65">
+			<span>Indexer & API Status</span>
+			<span class="badge badge-xs font-mono {health?.database === 'connected' ? 'badge-primary' : 'badge-warning'}">
+				{health?.database === 'connected' ? 'ONLINE' : 'STANDBY'}
+			</span>
+		</div>
+		<div class="mt-2 font-mono text-lg font-bold text-base-content">
+			{#if activeChainSummary?.lastIndexedBlock}
+				#{activeChainSummary.lastIndexedBlock.toLocaleString()}
+			{:else}
+				#{activeManifest.deployedAtBlock.toLocaleString()}
+			{/if}
+		</div>
+		<div class="mt-0.5 text-[11px] text-base-content/60">
+			{activeChain.name} indexed block (deploy #{activeManifest.deployedAtBlock.toLocaleString()})
+		</div>
+	</div>
+
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="text-xs text-base-content/65">TokenFactory (Zero-Admin)</div>
+		{#if factoryExplorerUrl}
+			<a
+				href={`${factoryExplorerUrl}#code`}
+				target="_blank"
+				rel="noreferrer"
+				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+			>
+				{shortenAddress(activeManifest.contracts.tokenFactory, 10, 8)}
+			</a>
+		{:else}
+			<div class="mt-2 font-mono text-sm font-semibold text-primary">
+				{shortenAddress(activeManifest.contracts.tokenFactory, 10, 8)}
+			</div>
+		{/if}
+		<div class="mt-1 text-[11px] text-base-content/60">
+			Verified on {activeExplorerLabel} & Sourcify
+		</div>
+	</div>
+
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="text-xs text-base-content/65">SiblingRegistry (Append-Only)</div>
+		{#if registryExplorerUrl}
+			<a
+				href={`${registryExplorerUrl}#code`}
+				target="_blank"
+				rel="noreferrer"
+				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+			>
+				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
+			</a>
+		{:else}
+			<div class="mt-2 font-mono text-sm font-semibold text-primary">
+				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
+			</div>
+		{/if}
+		<div class="mt-1 text-[11px] text-base-content/60">Canonical 7-contract proof registry</div>
+	</div>
+
+	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
+		<div class="text-xs text-base-content/65">SafeSuperHook Singleton (0x30CC)</div>
+		{#if hookExplorerUrl}
+			<a
+				href={`${hookExplorerUrl}#code`}
+				target="_blank"
+				rel="noreferrer"
+				class="mt-2 block font-mono text-sm font-semibold text-primary hover:underline"
+			>
+				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
+			</a>
+		{:else}
+			<div class="mt-2 font-mono text-sm font-semibold text-primary">
+				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
+			</div>
+		{/if}
+		<div class="mt-1 text-[11px] text-base-content/60">Uniswap V4 fee & impact enforcement</div>
+	</div>
 </section>
 
 <!-- Live SSE Activity Feed -->

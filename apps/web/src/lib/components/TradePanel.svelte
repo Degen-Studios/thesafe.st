@@ -10,7 +10,16 @@
 	} from '#lib/api.ts';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
-	import { readLiveMaxBuy } from '#lib/protocol/maxBuyLive.ts';
+	import GraduatedVenuePanel from '#lib/components/GraduatedVenuePanel.svelte';
+	import TradePresets from '#lib/components/TradePresets.svelte';
+	import {
+		buildBuyPresetButtons,
+		buildSellPresetButtons,
+		readMaxSafeBuy,
+		resolveBuyPresetEth,
+		resolveSellPreset
+	} from '#lib/protocol/tradePresetActions.ts';
+	import { formatTokenInput } from '#lib/protocol/tradePresets.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		estimateCurveBuy,
@@ -21,7 +30,6 @@
 		getPublicClient,
 		parseBigIntSafe,
 		PROTOCOL_CONSTANTS,
-		shortenAddress
 	} from '#lib/protocol/chains.ts';
 	import {
 		firstBuyAckKey,
@@ -259,27 +267,63 @@
 		return null;
 	});
 
+	let sellableWei = $derived(parseBigIntSafe(effectiveSellableBalance));
+	let sellPresetButtons = $derived(buildSellPresetButtons(sellableWei));
+	let buyPresetButtons = $derived(
+		buildBuyPresetButtons({ maxDisabled, maxDisabledReason }).map((b) =>
+			maxLoading && b.testid === 'buy-preset-max' ? { ...b, label: 'Reading...' } : b
+		)
+	);
+
+	// Sell presets only fill the sell amount input; they never touch the submit button.
+	function pickSellPreset(testid: string) {
+		const amount = resolveSellPreset(testid, sellableWei, {
+			sellableWei,
+			virtualEth: vEth,
+			virtualToken: vTok,
+			sellCreatorFeeBps: launch.sell_creator_fee_bps
+		});
+		if (amount === null || amount <= 0n) return;
+		amountInput = formatTokenInput(amount);
+	}
+
+	function pickBuyPreset(testid: string) {
+		const eth = resolveBuyPresetEth(testid);
+		if (eth !== null) {
+			// Quick amounts are ETH spends, so leave token mode first.
+			buyMode = 'eth';
+			amountInput = eth;
+			return;
+		}
+		if (testid === 'buy-preset-max') void applyMaxBuy();
+	}
+
 	async function applyMaxBuy() {
 		if (maxDisabled || !wallet.address) return;
 		maxLoading = true;
 		errorMsg = null;
 		try {
-			const result = await readLiveMaxBuy({
+			// Live caps plus the wallet ETH balance after a gas reserve.
+			const result = await readMaxSafeBuy({
 				chainId,
-				token: launch.token as Address,
-				curve: launch.curve as Address,
+				token: launch.token,
+				curve: launch.curve,
 				account: wallet.address as Address,
 				creatorFeeBps: launch.buy_creator_fee_bps,
 				isGraduated,
-				fallbackVirtualEth: vEth,
-				fallbackVirtualToken: vTok
+				virtualEth: vEth,
+				virtualToken: vTok
 			});
 			maxResult = result;
 			maxHints = result.hints;
 			if (result.ethIn > 0n && !result.atCap) {
 				// Fill the input only; the user still confirms the trade.
 				if (buyMode === 'token') {
-					tokenAmountInput = formatEther(result.tokensOut);
+					const tokensOut =
+						result.tokensOut > 0n
+							? result.tokensOut
+							: estimateCurveBuy(result.ethIn, vEth, vTok, launch.buy_creator_fee_bps).outputWei;
+					tokenAmountInput = formatEther(tokensOut);
 				} else {
 					amountInput = formatEther(result.ethIn);
 				}
@@ -428,66 +472,7 @@
 	</div>
 
 	{#if isGraduated}
-		<div
-			class="mt-4 space-y-3 rounded-lg border border-primary/35 bg-primary/10 p-4 text-xs text-base-content/90"
-			data-testid="graduated-dex-panel"
-		>
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<span class="font-semibold text-primary">
-					Graduated to Permanently Sealed {launch.venue === 0 ? 'Uniswap V4 Pool' : 'Uniswap V2 Pair'}
-				</span>
-				<span class="badge badge-primary badge-xs font-mono">
-					{safety?.lpSealed ? 'LP SEALED' : 'MIGRATED'}
-				</span>
-			</div>
-
-			<div class="space-y-1 rounded-md border border-base-300 bg-base-100/80 p-2.5 font-mono text-[11px]">
-				<div class="flex justify-between gap-2">
-					<span class="text-base-content/60">Venue</span>
-					<span>{launch.venue === 0 ? 'Uniswap V4 (SafeSuperHook 0x30CC)' : 'Uniswap V2 (LP Burned)'}</span>
-				</div>
-				{#if launch.venue === 0 && safety?.sealedPositionId}
-					<div class="flex justify-between gap-2">
-						<span class="text-base-content/60">Sealed Position NFT</span>
-						<span class="text-primary">#{safety.sealedPositionId}</span>
-					</div>
-				{:else if launch.venue === 1 && launch.v2_pair}
-					<div class="flex justify-between gap-2">
-						<span class="text-base-content/60">V2 Pair</span>
-						<span class="text-primary">{shortenAddress(launch.v2_pair)}</span>
-					</div>
-				{/if}
-				<div class="flex justify-between gap-2">
-					<span class="text-base-content/60">Spot Price Impact Cap</span>
-					<span>3.00% max per swap</span>
-				</div>
-			</div>
-
-			<div class="flex flex-wrap gap-2">
-				{#if swapUrl}
-					<a
-						href={swapUrl}
-						target="_blank"
-						rel="noreferrer"
-						class="btn btn-primary btn-sm flex-1 font-semibold"
-						data-testid="uniswap-swap-cta"
-					>
-						{swapCtaLabel} &rarr;
-					</a>
-				{/if}
-				{#if sealedPoolUrl}
-					<a
-						href={sealedPoolUrl}
-						target="_blank"
-						rel="noreferrer"
-						class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
-						data-testid="sealed-pool-link"
-					>
-						View Sealed {launch.venue === 0 ? 'Position' : 'Pair'}
-					</a>
-				{/if}
-			</div>
-		</div>
+		<GraduatedVenuePanel {launch} {safety} {swapUrl} {swapCtaLabel} {sealedPoolUrl} />
 	{:else}
 		<div class="mt-3 grid grid-cols-2 gap-2">
 			<button
@@ -591,19 +576,22 @@
 							placeholder={side === 'sell' ? '1000' : '0.002'}
 						/>
 					{/if}
-					{#if side === 'buy'}
-						<button
-							type="button"
-							class="btn btn-sm shrink-0 border border-base-300 font-mono text-xs"
-							disabled={maxDisabled}
-							title={maxDisabledReason ?? undefined}
-							onclick={() => void applyMaxBuy()}
-						>
-							{maxLoading ? 'Reading...' : `Max (${openingPhaseActive ? '0.5' : '1'}%)`}
-						</button>
-					{/if}
 				</div>
 			</label>
+
+			{#if side === 'sell'}
+				<TradePresets
+					buttons={sellPresetButtons}
+					onPick={pickSellPreset}
+					note="Percent of what you can sell now. Max safe keeps price impact under the 3% cap."
+				/>
+			{:else}
+				<TradePresets
+					buttons={buyPresetButtons}
+					onPick={pickBuyPreset}
+					note="Presets only fill the amount. Max safe is the largest buy within the 3% price impact cap, wallet, per-buy and per-block limits, and your ETH balance after gas."
+				/>
+			{/if}
 
 			{#if maxDisabledReason}
 				<p class="text-xs text-base-content/60">{maxDisabledReason}</p>
