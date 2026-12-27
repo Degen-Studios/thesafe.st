@@ -138,10 +138,63 @@ test('launch review requires all three acknowledgements and resets them after an
 	await expect(review.getByTestId('tldr-panel')).toHaveCount(1);
 	const confirm = review.getByRole('button', { name: 'Confirm and sign in wallet' });
 	await expect(confirm).toBeDisabled();
-	await page.getByTestId('launch-review-ack-1').locator('input').check();
-	await page.getByTestId('launch-review-ack-2').locator('input').check();
+	await page.getByTestId('launch-review-ack-1').locator('input').check({ force: true });
+	await page.getByTestId('launch-review-ack-2').locator('input').check({ force: true });
 	await expect(confirm).toBeDisabled();
-	await page.getByTestId('launch-review-ack-3').locator('input').check();
+	await page.getByTestId('launch-review-ack-3').locator('input').check({ force: true });
+	await expect(confirm).toBeEnabled();
+	// The enabled state must also be visible once the color transition settles:
+	// solid primary green, not the dim disabled background.
+	await expect
+		.poll(() => confirm.evaluate((el) => getComputedStyle(el).backgroundColor))
+		.toBe('rgb(16, 185, 129)');
+	for (const i of [1, 2, 3]) {
+		const box = page.getByTestId(`launch-review-ack-${i}`);
+		await expect(box.locator('input')).toBeChecked();
+		// Square checkbox with a visible checkmark when checked.
+		const visual = page.getByTestId(`launch-review-ack-${i}-box`);
+		await expect(visual).toHaveAttribute('data-checked', 'true');
+		await expect(visual.locator('svg')).toHaveCount(1);
+		const radius = await visual.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius));
+		expect(radius).toBeLessThanOrEqual(6);
+	}
+
+	// Unchecking any single box disables the button again and hides that checkmark.
+	for (const i of [1, 2, 3]) {
+		const input = page.getByTestId(`launch-review-ack-${i}`).locator('input');
+		await input.uncheck({ force: true });
+		await expect(confirm).toBeDisabled();
+		await expect(page.getByTestId(`launch-review-ack-${i}-box`).locator('svg')).toHaveCount(0);
+		await input.check({ force: true });
+		await expect(confirm).toBeEnabled();
+	}
+
+	// Clicking the statement text toggles its checkbox (whole row is clickable).
+	await page.getByTestId('launch-review-ack-2').locator('span').last().click();
+	await expect(page.getByTestId('launch-review-ack-2').locator('input')).not.toBeChecked();
+	await expect(confirm).toBeDisabled();
+	await page.getByTestId('launch-review-ack-2').locator('span').last().click();
+	await expect(confirm).toBeEnabled();
+
+	// Keyboard: Space toggles a focused checkbox, and focus is shown on the square.
+	const third = page.getByTestId('launch-review-ack-3').locator('input');
+	await third.focus();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Shift+Tab');
+	await expect(third).toBeFocused();
+	const outline = await page
+		.getByTestId('launch-review-ack-3-box')
+		.evaluate((el) => {
+			const cs = getComputedStyle(el);
+			return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) };
+		});
+	expect(outline.style).not.toBe('none');
+	expect(outline.width).toBeGreaterThanOrEqual(2);
+	await page.keyboard.press('Space');
+	await expect(third).not.toBeChecked();
+	await expect(confirm).toBeDisabled();
+	await page.keyboard.press('Space');
+	await expect(third).toBeChecked();
 	await expect(confirm).toBeEnabled();
 
 	await inputs.nth(1).fill('EXMPL2');
