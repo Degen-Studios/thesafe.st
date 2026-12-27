@@ -7,6 +7,7 @@
 	import {
 		getChains,
 		getHealth,
+		getLaunchDetail,
 		getLaunches,
 		subscribeEvents,
 		type ChainSummary,
@@ -25,10 +26,19 @@
 		parseBigIntSafe,
 		presetLabel,
 		resolveInitialExplorerChainFilter,
+		PLATFORM_TOKEN_ADDRESS,
 		SELECTABLE_CHAINS,
 		shortenAddress,
 		venueLabel
 	} from '#lib/protocol/chains.ts';
+	import {
+		isPlatformToken,
+		missingPinnedChainIds,
+		pinnedChainIds,
+		knownPlatformLaunch,
+		pinPlatformToken,
+		PLATFORM_TOKEN_LABEL
+	} from '#lib/protocol/explorePin.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let health = $state<HealthResponse | null>(null);
@@ -43,6 +53,7 @@
 	let filterVenue = $state<string>('all');
 	let filterGraduated = $state<string>('all');
 	let sortBy = $state<'recent' | 'volume'>('recent');
+	let fetchedPlatformRows = $state<LaunchRow[]>([]);
 
 	let verifyInput = $state('');
 	let verifyError = $state<string | null>(null);
@@ -67,12 +78,48 @@
 		explorerAddressUrl(activeManifest.chainId, activeManifest.contracts.safeSuperHook)
 	);
 
-	const selectableChainIds = new Set(SELECTABLE_CHAINS.map((c) => c.id));
+	const selectableChainIdList = SELECTABLE_CHAINS.map((c) => c.id);
+	const selectableChainIds = new Set(selectableChainIdList);
 	let visibleLaunches = $derived(
 		filterChainId === 'all'
 			? launches.filter((l) => selectableChainIds.has(l.chain_id))
 			: launches
 	);
+	let displayLaunches = $derived(
+		pinPlatformToken(
+			visibleLaunches,
+			fetchedPlatformRows,
+			{ chainId: filterChainId, venue: filterVenue, graduated: filterGraduated },
+			selectableChainIdList
+		)
+	);
+
+	// Fetches the $SAFEST row for any pinned chain the list response left out.
+	async function ensurePlatformRows(rows: LaunchRow[]) {
+		const ids = pinnedChainIds(filterChainId, selectableChainIdList);
+		const missing = missingPinnedChainIds([...rows, ...fetchedPlatformRows], ids);
+		if (missing.length === 0) return;
+		const results = await Promise.all(
+			missing.map((id) =>
+				getLaunchDetail(id, PLATFORM_TOKEN_ADDRESS)
+					.then((d) => d.launch)
+					.catch(() => null)
+			)
+		);
+		const found = missing
+			.map((id, i) => {
+				const row = results[i];
+				if (row && isPlatformToken(row.token)) return row;
+				return knownPlatformLaunch(id);
+			})
+			.filter((r): r is LaunchRow => r !== null);
+		if (found.length === 0) return;
+		const foundChains = new Set(found.map((r) => r.chain_id));
+		fetchedPlatformRows = [
+			...fetchedPlatformRows.filter((r) => !foundChains.has(r.chain_id)),
+			...found
+		];
+	}
 
 	async function loadProtocolData() {
 		loading = true;
@@ -93,7 +140,9 @@
 			health = healthRes;
 			chains = chainsRes;
 			launches = launchesRes;
+			await ensurePlatformRows(launchesRes);
 		} catch (err) {
+			await ensurePlatformRows(launches);
 			apiError =
 				err instanceof Error
 					? err.message
@@ -105,15 +154,18 @@
 
 	async function loadFilteredLaunches() {
 		try {
-			launches = await getLaunches({
+			const rows = await getLaunches({
 				chainId: filterChainId === 'all' ? undefined : Number(filterChainId),
 				venue: filterVenue === 'all' ? undefined : Number(filterVenue),
 				graduated: filterGraduated === 'all' ? undefined : filterGraduated === 'graduated',
 				sort: sortBy,
 				limit: 50
 			});
+			launches = rows;
+			await ensurePlatformRows(rows);
 		} catch {
 			// Retain existing launches if filter refresh fails transiently.
+			await ensurePlatformRows(launches);
 		}
 	}
 
@@ -394,7 +446,7 @@
 			<span class="loading loading-spinner loading-sm text-primary"></span>
 			<span>Querying indexed SafeSuperToken launches...</span>
 		</div>
-	{:else if visibleLaunches.length === 0}
+	{:else if displayLaunches.length === 0}
 		<div class="mt-6 rounded-xl border border-dashed border-base-300 bg-base-200/60 p-10 text-center">
 			<h3 class="text-base font-semibold text-base-content">No Indexed Launches Yet</h3>
 			<p class="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-base-content/70">
@@ -408,14 +460,24 @@
 		</div>
 	{:else}
 		<div class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-			{#each visibleLaunches as row (`${row.chain_id}-${row.token}`)}
+			{#each displayLaunches as row (`${row.chain_id}-${row.token}`)}
 				<a
 					href={`/token/${row.chain_id}/${row.token}`}
+					data-testid={isPlatformToken(row.token) ? 'pinned-platform-token' : 'launch-card'}
 					class="group flex flex-col justify-between rounded-xl border border-base-300 bg-base-200 p-5 transition hover:border-primary/60 hover:bg-base-200/90"
 				>
 					<div>
 						<div class="flex items-start justify-between gap-2">
-							<div class="min-w-0">
+							{#if isPlatformToken(row.token)}
+								<img
+									src="/logo.svg"
+									alt=""
+									width="40"
+									height="40"
+									class="h-10 w-10 shrink-0 rounded-lg"
+								/>
+							{/if}
+							<div class="min-w-0 flex-1">
 								<div class="truncate text-base font-bold text-base-content group-hover:text-primary">
 									{row.name}
 								</div>
@@ -423,9 +485,19 @@
 									${row.symbol} / {shortenAddress(row.token)}
 								</div>
 							</div>
-							<span class="badge badge-sm font-mono {row.graduated ? 'badge-primary' : 'badge-accent'}">
-								{row.graduated ? 'SEALED LP' : 'CURVE'}
-							</span>
+							<div class="flex shrink-0 flex-col items-end gap-1">
+								<span class="badge badge-sm font-mono {row.graduated ? 'badge-primary' : 'badge-accent'}">
+									{row.graduated ? 'SEALED LP' : 'CURVE'}
+								</span>
+								{#if isPlatformToken(row.token)}
+									<span
+										class="badge badge-xs badge-outline border-base-content/30 font-mono text-base-content/70"
+										data-testid="platform-token-label"
+									>
+										{PLATFORM_TOKEN_LABEL}
+									</span>
+								{/if}
+							</div>
 						</div>
 
 						<div class="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]">

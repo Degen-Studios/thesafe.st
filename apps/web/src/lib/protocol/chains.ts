@@ -113,6 +113,54 @@ export const CURVE_PRESETS: readonly CurvePreset[] = [
 	}
 ] as const;
 
+/**
+ * Genesis platform token ($SAFEST), deployed at the same CREATE2 address on
+ * Base (8453) and Robinhood Chain (4663). Permanently pinned on Explore.
+ */
+export const PLATFORM_TOKEN_ADDRESS = '0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D';
+export const PLATFORM_TOKEN_CHAIN_IDS: readonly number[] = [8453, 4663];
+
+/** Known $SAFEST suite addresses per chain, for the Explore fallback card only. */
+export const PLATFORM_TOKEN_DEPLOYMENTS: Readonly<
+	Record<
+		number,
+		{
+			launchId: string;
+			curve: string;
+			lpAdapter: string;
+			fdc: string;
+			treasury: string;
+			boostVault: string;
+			governor: string;
+			deployer: string;
+			deployedTimestamp: number;
+		}
+	>
+> = {
+	8453: {
+		launchId: '0xac7ec124985f65fe915e7566d1eb07f3bbbb508c5827b19f5e0039380c2c3ce6',
+		curve: '0x17fbbf87b6025f002e45c524704878fb84863ee6',
+		lpAdapter: '0x50b20a8a64ae744e0a163044b4ecc064dd3d3a72',
+		fdc: '0x7bc7a3240109ad4e71773a3a06ba37e8c364de56',
+		treasury: '0x17a31a2222e586b8783e433c076742dab12aa7a0',
+		boostVault: '0xe37d422f2047f510b8bedac45f9133026f4ac462',
+		governor: '0x7670eb994af7d797b09dc5e0b4cc8cbbe54f0cf8',
+		deployer: '0xc5f626037d2ce544fb9304c29f675f2605138731',
+		deployedTimestamp: 1798333816
+	},
+	4663: {
+		launchId: '0xac7ec124985f65fe915e7566d1eb07f3bbbb508c5827b19f5e0039380c2c3ce6',
+		curve: '0x17fbbf87b6025f002e45c524704878fb84863ee6',
+		lpAdapter: '0x50b20a8a64ae744e0a163044b4ecc064dd3d3a72',
+		fdc: '0x7bc7a3240109ad4e71773a3a06ba37e8c364de56',
+		treasury: '0x17a31a2222e586b8783e433c076742dab12aa7a0',
+		boostVault: '0xe37d422f2047f510b8bedac45f9133026f4ac462',
+		governor: '0x7670eb994af7d797b09dc5e0b4cc8cbbe54f0cf8',
+		deployer: '0xc5f626037d2ce544fb9304c29f675f2605138731',
+		deployedTimestamp: 1798336226
+	}
+};
+
 export const PROTOCOL_CONSTANTS = {
 	totalSupply: 1_000_000_000n * 10n ** 18n,
 	bpsDenominator: 10_000n,

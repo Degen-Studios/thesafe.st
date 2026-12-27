@@ -1061,3 +1061,82 @@ test('buy panel explains unlock timing, buy input modes, and token price impact'
 		await expect(ack).toContainText('I understand tokens I buy are locked for 7 days, then unlock steadily over 3.5 to 7 days.');
 	}
 });
+
+const SAFEST_TOKEN = '0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D';
+
+function safestLaunch(chainId: number, extra: Record<string, unknown> = {}) {
+	return {
+		...PREGRAD_LAUNCH,
+		chain_id: chainId,
+		token: SAFEST_TOKEN.toLowerCase(),
+		name: 'TheSafest',
+		symbol: 'SAFEST',
+		volume_eth: '0',
+		...extra
+	};
+}
+
+test('explorer pins $SAFEST first under every sort and chain filter without duplicates', async ({
+	page
+}) => {
+	await installMockApiAndWallet(page);
+	const base = { ...PREGRAD_LAUNCH, chain_id: 8453 };
+	const robinhood = { ...GRAD_LAUNCH, chain_id: 4663 };
+	await page.route(/\/api\/v1\/launches(\?.*)?$/, (route) => {
+		const url = new URL(route.request().url());
+		const chain = url.searchParams.get('chain_id');
+		const venue = url.searchParams.get('venue');
+		let launches: Record<string, unknown>[] =
+			chain === '8453'
+				? [base, safestLaunch(8453)]
+				: chain === '4663'
+					? [robinhood, safestLaunch(4663)]
+					: [base, robinhood];
+		if (venue === '1') launches = launches.filter((l) => l.venue === 1);
+		return route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({ launches, count: launches.length })
+		});
+	});
+	// Detail lookups fill in $SAFEST when the list response leaves it out.
+	for (const chainId of [8453, 4663]) {
+		await page.route(new RegExp('/api/v1/launches/' + chainId + '/' + SAFEST_TOKEN + '$', 'i'), (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ launch: safestLaunch(chainId), externalSiblings: [], safety: null, live: null })
+			})
+		);
+	}
+
+	await page.goto('/');
+	const cards = page.locator('[data-testid="pinned-platform-token"], [data-testid="launch-card"]');
+	const chainFilter = page.getByLabel('Filter by chain');
+	const sort = page.getByLabel('Sort launches');
+
+	// Default chain filter is Base: one pinned card, first, labeled neutrally, with the brand logo.
+	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
+	await expect(page.getByTestId('platform-token-label')).toHaveText('Launchpad token');
+	await expect(cards.first().locator('img[src="/logo.svg"]')).toHaveCount(1);
+
+	await sort.selectOption('volume');
+	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
+
+	await chainFilter.selectOption('4663');
+	await expect(cards.first()).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
+
+	// All Chains with $SAFEST missing from the list: both are fetched and pinned first.
+	await chainFilter.selectOption('all');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(2);
+	await expect(cards.nth(0)).toHaveAttribute('href', '/token/8453/' + SAFEST_TOKEN.toLowerCase());
+	await expect(cards.nth(1)).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
+	await expect(cards).toHaveCount(4);
+
+	// Venue filter that $SAFEST (Uniswap V4) does not match hides the pinned card.
+	await page.getByLabel('Filter by DEX venue').selectOption('1');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+});
