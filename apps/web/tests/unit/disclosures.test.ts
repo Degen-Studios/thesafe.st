@@ -156,6 +156,29 @@ describe('tldrBullets', () => {
 		assert.equal(forBase, forRobinhood);
 		assert.match(forBase, /on Base and .*on Robinhood Chain\./);
 	});
+
+	it('mentions the v1.1 velocity stretch toward 14 days in the lockup detail', () => {
+		const detail = tldrBullets(null)[1].detail;
+		assert.match(detail, /v1\.1 launches, rapid buying can stretch the lockup toward 14 days/);
+		assert.match(detail, /within the chosen 3 to 14 day range/);
+	});
+
+	it('describes opening caps lasting until 25% of the curve is sold', () => {
+		const bullets = tldrBullets(null);
+		assert.equal(
+			bullets[5].text,
+			'No wallet can hold more than 1% of supply. Opening caps (0.5% per wallet, 0.25% per buy) last until 25% of the curve is sold.'
+		);
+		assert.match(bullets[5].detail, /last until 25% of the bonding curve is sold/);
+		assert.match(bullets[5].detail, /125M tokens on v1\.1/);
+		assert.match(bullets[5].detail, /first 15 minutes after launch on v1/);
+		assert.ok(bullets[5].detail.includes('each wallet can buy only once per block'));
+		assert.ok(
+			bullets[5].detail.includes(
+				`capped at ${OPENING_PER_BLOCK_CAP_BPS.base / 100}% of supply on Base and ${OPENING_PER_BLOCK_CAP_BPS.robinhood / 100}% on Robinhood Chain.`
+			)
+		);
+	});
 });
 
 describe('LAUNCH_ACK_STATEMENTS', () => {
@@ -311,7 +334,8 @@ describe('buildLaunchReview', () => {
 		const lines = buildLaunchReview(baseParams);
 		const all = lines.join('\n');
 		assert.match(all, /Degen Coin \(\$DGN\)/);
-		assert.match(all, /7-day lockup: every buy is locked for 7 days, then unlocks gradually over 3\.5 to 7 days\./);
+		assert.match(all, /Fixed 1B supply on Base only \(no bridge in v1\)\./);
+		assert.match(all, /Base 7-day lockup \(scales up to 14 days during fast buying\), then unlocks gradually over 3\.5 to 7 days\./);
 		assert.match(all, /Buy fee 1\.00% and sell fee 1\.00%, fixed forever\./);
 		assert.match(all, /Standard curve:/);
 		assert.match(all, /Creator payout address: 0x1234567890abcdef1234567890abcdef12345678\./);
@@ -328,8 +352,8 @@ describe('buildLaunchReview', () => {
 	});
 
 	it('states the gradual unlock range for other lockups', () => {
-		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 14 }).includes("14-day lockup: every buy is locked for 14 days, then unlocks gradually over 7 to 14 days."));
-		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 5 }).includes("5-day lockup: every buy is locked for 5 days, then unlocks gradually over 2.5 to 5 days."));
+		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 14 }).includes('Base 14-day lockup (scales up to 14 days during fast buying), then unlocks gradually over 7 to 14 days.'));
+		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 5 }).includes('Base 5-day lockup (scales up to 14 days during fast buying), then unlocks gradually over 2.5 to 5 days.'));
 	});
 
 	it('uses only template sentences with no em or en dashes', () => {

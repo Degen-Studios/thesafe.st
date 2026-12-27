@@ -23,6 +23,7 @@ CONTRACTS=(
   "AutonomousTreasury.sol:AutonomousTreasury"
   "BoostVault.sol:BoostVault"
   "CTOGovernor.sol:CTOGovernor"
+  "BurnToClaimMigration.sol:BurnToClaimMigration"
 )
 
 python3 - "${OUT_DIR}" "${ABI_DIR}" "${CONTRACTS[@]}" <<'PY'

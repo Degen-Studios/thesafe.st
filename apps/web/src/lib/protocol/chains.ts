@@ -3,6 +3,8 @@ import {
 	createPublicClient,
 	defineChain,
 	http,
+	isAddress,
+	type Address,
 	type Chain,
 	type Hex,
 	type PublicClient
@@ -114,11 +116,66 @@ export const CURVE_PRESETS: readonly CurvePreset[] = [
 ] as const;
 
 /**
+ * v1.1 curve presets: virtual ETH equals the graduation goal, so the spot
+ * price ramps exactly 4x from launch to graduation (virtualToken is a flat
+ * 1,000M instead of the v1 25/24 reserve).
+ */
+export const V1_1_CURVE_PRESETS: readonly CurvePreset[] = [
+	{
+		key: 'micro',
+		label: 'Micro',
+		preset: 0,
+		virtualEth: 6,
+		targetEth: 6,
+		summary: '6 ETH goal (smaller launch, 4x price ramp to graduation)'
+	},
+	{
+		key: 'standard',
+		label: 'Standard',
+		preset: 1,
+		virtualEth: 12,
+		targetEth: 12,
+		summary: '12 ETH goal (recommended default, 4x price ramp to graduation)'
+	},
+	{
+		key: 'deep',
+		label: 'Deep',
+		preset: 2,
+		virtualEth: 24,
+		targetEth: 24,
+		summary: '24 ETH goal (larger launch, 4x price ramp to graduation)'
+	}
+] as const;
+
+/**
  * Genesis platform token ($SAFEST), deployed at the same CREATE2 address on
  * Base (8453) and Robinhood Chain (4663). Permanently pinned on Explore.
  */
 export const PLATFORM_TOKEN_ADDRESS = '0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D';
 export const PLATFORM_TOKEN_CHAIN_IDS: readonly number[] = [8453, 4663];
+
+/**
+ * v1 to v1.1 migration configuration. The v1.1 launch reads the original
+ * $SAFEST from Base (8453) so burn-to-claim migration can verify supply.
+ * Vault and token addresses are optional env overrides; null when unset.
+ */
+export const V1_SAFEST_BASE_ADDRESS: Address = PLATFORM_TOKEN_ADDRESS;
+export const MIGRATION_CHAIN_ID = 8453;
+
+/** Parses an optional env address, returning null for missing or invalid input. */
+export function parseOptionalAddress(raw?: string): Address | null {
+	if (!raw) return null;
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	return isAddress(trimmed) ? trimmed : null;
+}
+
+export const V11_MIGRATION_VAULT_ADDRESS: Address | null = parseOptionalAddress(
+	envForDefaultChain?.PUBLIC_V11_MIGRATION_VAULT
+);
+export const V11_SAFEST_TOKEN_ADDRESS: Address | null = parseOptionalAddress(
+	envForDefaultChain?.PUBLIC_V11_SAFEST_TOKEN
+);
 
 /** Known $SAFEST suite addresses per chain, for the Explore fallback card only. */
 export const PLATFORM_TOKEN_DEPLOYMENTS: Readonly<
@@ -178,7 +235,13 @@ export const PROTOCOL_CONSTANTS = {
 	maxPriceImpactBps: 300,
 	whaleWallBps: 100,
 	openingMaxWalletBps: 50,
-	openingMaxTxBps: 25
+	openingMaxTxBps: 25,
+	// v1.1 curve split and velocity guards
+	curveSaleSharePct: 50,
+	lpMigrationSharePct: 25,
+	openingCurveShareBps: 2500,
+	velocityWindowSeconds: 900,
+	velocityMaxVolumeTokens: 25_000_000
 } as const;
 
 const publicClientCache = new Map<number, PublicClient>();
@@ -395,6 +458,23 @@ export function curveSpotPricePerMillion(virtualEth: number, raisedEth: number):
 	if (!Number.isFinite(virtualEth) || virtualEth <= 0) return 0;
 	const totalEth = virtualEth + Math.max(0, Number.isFinite(raisedEth) ? raisedEth : 0);
 	return (totalEth * totalEth) / (virtualEth * INITIAL_VIRTUAL_TOKENS_MILLIONS);
+}
+
+/**
+ * Initial virtual token reserve for v1.1 launches: a flat 1,000M tokens,
+ * matching the v1.1 CurveMathLib initialVirtualTokens().
+ */
+export const V1_1_INITIAL_VIRTUAL_TOKENS_MILLIONS = 1_000;
+
+/**
+ * Exact v1.1 constant-product spot price in ETH per 1M tokens:
+ * P(e) = (v0 + e)^2 / (v0 * V1_1_INITIAL_VIRTUAL_TOKENS_MILLIONS).
+ * Because virtual ETH equals the graduation goal, the price ramps exactly 4x
+ * from launch (e = 0) to graduation (e = v0).
+ */
+export function v11CurveSpotPricePerMillion(virtualEth: number, ethRaised: number): number {
+	const x = virtualEth + ethRaised;
+	return (x * x) / (virtualEth * V1_1_INITIAL_VIRTUAL_TOKENS_MILLIONS);
 }
 
 /**

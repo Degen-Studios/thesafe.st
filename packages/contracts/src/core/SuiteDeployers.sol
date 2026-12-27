@@ -14,10 +14,11 @@ import {FeeDisbursementContract} from "../treasury/FeeDisbursementContract.sol";
 import {AutonomousTreasury} from "../treasury/AutonomousTreasury.sol";
 import {BoostVault} from "../treasury/BoostVault.sol";
 import {CTOGovernor} from "../governance/CTOGovernor.sol";
+import {BurnToClaimMigration} from "./BurnToClaimMigration.sol";
 
 /// @title BaseSuiteDeployer
 /// @notice Stateless, zero-argument, immutable CREATE2 deployer helper base.
-///         Splits child initcodes across five tiny helpers so TokenFactory and
+///         Splits child initcodes across tiny helpers so TokenFactory and
 ///         every deployer stay well below the 24,576-byte EIP-170 runtime cap
 ///         while preserving identical deterministic CREATE2 addresses across
 ///         Base (8453) and Robinhood Chain (4663).
@@ -184,5 +185,42 @@ contract GovernanceDeployer is BaseSuiteDeployer {
         return Create2.computeAddress(
             _scopedSalt(factory, salt), keccak256(type(CTOGovernor).creationCode), address(this)
         );
+    }
+}
+
+/// @title MigrationDeployer
+/// @notice Stateless CREATE2 deployer for BurnToClaimMigration. The migration
+///         vault is constructed with explicit arguments (v1 token, v1.1 token,
+///         cutoff timestamp, initial allocation) and no staged DeployParams, so
+///         it does not use the BaseSuiteDeployer factory-staging path; it only
+///         reuses the scoped-salt and prediction helpers.
+contract MigrationDeployer is BaseSuiteDeployer {
+    function deploy(
+        bytes32 salt,
+        address v1Token,
+        address v11Token,
+        uint256 cutoffTimestamp,
+        uint256 initialAllocation
+    ) external returns (address deployed) {
+        deployed = address(
+            new BurnToClaimMigration{salt: _scopedSalt(msg.sender, salt)}(
+                v1Token, v11Token, cutoffTimestamp, initialAllocation
+            )
+        );
+    }
+
+    function predict(
+        address factory,
+        bytes32 salt,
+        address v1Token,
+        address v11Token,
+        uint256 cutoffTimestamp,
+        uint256 initialAllocation
+    ) external view returns (address) {
+        bytes memory initCode = abi.encodePacked(
+            type(BurnToClaimMigration).creationCode,
+            abi.encode(v1Token, v11Token, cutoffTimestamp, initialAllocation)
+        );
+        return Create2.computeAddress(_scopedSalt(factory, salt), keccak256(initCode), address(this));
     }
 }

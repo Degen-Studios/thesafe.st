@@ -184,3 +184,51 @@ CREATE TABLE IF NOT EXISTS creator_updates (
 
 CREATE INDEX IF NOT EXISTS idx_creator_updates_chain_token_time
     ON creator_updates (chain_id, token, published_at_unix DESC);
+
+CREATE TABLE IF NOT EXISTS token_metadata (
+    chain_id       BIGINT       NOT NULL,
+    token          VARCHAR(42)  NOT NULL,
+    uploader       VARCHAR(42)  NOT NULL,
+    logo_png       BYTEA,
+    logo_sha256    VARCHAR(64),
+    website        TEXT,
+    x_url          TEXT,
+    telegram_url   TEXT,
+    discord_url    TEXT,
+    farcaster_url  TEXT,
+    github_url     TEXT,
+    description    TEXT,
+    signature      TEXT         NOT NULL,
+    published      BOOLEAN      NOT NULL DEFAULT FALSE,
+    updated_at     TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (chain_id, token)
+);
+CREATE INDEX IF NOT EXISTS idx_token_metadata_published
+    ON token_metadata (published, chain_id)
+    WHERE published = TRUE;
+
+CREATE TABLE IF NOT EXISTS tokenlist_state (
+    id            SMALLINT     PRIMARY KEY CHECK (id = 1),
+    major         INT          NOT NULL DEFAULT 1,
+    minor         INT          NOT NULL DEFAULT 0,
+    patch         INT          NOT NULL DEFAULT 0,
+    etag          VARCHAR(80)  NOT NULL,
+    payload_json  TEXT         NOT NULL,
+    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS unlock_alert_subscriptions (
+    chain_id          BIGINT         NOT NULL,
+    token             VARCHAR(42)    NOT NULL,
+    wallet            VARCHAR(42)    NOT NULL,
+    opted_in          BOOLEAN        NOT NULL DEFAULT TRUE,
+    last_notified_wei NUMERIC(78, 0) NOT NULL DEFAULT 0,
+    last_notified_at  TIMESTAMPTZ,
+    signature         TEXT           NOT NULL,
+    updated_at        TIMESTAMPTZ    NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (chain_id, token, wallet)
+);
+
+CREATE INDEX IF NOT EXISTS idx_unlock_alerts_active
+    ON unlock_alert_subscriptions (opted_in, chain_id)
+    WHERE opted_in = TRUE;

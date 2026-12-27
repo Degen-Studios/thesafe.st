@@ -33,6 +33,16 @@
       },
       {
         "internalType": "address",
+        "name": "migrationDeployer_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "v1SiblingRegistry_",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
         "name": "bootstrapper_",
         "type": "address"
       }
@@ -238,6 +248,16 @@
             "internalType": "address",
             "name": "creatorPayoutAddress",
             "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "migrationVault",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "migrationReserve",
+            "type": "uint256"
           }
         ],
         "internalType": "struct SafetyConstants.DeployParams",
@@ -322,11 +342,109 @@
         "internalType": "struct SafetyConstants.LaunchParams",
         "name": "params",
         "type": "tuple"
+      },
+      {
+        "internalType": "address",
+        "name": "v1Token",
+        "type": "address"
+      }
+    ],
+    "name": "launchMigrationSuite",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "migrationVault",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "string",
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "internalType": "string",
+            "name": "symbol",
+            "type": "string"
+          },
+          {
+            "internalType": "uint256",
+            "name": "lockupPeriod",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint16",
+            "name": "buyCreatorFeeBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint16",
+            "name": "sellCreatorFeeBps",
+            "type": "uint16"
+          },
+          {
+            "internalType": "enum SafetyConstants.CurvePreset",
+            "name": "preset",
+            "type": "uint8"
+          },
+          {
+            "internalType": "enum SafetyConstants.VenueType",
+            "name": "venue",
+            "type": "uint8"
+          },
+          {
+            "internalType": "address",
+            "name": "creatorPayoutAddress",
+            "type": "address"
+          }
+        ],
+        "internalType": "struct SafetyConstants.LaunchParams",
+        "name": "params",
+        "type": "tuple"
       }
     ],
     "name": "launchToken",
     "outputs": [],
     "stateMutability": "payable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "migrationDeployer",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "name": "migrationVaultForV1",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {
@@ -508,6 +626,19 @@
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "v1SiblingRegistry",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "anonymous": false,
     "inputs": [
       {
@@ -518,6 +649,49 @@
       }
     ],
     "name": "HookBound",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "bytes32",
+        "name": "launchId",
+        "type": "bytes32"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "v1Token",
+        "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "v11Token",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "address",
+        "name": "migrationVault",
+        "type": "address"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "migrationReserve",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "cutoffTimestamp",
+        "type": "uint256"
+      }
+    ],
+    "name": "MigrationSuiteLaunched",
     "type": "event"
   },
   {
@@ -548,6 +722,11 @@
   {
     "inputs": [],
     "name": "AddressMismatch",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "AlreadyMigrated",
     "type": "error"
   },
   {
@@ -587,7 +766,17 @@
   },
   {
     "inputs": [],
+    "name": "InvalidMigrationReserve",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "InvalidTestConfig",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidV1Token",
     "type": "error"
   },
   {

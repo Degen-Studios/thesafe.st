@@ -43,6 +43,9 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
     error OpeningBlockCapExceeded();
     /// @notice Thrown when a wallet balance would exceed the opening (0.5%) or W1 (1%) cap.
     error WalletCapExceeded();
+    /// @notice Thrown when a migration launch stages an invalid migration vault
+    ///         or migration reserve configuration.
+    error InvalidMigrationReserve();
 
     // ------------------------------------------------------------------
     // Events
@@ -74,6 +77,9 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
     address public immutable positionManager;
     address public immutable hook;
     address public immutable v2Router;
+    /// @notice The BurnToClaimMigration vault for migration suites
+    ///         (address(0) for normal launches).
+    address public immutable migrationVault;
 
     uint256 public immutable lockupPeriod;
     uint256 public immutable launchTimestamp;
@@ -82,6 +88,10 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
     uint8 public immutable venue;
     uint8 public immutable curvePreset;
     uint16 public immutable openingPerBlockCapBps;
+    /// @notice The v1.1 supply minted to the bonding curve at launch:
+    ///         TOTAL_SUPPLY for normal launches, TOTAL_SUPPLY minus the
+    ///         migration reserve for migration suites.
+    uint256 public immutable initialCurveSupply;
 
     // ------------------------------------------------------------------
     // Mutable launch and wallet state
@@ -138,7 +148,21 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
         openingPerBlockCapBps = p.openingPerBlockCapBps;
 
         // Single constructor mint of fixed v1.1 supply. No other _mint exists.
-        _mint(p.curve, SafetyConstants.TOTAL_SUPPLY);
+        uint256 migRes = p.migrationReserve;
+        address migVault = p.migrationVault;
+        if (migVault != address(0) || migRes != 0) {
+            if (
+                migVault == address(0) || migRes == 0
+                    || migRes > SafetyConstants.MAX_MIGRATION_RESERVE
+            ) {
+                revert InvalidMigrationReserve();
+            }
+            _mint(migVault, migRes);
+        }
+        migrationVault = migVault;
+        uint256 curveInit = SafetyConstants.TOTAL_SUPPLY - migRes;
+        initialCurveSupply = curveInit;
+        _mint(p.curve, curveInit);
     }
 
     // ------------------------------------------------------------------
@@ -261,7 +285,7 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
             return SafetyConstants.CURVE_SALE_TOKENS;
         }
         uint256 bal = balanceOf(curve);
-        return bal >= SafetyConstants.TOTAL_SUPPLY ? 0 : SafetyConstants.TOTAL_SUPPLY - bal;
+        return bal >= initialCurveSupply ? 0 : initialCurveSupply - bal;
     }
 
     /// @inheritdoc ISafeSuperToken
@@ -333,6 +357,7 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
 
         _enforceDirectTransferGuard(from, to);
 
+        bool isMigration = migrationVault != address(0) && from == migrationVault;
         bool fromExempt = isExempt(from);
         bool toExempt = isExempt(to);
         if (fromExempt && toExempt) {
@@ -345,12 +370,13 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
         // lockups or opening-phase caps.
         bool isBuy = fromExempt && !toExempt;
         bool isSell = !fromExempt && toExempt;
+        bool skipOutflow = fromExempt || isMigration;
 
-        uint256 balBefore = fromExempt ? 0 : balanceOf(from);
+        uint256 balBefore = skipOutflow ? 0 : balanceOf(from);
 
         // Enforce outflow lot lockup/ramp before mutating balances (CEI).
         LotLedgerLib.ConsumeResult memory consumeRes;
-        if (!fromExempt) {
+        if (!skipOutflow) {
             consumeRes = _consumeOutflow(from, value);
         }
 
@@ -371,15 +397,15 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
             return;
         }
 
-        if (isSell) {
+        if (isSell && !isMigration) {
             super._update(from, to, netAmount);
             _finalizeOutflow(from, balBefore, consumeRes);
             return;
         }
 
-        // P2P transfer or non-trade exempt interaction.
+        // P2P transfer, migration claim, or non-trade exempt interaction.
         if (!toExempt) {
-            uint256 capBps = inOpening
+            uint256 capBps = (inOpening && !isMigration)
                 ? SafetyConstants.OPENING_MAX_WALLET_BPS
                 : SafetyConstants.WHALE_WALL_BPS;
             uint256 cap = (SafetyConstants.TOTAL_SUPPLY * capBps) / SafetyConstants.BPS_DENOMINATOR;
@@ -389,7 +415,7 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
 
         super._update(from, to, netAmount);
 
-        if (!fromExempt) {
+        if (!skipOutflow) {
             _finalizeOutflow(from, balBefore, consumeRes);
         }
         if (!toExempt) {
@@ -409,6 +435,9 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
             revert DirectTransferToProtocolAddress();
         }
         if (to == boostVault || to == governor) revert DirectTransferToProtocolAddress();
+        if (migrationVault != address(0) && to == migrationVault) {
+            revert DirectTransferToProtocolAddress();
+        }
         if (
             to == treasury
                 && from != poolManager

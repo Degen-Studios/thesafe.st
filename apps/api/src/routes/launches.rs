@@ -47,6 +47,15 @@ pub struct HistoryQuery {
     pub limit: Option<u64>,
 }
 
+/// Query params for the trades endpoint: optional trader address and buy/sell side
+/// filters back the v1 Buy-event fallback (no bucketAt on v1 contracts).
+#[derive(Debug, Deserialize)]
+pub struct TradesQuery {
+    pub limit: Option<u64>,
+    pub trader: Option<String>,
+    pub side: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SafetyVerification {
@@ -190,10 +199,38 @@ pub async fn get_launch(
 pub async fn list_trades(
     State(state): State<AppState>,
     Path(path): Path<TokenPath>,
-    Query(q): Query<HistoryQuery>,
+    Query(q): Query<TradesQuery>,
 ) -> Result<impl IntoResponse, ApiError> {
     let (db, chain_id_i64, token_hex) = validate_history_args(&state, &path)?;
-    let trades = repo::list_trades(db, chain_id_i64, &token_hex, q.limit.unwrap_or(50)).await?;
+
+    let trader = match q.trader.as_deref() {
+        Some(raw) => {
+            let addr = Address::from_str(raw)
+                .map_err(|_| ApiError::BadRequest("invalid trader EVM address".into()))?;
+            Some(normalize_hex(&format!("{addr:#x}")))
+        }
+        None => None,
+    };
+    let side = match q.side.as_deref() {
+        Some(raw) => {
+            let lower = raw.to_ascii_lowercase();
+            if lower != "buy" && lower != "sell" {
+                return Err(ApiError::BadRequest("side must be buy or sell".into()));
+            }
+            Some(lower)
+        }
+        None => None,
+    };
+
+    let trades = repo::list_trades_filtered(
+        db,
+        chain_id_i64,
+        &token_hex,
+        trader.as_deref(),
+        side.as_deref(),
+        q.limit.unwrap_or(50),
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "trades": trades })))
 }
 

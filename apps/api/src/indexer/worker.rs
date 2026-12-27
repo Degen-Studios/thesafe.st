@@ -19,6 +19,7 @@ use crate::abi::{BondingCurve, SafeSuperToken, SiblingRegistry};
 use crate::config::ChainManifest;
 use crate::db::entities::launches;
 use crate::db::repo::{self, normalize_hex, u256_to_bigdecimal};
+use crate::db::repo_metadata;
 use crate::indexer::handlers::{
     SuiteRole, fmt_addr, fmt_b256, handle_singleton_log, handle_suite_log, u256_to_i64,
 };
@@ -425,6 +426,10 @@ pub async fn hydrate_and_store_launch<P: Provider>(
 
     let token_hex = normalize_hex(&fmt_addr(rec.token));
     let launch_id_hex = normalize_hex(&fmt_b256(launch_id));
+    let chain_id_i64 = i64::try_from(chain_id)?;
+    let already_known =
+        repo::get_launch_by_token(db, chain_id_i64, &token_hex).await?.is_some();
+    let deployer_hex = normalize_hex(&fmt_addr(rec.deployer));
     let v2_pair = if v2_pair_addr.is_zero() {
         None
     } else {
@@ -432,7 +437,7 @@ pub async fn hydrate_and_store_launch<P: Provider>(
     };
 
     let model = launches::ActiveModel {
-        chain_id: ActiveValue::Set(i64::try_from(chain_id)?),
+        chain_id: ActiveValue::Set(chain_id_i64),
         launch_id: ActiveValue::Set(launch_id_hex.clone()),
         token: ActiveValue::Set(token_hex.clone()),
         name: ActiveValue::Set(name.clone()),
@@ -443,7 +448,7 @@ pub async fn hydrate_and_store_launch<P: Provider>(
         treasury: ActiveValue::Set(normalize_hex(&fmt_addr(rec.treasury))),
         boost_vault: ActiveValue::Set(normalize_hex(&fmt_addr(rec.boostVault))),
         governor: ActiveValue::Set(normalize_hex(&fmt_addr(rec.governor))),
-        deployer: ActiveValue::Set(normalize_hex(&fmt_addr(rec.deployer))),
+        deployer: ActiveValue::Set(deployer_hex.clone()),
         venue: ActiveValue::Set(i16::from(rec.venue)),
         preset: ActiveValue::Set(i16::from(rec.preset)),
         lockup_period: ActiveValue::Set(u256_to_i64(lockup)),
@@ -461,23 +466,54 @@ pub async fn hydrate_and_store_launch<P: Provider>(
     };
 
     repo::upsert_launch(db, model).await?;
-    state
-        .events
-        .publish(StreamEvent {
-            event_type: "launch_registered".into(),
+
+    // Auto-publish staged pre-launch metadata once the real deployer confirms it.
+    let published_staged = repo_metadata::publish_staged_metadata_if_deployer_matches(
+        db,
+        chain_id_i64,
+        &token_hex,
+        &deployer_hex,
+    )
+    .await
+    .unwrap_or(false);
+
+    if (!already_known || published_staged)
+        && let Err(err) = crate::logos::regenerate_tokenlist(
+            db,
+            &state.config.public_api_base_url,
+            !already_known,
+        )
+        .await
+    {
+        warn!(
             chain_id,
-            token: Some(token_hex),
-            tx_hash: None,
-            block_number: deployed_block,
-            payload: json!({
-                "launchId": launch_id_hex,
-                "name": name,
-                "symbol": symbol,
-                "venue": rec.venue,
-                "preset": rec.preset,
-            }),
-        })
-        .await;
+            token = %token_hex,
+            error = %err,
+            "failed regenerating tokenlist after launch"
+        );
+    }
+
+    // Only broadcast SSE for first sight of a launch: a TokenLaunched and a
+    // LaunchRegistered event in the same tx must not double-publish.
+    if !already_known {
+        state
+            .events
+            .publish(StreamEvent {
+                event_type: "launch_registered".into(),
+                chain_id,
+                token: Some(token_hex),
+                tx_hash: None,
+                block_number: deployed_block,
+                payload: json!({
+                    "launchId": launch_id_hex,
+                    "name": name,
+                    "symbol": symbol,
+                    "venue": rec.venue,
+                    "preset": rec.preset,
+                }),
+            })
+            .await;
+    }
     Ok(())
 }
 
@@ -524,6 +560,13 @@ mod tests {
             sse_max_connections: 256,
             sse_max_per_ip: 8,
             indexer_stale_seconds: 120,
+            public_api_base_url: "https://api.thesafe.st".into(),
+            unlock_alerts_enabled: false,
+            unlock_alert_poll_seconds: 60,
+            xmtp_sender_address: None,
+            xmtp_bridge_url: None,
+            xmtp_bridge_secret: None,
+            xmtp_cli_bin: None,
         };
         let state = AppState::from_config(None, cfg, HashMap::new(), None);
 

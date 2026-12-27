@@ -2,9 +2,10 @@
 const DEFAULT_STAGING_API_URL = 'https://api.thesafe.st';
 
 function resolveApiBaseUrl(): string {
-	const configured = (import.meta.env.PUBLIC_API_URL as string | undefined)?.trim();
+	const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+	const configured = env?.PUBLIC_API_URL?.trim();
 	if (configured) return configured.replace(/\/$/, '');
-	if (import.meta.env.DEV) return 'http://127.0.0.1:8080';
+	if (env?.DEV) return 'http://127.0.0.1:8080';
 	if (typeof window !== 'undefined') {
 		const host = window.location.hostname;
 		if (host === 'localhost' || host === '127.0.0.1') {
@@ -354,6 +355,57 @@ export interface PublishCreatorUpdateResponse {
 	verified: boolean;
 }
 
+export interface TokenMetadataView {
+	chainId: number;
+	token: string;
+	hasLogo: boolean;
+	logoUrl: string | null;
+	logoSha256: string | null;
+	website: string | null;
+	xUrl: string | null;
+	telegramUrl: string | null;
+	discordUrl: string | null;
+	farcasterUrl: string | null;
+	githubUrl: string | null;
+	description: string | null;
+	published: boolean;
+	updatedAt: string | null;
+}
+
+export interface UpsertTokenMetadataPayload {
+	author: string;
+	signature: string;
+	logoBase64?: string | null;
+	website?: string;
+	xUrl?: string;
+	telegramUrl?: string;
+	discordUrl?: string;
+	farcasterUrl?: string;
+	githubUrl?: string;
+	description?: string;
+}
+
+export interface UpsertTokenMetadataResponse {
+	chainId: number;
+	token: string;
+	published: boolean;
+	hasLogo: boolean;
+	logoUrl: string | null;
+	logoSha256: string | null;
+}
+
+export interface UnlockAlertStatus {
+	chainId: number;
+	token: string;
+	wallet: string;
+	optedIn: boolean;
+	xmtpSenderAddress: string | null;
+	xmtpConfigured: boolean;
+	lastNotifiedWei: string;
+	lastNotifiedAt: string | null;
+	updatedAt: string | null;
+}
+
 async function fetchJson<T>(path: string): Promise<T> {
 	const resp = await fetch(`${API_BASE_URL}${path}`, {
 		headers: { Accept: 'application/json' }
@@ -414,9 +466,19 @@ export function getWalletPosition(
 	);
 }
 
-export async function getLaunchTrades(chainId: number, token: string): Promise<TradeRow[]> {
+export async function getLaunchTrades(
+	chainId: number,
+	token: string,
+	limitOrOpts: number | { limit?: number; trader?: string; side?: 'buy' | 'sell' } = 50
+): Promise<TradeRow[]> {
+	const opts = typeof limitOrOpts === 'number' ? { limit: limitOrOpts } : limitOrOpts;
+	const qs = new URLSearchParams();
+	if (opts.limit) qs.set('limit', String(opts.limit));
+	if (opts.trader) qs.set('trader', opts.trader);
+	if (opts.side) qs.set('side', opts.side);
+	const suffix = qs.toString() ? `?${qs.toString()}` : '';
 	const data = await fetchJson<{ trades: TradeRow[] }>(
-		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/trades`
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/trades${suffix}`
 	);
 	return data.trades;
 }
@@ -482,6 +544,77 @@ export async function publishCreatorUpdate(
 		throw new Error(`${resp.status}: ${msg}`);
 	}
 	return (await resp.json()) as PublishCreatorUpdateResponse;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+	const resp = await fetch(`${API_BASE_URL}${path}`, {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Accept: 'application/json'
+		},
+		body: JSON.stringify(body)
+	});
+	if (!resp.ok) {
+		let msg = resp.statusText;
+		try {
+			const errorBody = (await resp.json()) as { error?: string };
+			if (errorBody.error) msg = errorBody.error;
+		} catch {
+			// Fallback to statusText.
+		}
+		throw new Error(`${resp.status}: ${msg}`);
+	}
+	return (await resp.json()) as T;
+}
+
+/** Direct URL for a published 256x256 token logo PNG served by the API. */
+export function tokenLogoUrl(chainId: number, token: string): string {
+	return `${API_BASE_URL}/api/v1/logos/${chainId}/${encodeURIComponent(token.toLowerCase())}.png`;
+}
+
+/** Direct URL for the aggregated Uniswap-standard tokenlist JSON across all launches. */
+export function tokenlistUrl(): string {
+	return `${API_BASE_URL}/api/v1/tokenlist.json`;
+}
+
+export function getTokenMetadata(chainId: number, token: string): Promise<TokenMetadataView> {
+	return fetchJson<TokenMetadataView>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/metadata`
+	);
+}
+
+export function uploadTokenMetadata(
+	chainId: number,
+	token: string,
+	payload: UpsertTokenMetadataPayload
+): Promise<UpsertTokenMetadataResponse> {
+	return postJson<UpsertTokenMetadataResponse>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/metadata`,
+		payload
+	);
+}
+
+export function getUnlockAlertStatus(
+	chainId: number,
+	token: string,
+	wallet: string
+): Promise<UnlockAlertStatus> {
+	return fetchJson<UnlockAlertStatus>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/alerts/${encodeURIComponent(wallet)}`
+	);
+}
+
+export function setUnlockAlertPreference(
+	chainId: number,
+	token: string,
+	wallet: string,
+	payload: { action: 'opt_in' | 'opt_out'; timestamp: number; signature: string }
+): Promise<UnlockAlertStatus> {
+	return postJson<UnlockAlertStatus>(
+		`/api/v1/launches/${chainId}/${encodeURIComponent(token)}/alerts/${encodeURIComponent(wallet)}`,
+		payload
+	);
 }
 
 const SSE_EVENT_TYPES = [

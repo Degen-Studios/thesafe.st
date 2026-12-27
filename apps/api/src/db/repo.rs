@@ -459,9 +459,30 @@ pub async fn list_trades(
     token: &str,
     limit: u64,
 ) -> Result<Vec<trades::Model>> {
-    Ok(trades::Entity::find()
+    list_trades_filtered(db, chain_id, token, None, None, limit).await
+}
+
+/// Trade listing with optional trader and side filters. Used by the v1 Buy-event
+/// fallback path (bucketAt does not exist on v1 contracts) to replay per-wallet
+/// trade history from indexed events.
+pub async fn list_trades_filtered(
+    db: &DatabaseConnection,
+    chain_id: i64,
+    token: &str,
+    trader: Option<&str>,
+    side: Option<&str>,
+    limit: u64,
+) -> Result<Vec<trades::Model>> {
+    let mut query = trades::Entity::find()
         .filter(trades::Column::ChainId.eq(chain_id))
-        .filter(trades::Column::Token.eq(normalize_hex(token)))
+        .filter(trades::Column::Token.eq(normalize_hex(token)));
+    if let Some(trader) = trader {
+        query = query.filter(trades::Column::Trader.eq(normalize_hex(trader)));
+    }
+    if let Some(side) = side {
+        query = query.filter(trades::Column::Side.eq(side.to_ascii_lowercase()));
+    }
+    Ok(query
         .order_by_desc(trades::Column::BlockNumber)
         .order_by_desc(trades::Column::LogIndex)
         .limit(limit.clamp(1, 200))

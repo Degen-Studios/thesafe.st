@@ -11,6 +11,7 @@
 		getLaunches,
 		getLaunchTrades,
 		subscribeEvents,
+		tokenLogoUrl,
 		type ChainSummary,
 		type HealthResponse,
 		type LaunchRow,
@@ -242,6 +243,11 @@
 		if (row.graduated) return 100;
 		return Math.min(100, Number((raised * 10_000n) / targetWei) / 100);
 	}
+
+	// Tokens without a published logo 404 on the logo URL: hide the broken image.
+	function hideBrokenLogo(event: Event) {
+		(event.currentTarget as HTMLImageElement).style.display = 'none';
+	}
 </script>
 
 <!-- Pinned $SAFEST hero and live activity ticker -->
@@ -460,6 +466,15 @@
 									width="40"
 									height="40"
 									class="h-10 w-10 shrink-0 rounded-lg"
+								/>
+							{:else}
+								<img
+									src={tokenLogoUrl(row.chain_id, row.token)}
+									alt=""
+									width="40"
+									height="40"
+									class="h-10 w-10 shrink-0 rounded-lg bg-base-300"
+									onerror={hideBrokenLogo}
 								/>
 							{/if}
 							<div class="min-w-0 flex-1">

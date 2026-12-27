@@ -3,6 +3,7 @@
 pragma solidity ^0.8.26;
 
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import {IHooks} from "@uniswap/v4-core/src/interfaces/IHooks.sol";
 import {Hooks} from "@uniswap/v4-core/src/libraries/Hooks.sol";
@@ -11,6 +12,7 @@ import {SafetyConstants} from "../libraries/SafetyConstants.sol";
 import {ChainConfigLib} from "../libraries/ChainConfigLib.sol";
 import {ITokenFactory} from "../interfaces/ITokenFactory.sol";
 import {IBondingCurve} from "../interfaces/IBondingCurve.sol";
+import {ICTOGovernor} from "../interfaces/ICTOGovernor.sol";
 import {ISafeSuperHook} from "../interfaces/ISafeSuperHook.sol";
 import {ISiblingRegistry} from "../interfaces/ISiblingRegistry.sol";
 import {IUniswapV2FactoryMinimal} from "../interfaces/IUniswapV2Minimal.sol";
@@ -20,7 +22,8 @@ import {
     CurveDeployer,
     AdapterDeployer,
     TreasuryDeployer,
-    GovernanceDeployer
+    GovernanceDeployer,
+    MigrationDeployer
 } from "./SuiteDeployers.sol";
 
 /// @title TokenFactory
@@ -67,6 +70,14 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
     error VenueNotSupportedOnChain();
     /// @notice Thrown if any CREATE2 deployed address disagrees with its predicted address.
     error AddressMismatch();
+    /// @notice Thrown when a v1 token already has a migration vault attached.
+    error AlreadyMigrated();
+    /// @notice Thrown when the supplied v1 token has no valid sibling-registry
+    ///         launch record (unknown token, or missing curve or governor).
+    error InvalidV1Token();
+    /// @notice Thrown when the v1 graduation burn reserve is zero or exceeds
+    ///         MAX_MIGRATION_RESERVE and cannot fund a migration vault.
+    error InvalidMigrationReserve();
 
     // ------------------------------------------------------------------
     // Events
@@ -102,6 +113,7 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
     bytes32 private constant SALT_TAG_TREASURY = keccak256("TREASURY");
     bytes32 private constant SALT_TAG_BOOST = keccak256("BOOST");
     bytes32 private constant SALT_TAG_GOVERNOR = keccak256("GOVERNOR");
+    bytes32 private constant SALT_TAG_MIGRATION = keccak256("MIGRATION");
 
     // Transient slot marking an active launchToken staging window.
     bytes32 private constant STAGED_FLAG_SLOT =
@@ -118,6 +130,10 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
     address public immutable adapterDeployer;
     address public immutable treasuryDeployer;
     address public immutable governanceDeployer;
+    address public immutable migrationDeployer;
+    /// @notice The v1 SiblingRegistry consulted to validate migration source
+    ///         tokens (address(0) when the factory is deployed without one).
+    address public immutable v1SiblingRegistry;
     address private immutable _bootstrapper;
 
     // ------------------------------------------------------------------
@@ -129,6 +145,10 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
 
     /// @notice Monotonic per-deployer launch nonce for deterministic launchId derivation.
     mapping(address => uint256) public deployerNonce;
+
+    /// @notice Maps a migrated v1 token to its BurnToClaimMigration vault
+    ///         (address(0) until a migration suite launches for that token).
+    mapping(address => address) public migrationVaultForV1;
 
     /// @dev Ephemeral staging buffer populated ONLY during launchToken and deleted before return.
     SafetyConstants.DeployParams private _stagedParams;
@@ -144,13 +164,15 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
         address adapterDeployer_,
         address treasuryDeployer_,
         address governanceDeployer_,
+        address migrationDeployer_,
+        address v1SiblingRegistry_,
         address bootstrapper_
     ) {
         if (
             platformTreasury_ == address(0) || tokenDeployer_ == address(0)
                 || curveDeployer_ == address(0) || adapterDeployer_ == address(0)
                 || treasuryDeployer_ == address(0) || governanceDeployer_ == address(0)
-                || bootstrapper_ == address(0)
+                || migrationDeployer_ == address(0) || bootstrapper_ == address(0)
         ) {
             revert ZeroAddress();
         }
@@ -161,6 +183,11 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
         adapterDeployer = adapterDeployer_;
         treasuryDeployer = treasuryDeployer_;
         governanceDeployer = governanceDeployer_;
+        migrationDeployer = migrationDeployer_;
+        // v1SiblingRegistry_ may legitimately be address(0) when the factory is
+        // deployed without a v1 sibling registry; launchMigrationSuite enforces
+        // a non-zero registry before any migration launch can proceed.
+        v1SiblingRegistry = v1SiblingRegistry_;
         _bootstrapper = bootstrapper_;
 
         // Deploy the append-only, factory-only SiblingRegistry deterministically.
@@ -233,7 +260,7 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
         bytes32 launchId = keccak256(abi.encode(msg.sender, nonce, params.name, params.symbol));
         SuiteAddresses memory pred = _predictSuite(launchId, params.venue);
 
-        _stageDeployParams(params, cfg, pred);
+        _stageDeployParams(params, cfg, pred, address(0), 0);
         _deploySuite(launchId, params.venue, pred);
         _clearStagedParams();
 
@@ -253,6 +280,85 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
         ISiblingRegistry(siblingRegistry).registerLaunch(launchId, rec);
 
         emit TokenLaunched(launchId, msg.sender, pred.token);
+
+        if (msg.value > 0) {
+            uint256 tokensOut = IBondingCurve(pred.curve).buyFor{value: msg.value}(msg.sender, 1);
+            // Enforce positive output on optional atomic launch buy.
+            if (tokensOut == 0) revert AddressMismatch();
+        }
+    }
+
+    /// @inheritdoc ITokenFactory
+    function launchMigrationSuite(
+        SafetyConstants.LaunchParams calldata params,
+        address v1Token
+    ) external payable nonReentrant returns (address migrationVault) {
+        if (hook == address(0)) revert HookNotBound();
+        if (v1Token == address(0)) revert ZeroAddress();
+        if (v1SiblingRegistry == address(0)) revert ZeroAddress();
+        if (migrationVaultForV1[v1Token] != address(0)) revert AlreadyMigrated();
+        _validateLaunchParams(params);
+
+        ChainConfigLib.ChainConfig memory cfg = ChainConfigLib.current();
+        _validateVenueOnChain(params.venue, cfg);
+
+        // The v1 source token must be a registered sibling launch with a curve
+        // and governor, and the caller must be the current CTO owner of v1.
+        SafetyConstants.LaunchRecord memory v1Rec =
+            ISiblingRegistry(v1SiblingRegistry).getLaunchByToken(v1Token);
+        if (v1Rec.token != v1Token || v1Rec.curve == address(0) || v1Rec.governor == address(0)) {
+            revert InvalidV1Token();
+        }
+        if (msg.sender != ICTOGovernor(v1Rec.governor).currentOwner()) revert Unauthorized();
+
+        // The migration reserve is the v1 graduation burn reserve: total v1
+        // supply minus the tokens still held by the v1 curve. It is strictly
+        // bounded to MAX_MIGRATION_RESERVE so the 500M curve sale and 250M
+        // sealed LP reserve of the v1.1 suite are never touched.
+        uint256 v1Supply = IERC20(v1Token).totalSupply();
+        uint256 v1CurveBal = IERC20(v1Token).balanceOf(v1Rec.curve);
+        uint256 reserve = v1Supply > v1CurveBal ? v1Supply - v1CurveBal : 0;
+        if (reserve == 0 || reserve > SafetyConstants.MAX_MIGRATION_RESERVE) {
+            revert InvalidMigrationReserve();
+        }
+
+        uint256 nonce = deployerNonce[msg.sender]++;
+        bytes32 launchId = keccak256(abi.encode(msg.sender, nonce, params.name, params.symbol));
+        SuiteAddresses memory pred = _predictSuite(launchId, params.venue);
+        bytes32 migSalt = _childSalt(launchId, SALT_TAG_MIGRATION);
+
+        address predMigration = MigrationDeployer(migrationDeployer).predict(
+            address(this), migSalt, v1Token, pred.token, block.timestamp, reserve
+        );
+
+        // Record before external deployment calls (CEI).
+        migrationVaultForV1[v1Token] = predMigration;
+
+        _stageDeployParams(params, cfg, pred, predMigration, reserve);
+        _deploySuite(launchId, params.venue, pred);
+        migrationVault = MigrationDeployer(migrationDeployer).deploy(
+            migSalt, v1Token, pred.token, block.timestamp, reserve
+        );
+        if (migrationVault != predMigration) revert AddressMismatch();
+        _clearStagedParams();
+
+        SafetyConstants.LaunchRecord memory rec = SafetyConstants.LaunchRecord({
+            token: pred.token,
+            curve: pred.curve,
+            lpAdapter: pred.lpAdapter,
+            feeDisbursement: pred.feeDisbursement,
+            treasury: pred.treasury,
+            boostVault: pred.boostVault,
+            governor: pred.governor,
+            deployer: msg.sender,
+            venue: params.venue,
+            preset: params.preset,
+            timestamp: block.timestamp
+        });
+        ISiblingRegistry(siblingRegistry).registerLaunch(launchId, rec);
+
+        emit TokenLaunched(launchId, msg.sender, pred.token);
+        emit MigrationSuiteLaunched(launchId, v1Token, pred.token, migrationVault, reserve, block.timestamp);
 
         if (msg.value > 0) {
             uint256 tokensOut = IBondingCurve(pred.curve).buyFor{value: msg.value}(msg.sender, 1);
@@ -360,7 +466,9 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
     function _stageDeployParams(
         SafetyConstants.LaunchParams calldata params,
         ChainConfigLib.ChainConfig memory cfg,
-        SuiteAddresses memory pred
+        SuiteAddresses memory pred,
+        address migrationVault_,
+        uint256 migrationReserve_
     ) private {
         address v2Pair = address(0);
         if (params.venue == SafetyConstants.VenueType.UniswapV2) {
@@ -396,7 +504,9 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
             sellCreatorFeeBps: params.sellCreatorFeeBps,
             preset: params.preset,
             venue: params.venue,
-            creatorPayoutAddress: params.creatorPayoutAddress
+            creatorPayoutAddress: params.creatorPayoutAddress,
+            migrationVault: migrationVault_,
+            migrationReserve: migrationReserve_
         });
         assembly {
             tstore(STAGED_FLAG_SLOT, 1)

@@ -30,7 +30,7 @@
 		data-testid="launch-review"
 	>
 		<h2 class="text-sm font-semibold text-base-content">
-			Review Your Permanent Launch Choices
+			Review your permanent launch settings
 		</h2>
 		<ul class="space-y-1.5 text-xs leading-relaxed text-base-content/80">
 			{#each lines as line (line)}
@@ -59,7 +59,7 @@
 				onclick={onConfirm}
 			>
 				{#if submitting}
-					Simulating & Deploying 7-Contract Suite...
+					Deploying your token...
 				{:else}
 					Confirm and sign in wallet
 				{/if}

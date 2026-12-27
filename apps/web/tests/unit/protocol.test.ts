@@ -1,7 +1,7 @@
 // apps/web/tests/unit/protocol.test.ts
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { encodeErrorResult, parseEther } from 'viem';
+import { encodeErrorResult, parseEther, type Abi } from 'viem';
 
 import { ABIS, DEPLOYED_MANIFESTS } from '../../src/lib/protocol/abis.ts';
 import {
@@ -15,11 +15,18 @@ import {
 	getSelectableChains,
 	INITIAL_VIRTUAL_TOKENS_MILLIONS,
 	MAINNET_CHAINS,
+	MIGRATION_CHAIN_ID,
+	parseOptionalAddress,
+	PLATFORM_TOKEN_ADDRESS,
 	PROTOCOL_CONSTANTS,
 	resolveDefaultChainId,
 	resolveInitialExplorerChainFilter,
 	robinhoodChain,
-	SELECTABLE_CHAINS
+	SELECTABLE_CHAINS,
+	V1_1_CURVE_PRESETS,
+	V1_1_INITIAL_VIRTUAL_TOKENS_MILLIONS,
+	V1_SAFEST_BASE_ADDRESS,
+	v11CurveSpotPricePerMillion
 } from '../../src/lib/protocol/chains.ts';
 import {
 	buildCanonicalCreatorUpdate,
@@ -106,6 +113,50 @@ describe('bonding curve math', () => {
 	});
 });
 
+describe('v1.1 curve presets and migration config', () => {
+	it('V1_1_CURVE_PRESETS set virtual ETH equal to the goal and ramp exactly 4x to graduation', () => {
+		assert.deepEqual(
+			V1_1_CURVE_PRESETS.map((preset) => preset.key),
+			['micro', 'standard', 'deep']
+		);
+		assert.deepEqual(
+			V1_1_CURVE_PRESETS.map((preset) => preset.virtualEth),
+			[6, 12, 24]
+		);
+		assert.equal(V1_1_INITIAL_VIRTUAL_TOKENS_MILLIONS, 1_000);
+		for (const preset of V1_1_CURVE_PRESETS) {
+			assert.equal(preset.virtualEth, preset.targetEth, `virtual ETH must equal goal for ${preset.key}`);
+			const launchPrice = v11CurveSpotPricePerMillion(preset.virtualEth, 0);
+			const gradPrice = v11CurveSpotPricePerMillion(preset.virtualEth, preset.targetEth);
+			assert.ok(Math.abs(gradPrice / launchPrice - 4) < 1e-9, `expected 4x ramp for ${preset.key}`);
+		}
+		// Standard preset launch price: 12 ETH virtual over 1,000M tokens.
+		assert.ok(Math.abs(v11CurveSpotPricePerMillion(12, 0) - 0.012) < 1e-12);
+	});
+
+	it('exposes v1.1 protocol constants and optional migration address parsing', () => {
+		assert.equal(PROTOCOL_CONSTANTS.curveSaleSharePct, 50);
+		assert.equal(PROTOCOL_CONSTANTS.lpMigrationSharePct, 25);
+		assert.equal(PROTOCOL_CONSTANTS.openingCurveShareBps, 2500);
+		assert.equal(PROTOCOL_CONSTANTS.velocityWindowSeconds, 900);
+		assert.equal(PROTOCOL_CONSTANTS.velocityMaxVolumeTokens, 25_000_000);
+		assert.equal(V1_SAFEST_BASE_ADDRESS, PLATFORM_TOKEN_ADDRESS);
+		assert.equal(MIGRATION_CHAIN_ID, 8453);
+		assert.equal(
+			parseOptionalAddress('0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D'),
+			'0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D'
+		);
+		assert.equal(
+			parseOptionalAddress('  0xa31080524c3e4ac4b8b063cdb7fe2ace60efad4d  '),
+			'0xa31080524c3e4ac4b8b063cdb7fe2ace60efad4d'
+		);
+		assert.equal(parseOptionalAddress(''), null);
+		assert.equal(parseOptionalAddress('   '), null);
+		assert.equal(parseOptionalAddress('not-an-address'), null);
+		assert.equal(parseOptionalAddress(undefined), null);
+	});
+});
+
 describe('Solidity revert decoder', () => {
 	it('decodes raw hex custom errors across protocol ABIs', () => {
 		const cases: Array<{
@@ -183,6 +234,58 @@ describe('Solidity revert decoder', () => {
 			'RPC node temporarily unavailable'
 		);
 		assert.equal(decodeProtocolError(null, 'Custom fallback'), 'Custom fallback');
+	});
+});
+
+describe('v1 to v1.1 migration revert decoding', () => {
+	const EXPECTED_MIGRATION_ERRORS: Record<string, RegExp> = {
+		ExceedsEligibleBalance: /eligible v1 balance/i,
+		InsufficientVaultBalance: /migration vault/i,
+		BurnTransferFailed: /burn failed/i,
+		ExactBurnMismatch: /exact burn amount/i,
+		ClaimTransferFailed: /claimed v1\.1 tokens failed/i,
+		AlreadyMigrated: /already migrated/i,
+		InvalidV1Token: /not a valid v1 launch token/i,
+		InvalidMigrationReserve: /reserve settings are invalid/i,
+		InvalidCutoff: /cutoff time is invalid/i,
+		ZeroAddress: /zero address/i
+	};
+
+	function dummyArgFor(type: string): unknown {
+		if (type === 'address') return '0x0000000000000000000000000000000000000000';
+		if (type === 'bool') return false;
+		if (type === 'string') return '';
+		if (type === 'bytes') return '0x';
+		if (type.startsWith('uint') || type.startsWith('int')) return 0n;
+		if (type.startsWith('bytes')) return `0x${'00'.repeat(32)}`;
+		if (type.endsWith('[]')) return [];
+		return '0x';
+	}
+
+	it('decodes BurnToClaimMigration and TokenFactory migration errors from raw hex', () => {
+		const abis: Abi[] = [ABIS.burnToClaimMigration, ABIS.tokenFactory];
+		let decoded = 0;
+		for (const abi of abis) {
+			for (const item of abi) {
+				if (item.type !== 'error') continue;
+				const matcher = EXPECTED_MIGRATION_ERRORS[item.name];
+				if (!matcher) continue;
+				const args = (item.inputs ?? []).map((input) => dummyArgFor(input.type));
+				const encoded = encodeErrorResult({ abi, errorName: item.name, args });
+				const wrapped = { message: 'execution reverted', cause: { data: encoded } };
+				const human = decodeProtocolError(wrapped);
+				assert.match(human, matcher, `mismatch for ${item.name}: ${human}`);
+				decoded += 1;
+			}
+		}
+		assert.ok(decoded >= 1, `expected at least one migration error in the ABIs, decoded ${decoded}`);
+	});
+
+	it('explains every migration error name embedded in RPC messages', () => {
+		for (const [name, matcher] of Object.entries(EXPECTED_MIGRATION_ERRORS)) {
+			const human = decodeProtocolError(new Error(`execution reverted: custom error ${name}`));
+			assert.match(human, matcher, name);
+		}
 	});
 });
 

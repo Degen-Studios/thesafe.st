@@ -58,6 +58,15 @@ interface ISafeSuperToken {
     /// @notice The bonding curve preset (Micro, Standard, Deep).
     function curvePreset() external view returns (uint8);
 
+    /// @notice The BurnToClaimMigration vault for migration suites, or
+    ///         address(0) for normal launches.
+    function migrationVault() external view returns (address);
+
+    /// @notice The v1.1 supply minted to the bonding curve at launch:
+    ///         TOTAL_SUPPLY for normal launches, TOTAL_SUPPLY minus the
+    ///         migration reserve for migration suites.
+    function initialCurveSupply() external view returns (uint256);
+
     // ------------------------------------------------------------------
     // Opening phase (volume-based, never time-based)
     // ------------------------------------------------------------------
@@ -75,8 +84,9 @@ interface ISafeSuperToken {
     ///         curveSaleTokens for the launch preset).
     function openingCurveThreshold() external view returns (uint256);
 
-    /// @notice Curve tokens sold so far: TOTAL_SUPPLY minus the curve's current
-    ///         balance before graduation, curveSaleTokens once graduated.
+    /// @notice Curve tokens sold so far: initialCurveSupply minus the curve's
+    ///         current balance before graduation, curveSaleTokens once
+    ///         graduated.
     function curveTokensSold() external view returns (uint256);
 
     // ------------------------------------------------------------------

@@ -8,7 +8,11 @@
 
 	// Token identity header: name, symbol, chain, venue, curve, lockup, fees, and
 	// the deployer and volume summary. $SAFEST also shows the vault brand logo.
-	let { chainId, launch }: { chainId: number; launch: LaunchRow } = $props();
+	let { chainId, launch, logoUrl = null }: {
+		chainId: number;
+		launch: LaunchRow;
+		logoUrl?: string | null;
+	} = $props();
 
 	// Contract address copy button: shows "Copied" briefly after a successful copy.
 	let copied = $state(false);
@@ -36,6 +40,14 @@
 				<img
 					src="/logo.svg"
 					alt="$SAFEST"
+					width="48"
+					height="48"
+					class="h-10 w-10 shrink-0 rounded-xl sm:h-12 sm:w-12"
+				/>
+			{:else if logoUrl}
+				<img
+					src={logoUrl}
+					alt={`${launch.name} logo`}
 					width="48"
 					height="48"
 					class="h-10 w-10 shrink-0 rounded-xl sm:h-12 sm:w-12"
@@ -77,6 +89,13 @@
 		</div>
 
 		<div class="flex flex-col items-end gap-1 font-mono text-xs">
+			<a
+				href="/token/{chainId}/{launch.token}/submit"
+				class="btn btn-ghost btn-xs min-h-0 border border-base-300 px-2 text-xs"
+				data-testid="listing-kit-link"
+			>
+				Listing Kit
+			</a>
 			<span class="text-base-content/60">
 				Deployer: {shortenAddress(launch.deployer)}
 			</span>

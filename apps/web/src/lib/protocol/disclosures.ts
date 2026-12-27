@@ -76,7 +76,7 @@ export function tldrBullets(
 		{
 			text: `Every buy is locked for ${lockupPhrase}. You can't sell those tokens until the lockup ends.`,
 			detail:
-				'This is a hard lock: tokens you buy cannot be sold during the lockup period. After it ends they unlock gradually on a linear ramp lasting between half and the full lockup period, depending on how long you held them.'
+				'This is a hard lock: tokens you buy cannot be sold during the lockup period. After it ends they unlock gradually on a linear ramp lasting between half and the full lockup period, depending on how long you held them. On v1.1 launches, rapid buying can stretch the lockup toward 14 days, but it always stays within the chosen 3 to 14 day range.'
 		},
 		{
 			text: `Unlocking is gradual. When a buy's lockup ends, its tokens unlock steadily over the next ${rampRange}, so nothing unlocks all at once. Longer-term holders get the shorter end.`,
@@ -94,9 +94,9 @@ export function tldrBullets(
 				'The contracts contain no pause or close function for buying or selling. Selling unlocked tokens never depends on an admin decision.'
 		},
 		{
-			text: `No wallet can hold more than ${WHALE_PCT} of supply. For the first 15 minutes: ${OPEN_WALLET_PCT} per wallet, ${OPEN_TX_PCT} per buy.`,
+			text: `No wallet can hold more than ${WHALE_PCT} of supply. Opening caps (${OPEN_WALLET_PCT} per wallet, ${OPEN_TX_PCT} per buy) last until 25% of the curve is sold.`,
 			detail:
-				`The whale wall permanently caps any wallet at ${WHALE_PCT} of total supply. During the first 15 minutes after launch, each wallet is capped at ${OPEN_WALLET_PCT} and each single buy at ${OPEN_TX_PCT}. During the first 15 minutes, each wallet can buy only once per block, and all buys in one block together are capped at ${pct(OPENING_PER_BLOCK_CAP_BPS.base)}% of supply on Base and ${pct(OPENING_PER_BLOCK_CAP_BPS.robinhood)}% on Robinhood Chain.`
+				`The whale wall permanently caps any wallet at ${WHALE_PCT} of total supply. The opening caps (${OPEN_WALLET_PCT} per wallet, ${OPEN_TX_PCT} per buy) last until 25% of the bonding curve is sold: 125M tokens on v1.1, or the first 15 minutes after launch on v1. While the opening caps are active, each wallet can buy only once per block, and all buys in one block together are capped at ${pct(OPENING_PER_BLOCK_CAP_BPS.base)}% of supply on Base and ${pct(OPENING_PER_BLOCK_CAP_BPS.robinhood)}% on Robinhood Chain.`
 		},
 		{
 			text: `A single trade can't move the price more than ${IMPACT_PCT}. Trades over a limit fail and cost only gas.`,
@@ -266,7 +266,8 @@ export function buildLaunchReview(params: LaunchReviewParams): string[] {
 
 	return [
 		`Token: ${cleanName} ($${cleanSymbol}).`,
-		`${params.lockupDays}-day lockup: every buy is locked for ${params.lockupDays} days, then unlocks gradually over ${formatUnlockRampRange(params.lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period'}.`,
+		`Fixed 1B supply on ${params.chainName} only (no bridge in v1).`,
+		`Base ${params.lockupDays}-day lockup (scales up to 14 days during fast buying), then unlocks gradually over ${formatUnlockRampRange(params.lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period'}.`,
 		`Buy fee ${buyFeePct}% and sell fee ${sellFeePct}%, fixed forever.`,
 		`${params.presetLabel} curve: the price rises along a fixed bonding curve as ETH is raised toward graduation.`,
 		params.venue === 0

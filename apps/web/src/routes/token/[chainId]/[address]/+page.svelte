@@ -9,6 +9,7 @@
 		getLaunchDetail,
 		getLaunchEvents,
 		getLaunchTrades,
+		getTokenMetadata,
 		getWalletPosition,
 		subscribeEvents,
 		type CreatorUpdateView,
@@ -16,6 +17,7 @@
 		type LaunchDetailResponse,
 		type LaunchRow,
 		type ProtocolEventRow,
+		type TokenMetadataView,
 		type TradeRow,
 		type WalletPositionResponse
 	} from '#lib/api.ts';
@@ -64,6 +66,7 @@
 	let govEvents = $state<ProtocolEventRow[]>([]);
 	let creatorUpdates = $state<CreatorUpdateView[]>([]);
 	let walletPos = $state<WalletPositionResponse | null>(null);
+	let tokenMeta = $state<TokenMetadataView | null>(null);
 
 	let presence = $state<PresenceState | 'checking'>('checking');
 	let officialChains = $state<number[]>([]);
@@ -257,6 +260,7 @@
 		boostEvents = [];
 		govEvents = [];
 		creatorUpdates = [];
+		tokenMeta = null;
 		presence = 'checking';
 		officialChains = [];
 		if (!isAddress(tokenParam)) {
@@ -269,6 +273,14 @@
 
 		let apiConfirmedOfficial = false;
 		let apiReturnedDetail = false;
+
+		// Token metadata (logo, socials) is optional: fetched separately so a
+		// failure here never breaks the token page.
+		getTokenMetadata(chainId, tokenParam)
+			.then((m) => {
+				if (req === loadCounter) tokenMeta = m;
+			})
+			.catch(() => {});
 
 		try {
 			const [d, t, liq, bst, gov, upd] = await Promise.all([
@@ -445,7 +457,7 @@
 {:else if presence === 'not_deployed' || presence === 'unofficial' || presence === 'unverified'}
 	<TokenPresenceNotice {presence} {chainId} address={tokenParam} {officialChains} onRetry={() => void loadAll()} />
 {:else if detail}
-	<TokenPageHeader {chainId} launch={detail.launch} />
+	<TokenPageHeader {chainId} launch={detail.launch} logoUrl={tokenMeta?.logoUrl} />
 
 	{#if bundlingResult.flagged}
 		<div class="mt-4">
@@ -698,6 +710,7 @@
 					live={detail.live}
 					safety={detail.safety}
 					{walletPos}
+					{trades}
 					sellableBalance={walletPos?.sellableBalance ?? '0'}
 					onSuccess={() => {
 						void loadAll();

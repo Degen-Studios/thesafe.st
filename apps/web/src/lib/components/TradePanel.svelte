@@ -6,6 +6,7 @@
 		LaunchRow,
 		LiveSuiteTelemetry,
 		SafetyVerification,
+		TradeRow,
 		WalletPositionResponse
 	} from '#lib/api.ts';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
@@ -13,6 +14,7 @@
 	import GraduatedVenuePanel from '#lib/components/GraduatedVenuePanel.svelte';
 	import AckCheckbox from '#lib/components/AckCheckbox.svelte';
 	import TradePresets from '#lib/components/TradePresets.svelte';
+	import UnlockTrackerCard from '#lib/components/UnlockTrackerCard.svelte';
 	import {
 		buildBuyPresetButtons,
 		buildSellPresetButtons,
@@ -55,6 +57,7 @@
 		live,
 		safety = null,
 		walletPos = null,
+		trades = [],
 		sellableBalance = '0',
 		onSuccess
 	}: {
@@ -63,6 +66,7 @@
 		live: LiveSuiteTelemetry | null;
 		safety?: SafetyVerification | null;
 		walletPos?: WalletPositionResponse | null;
+		trades?: readonly TradeRow[];
 		sellableBalance?: string;
 		onSuccess?: () => void;
 	} = $props();
@@ -269,6 +273,10 @@
 	});
 
 	let sellableWei = $derived(parseBigIntSafe(effectiveSellableBalance));
+	// Sell-side guards: block sells above the unlocked balance and when nothing is
+	// unlocked yet, so the button never sends a doomed transaction.
+	let exceedsSellable = $derived(side === 'sell' && wallet.isConnected && parsedWei > sellableWei);
+	let noUnlockedToSell = $derived(side === 'sell' && wallet.isConnected && sellableWei === 0n);
 	let sellPresetButtons = $derived(buildSellPresetButtons(sellableWei));
 	let buyPresetButtons = $derived(
 		buildBuyPresetButtons({ maxDisabled, maxDisabledReason }).map((b) =>
@@ -544,6 +552,14 @@
 				</p>
 			{/if}
 
+			{#if side === 'sell'}
+				{#if wallet.isConnected}
+					<UnlockTrackerCard {chainId} {launch} {walletPos} {trades} sellableBalance={effectiveSellableBalance} {nowSec} />
+				{:else}
+					<p class="text-xs text-base-content/65">Connect your wallet to see your unlocked balance, countdown, and unlock alerts.</p>
+				{/if}
+			{/if}
+
 			<label class="block">
 				<span class="mb-1 flex justify-between text-xs text-base-content/75">
 					<span>
@@ -669,6 +685,14 @@
 				</AckCheckbox>
 			{/if}
 
+			{#if noUnlockedToSell || exceedsSellable}
+				<div class="rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning" data-testid="sell-exceeds-unlocked-warning">
+					{noUnlockedToSell
+						? `You have 0 ${launch.symbol} unlocked right now. Watch the unlock countdown above, then sell once tokens unlock.`
+						: `That is more than your ${formatToken(effectiveSellableBalance)} unlocked ${launch.symbol}. The sell would revert on-chain.`}
+				</div>
+			{/if}
+
 			{#if walletMismatch}
 				<button
 					class="btn btn-warning w-full"
@@ -679,7 +703,7 @@
 			{:else}
 				<button
 					class="btn w-full {side === 'buy' ? 'btn-primary' : 'btn-error'}"
-					disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap) || buyBlockedByAck}
+					disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap) || buyBlockedByAck || exceedsSellable || noUnlockedToSell}
 					onclick={submitTrade}
 				>
 					{#if submitting}

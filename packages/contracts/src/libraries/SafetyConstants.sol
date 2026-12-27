@@ -63,6 +63,19 @@ library SafetyConstants {
     /// @notice Net curve tokens sold that end the opening phase (25% of CURVE_SALE_TOKENS).
     uint256 internal constant OPENING_CURVE_SOLD_THRESHOLD =
         (CURVE_SALE_TOKENS * OPENING_CURVE_SHARE_BPS) / BPS_DENOMINATOR;
+
+    // ------------------------------------------------------------------
+    // Burn-to-Claim v1-to-v1.1 migration (Step 1)
+    // ------------------------------------------------------------------
+
+    /// @notice Tokens reserved for the sealed LP allocation (25% of supply).
+    ///         Migration suites never touch this reserve; it stays sealed.
+    uint256 internal constant LP_MIGRATION_TOKENS = TOTAL_SUPPLY / 4;
+    /// @notice Maximum v1.1 tokens a migration suite may reserve for its
+    ///         BurnToClaimMigration vault: strictly bounded to the graduation
+    ///         burn reserve (25% of supply, 250,000,000e18) so the 500M curve
+    ///         sale and the 250M sealed LP reserve are never touched.
+    uint256 internal constant MAX_MIGRATION_RESERVE = TOTAL_SUPPLY - CURVE_SALE_TOKENS - LP_MIGRATION_TOKENS;
     /// @notice Rolling linear-decay velocity window for buy-volume lockup scaling.
     uint256 internal constant VELOCITY_WINDOW = 15 minutes;
     /// @notice Buy volume saturating velocity lockup to MAX_LOCKUP: 5% of
@@ -257,6 +270,10 @@ library SafetyConstants {
         CurvePreset preset;
         VenueType venue;
         address creatorPayoutAddress;
+        // Burn-to-Claim v1-to-v1.1 migration vault (address(0) for normal launches).
+        address migrationVault;
+        // v1.1 tokens reserved for the migration vault (0 for normal launches).
+        uint256 migrationReserve;
     }
 
     /// @notice Immutable launch record stored in SiblingRegistry.

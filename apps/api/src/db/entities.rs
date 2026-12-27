@@ -271,3 +271,85 @@ pub mod creator_updates {
 
     impl ActiveModelBehavior for ActiveModel {}
 }
+
+pub mod token_metadata {
+    use sea_orm::entity::prelude::*;
+    use serde::Serialize;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize)]
+    #[sea_orm(table_name = "token_metadata")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub chain_id: i64,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub token: String,
+        pub uploader: String,
+        pub logo_png: Option<Vec<u8>>,
+        pub logo_sha256: Option<String>,
+        pub website: Option<String>,
+        pub x_url: Option<String>,
+        pub telegram_url: Option<String>,
+        pub discord_url: Option<String>,
+        pub farcaster_url: Option<String>,
+        pub github_url: Option<String>,
+        pub description: Option<String>,
+        pub signature: String,
+        pub published: bool,
+        pub updated_at: DateTimeWithTimeZone,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod tokenlist_state {
+    use sea_orm::entity::prelude::*;
+    use serde::Serialize;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize)]
+    #[sea_orm(table_name = "tokenlist_state")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i16,
+        pub major: i32,
+        pub minor: i32,
+        pub patch: i32,
+        pub etag: String,
+        pub payload_json: String,
+        pub updated_at: DateTimeWithTimeZone,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod unlock_alert_subscriptions {
+    use sea_orm::entity::prelude::*;
+    use serde::Serialize;
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize)]
+    #[sea_orm(table_name = "unlock_alert_subscriptions")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub chain_id: i64,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub token: String,
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub wallet: String,
+        pub opted_in: bool,
+        #[serde(serialize_with = "crate::db::entities::serialize_plain_bigdecimal")]
+        pub last_notified_wei: BigDecimal,
+        pub last_notified_at: Option<DateTimeWithTimeZone>,
+        pub signature: String,
+        pub updated_at: DateTimeWithTimeZone,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}

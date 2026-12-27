@@ -109,6 +109,40 @@
         "internalType": "address",
         "name": "account",
         "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "index",
+        "type": "uint256"
+      }
+    ],
+    "name": "bucketAt",
+    "outputs": [
+      {
+        "internalType": "uint48",
+        "name": "startTs",
+        "type": "uint48"
+      },
+      {
+        "internalType": "uint32",
+        "name": "lockupDuration",
+        "type": "uint32"
+      },
+      {
+        "internalType": "uint176",
+        "name": "amount",
+        "type": "uint176"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "account",
+        "type": "address"
       }
     ],
     "name": "bucketCountOf",
@@ -231,6 +265,32 @@
   },
   {
     "inputs": [],
+    "name": "curveTokensSold",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "decayedBuyVolume",
+    "outputs": [
+      {
+        "internalType": "uint208",
+        "name": "",
+        "type": "uint208"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "decimals",
     "outputs": [
       {
@@ -327,6 +387,19 @@
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "initialCurveSupply",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -335,6 +408,19 @@
       }
     ],
     "name": "isExempt",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "isOpeningPhase",
     "outputs": [
       {
         "internalType": "bool",
@@ -359,6 +445,19 @@
         "internalType": "uint256",
         "name": "",
         "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "lastVelocityTs",
+    "outputs": [
+      {
+        "internalType": "uint48",
+        "name": "",
+        "type": "uint48"
       }
     ],
     "stateMutability": "view",
@@ -393,6 +492,19 @@
   {
     "inputs": [],
     "name": "lpAdapter",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "migrationVault",
     "outputs": [
       {
         "internalType": "address",
@@ -455,6 +567,32 @@
   },
   {
     "inputs": [],
+    "name": "openingCompleted",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "openingCurveThreshold",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "pure",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "openingPerBlockCapBps",
     "outputs": [
       {
@@ -487,6 +625,25 @@
         "internalType": "address",
         "name": "",
         "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "buyTokens",
+        "type": "uint256"
+      }
+    ],
+    "name": "previewEffectiveLockup",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -732,6 +889,19 @@
     "anonymous": false,
     "inputs": [
       {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "curveTokensSold",
+        "type": "uint256"
+      }
+    ],
+    "name": "OpeningPhaseCompleted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
         "indexed": true,
         "internalType": "address",
         "name": "from",
@@ -867,6 +1037,16 @@
   {
     "inputs": [],
     "name": "InvalidCohortTimestamp",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidLockupDuration",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "InvalidMigrationReserve",
     "type": "error"
   },
   {

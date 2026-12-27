@@ -141,6 +141,13 @@ pub struct AppConfig {
     pub sse_max_connections: usize,
     pub sse_max_per_ip: usize,
     pub indexer_stale_seconds: u64,
+    pub public_api_base_url: String,
+    pub unlock_alerts_enabled: bool,
+    pub unlock_alert_poll_seconds: u64,
+    pub xmtp_sender_address: Option<String>,
+    pub xmtp_bridge_url: Option<String>,
+    pub xmtp_bridge_secret: Option<String>,
+    pub xmtp_cli_bin: Option<String>,
 }
 
 impl AppConfig {
@@ -176,6 +183,16 @@ impl AppConfig {
             indexer_stale_seconds: env_or("INDEXER_STALE_SECONDS", "120")
                 .parse()
                 .unwrap_or(120),
+            public_api_base_url: env_or("PUBLIC_API_BASE_URL", "https://api.thesafe.st"),
+            unlock_alerts_enabled: env_or("UNLOCK_ALERTS_ENABLED", "true")
+                .eq_ignore_ascii_case("true"),
+            unlock_alert_poll_seconds: env_or("UNLOCK_ALERT_POLL_SECONDS", "60")
+                .parse()
+                .unwrap_or(60),
+            xmtp_sender_address: env_optional("XMTP_SENDER_ADDRESS"),
+            xmtp_bridge_url: env_optional("XMTP_BRIDGE_URL"),
+            xmtp_bridge_secret: env_optional("XMTP_BRIDGE_SECRET"),
+            xmtp_cli_bin: env_optional("XMTP_CLI_BIN"),
         }
     }
 
@@ -213,6 +230,14 @@ fn env_or(key: &str, default: &str) -> String {
         .ok()
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| default.to_string())
+}
+
+/// Reads an optional env var: unset or empty/whitespace-only becomes None.
+fn env_optional(key: &str) -> Option<String> {
+    env::var(key)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn resolve_deployments_dir() -> PathBuf {

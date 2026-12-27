@@ -1,7 +1,9 @@
 // apps/api/src/routes/mod.rs
 //! Axum 0.8 router assembly, health & chain endpoints, and unified JSON error responses.
 
+pub mod alerts;
 pub mod launches;
+pub mod metadata;
 pub mod stream;
 pub mod updates;
 pub mod verify;
@@ -31,7 +33,12 @@ pub fn build_router(state: AppState) -> Router {
     let cors = build_cors(&state.config.cors_origin);
     let public_verify_cors = CorsLayer::new()
         .allow_methods([Method::GET, Method::OPTIONS])
-        .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::CACHE_CONTROL])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            header::CACHE_CONTROL,
+            header::IF_NONE_MATCH,
+        ])
         .allow_origin(Any);
     let rate_limiter = state.rate_limiter.clone();
 
@@ -45,6 +52,13 @@ pub fn build_router(state: AppState) -> Router {
             get(verify::verify_on_chain),
         )
         .route("/api/v1/verify/{address}", get(verify::verify_across_chains))
+        .route("/api/v1/tokenlist.json", get(metadata::get_tokenlist))
+        .route("/tokenlist.json", get(metadata::get_tokenlist))
+        .route(
+            "/api/v1/logos/{chain_id}/{token_png}",
+            get(metadata::get_token_logo),
+        )
+        .route("/logos/{chain_id}/{token_png}", get(metadata::get_token_logo))
         .layer(public_verify_cors);
 
     let app_router = Router::new()
@@ -79,6 +93,16 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/launches/{chain_id}/{token}/updates",
             get(updates::list_updates).post(updates::publish_update),
+        )
+        .route(
+            "/api/v1/launches/{chain_id}/{token}/alerts/{address}",
+            get(alerts::get_unlock_alert_status).post(alerts::set_unlock_alert_preference),
+        )
+        .route(
+            "/api/v1/launches/{chain_id}/{token}/metadata",
+            get(metadata::get_token_metadata)
+                .post(metadata::upsert_token_metadata)
+                .layer(axum::extract::DefaultBodyLimit::max(4 * 1024 * 1024)),
         )
         .route("/api/v1/events/stream", get(stream::stream_events))
         .layer(cors);

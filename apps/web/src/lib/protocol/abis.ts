@@ -4,6 +4,7 @@ import type { Abi, Address } from 'viem';
 import autonomousTreasuryJson from '../../../../../packages/contracts/abi/AutonomousTreasury.json' with { type: 'json' };
 import bondingCurveJson from '../../../../../packages/contracts/abi/BondingCurve.json' with { type: 'json' };
 import boostVaultJson from '../../../../../packages/contracts/abi/BoostVault.json' with { type: 'json' };
+import burnToClaimMigrationJson from '../../../../../packages/contracts/abi/BurnToClaimMigration.json' with { type: 'json' };
 import ctoGovernorJson from '../../../../../packages/contracts/abi/CTOGovernor.json' with { type: 'json' };
 import feeDisbursementJson from '../../../../../packages/contracts/abi/FeeDisbursementContract.json' with { type: 'json' };
 import safeSuperHookJson from '../../../../../packages/contracts/abi/SafeSuperHook.json' with { type: 'json' };
@@ -27,6 +28,7 @@ export const ABIS = {
 	feeDisbursement: feeDisbursementJson as Abi,
 	autonomousTreasury: autonomousTreasuryJson as Abi,
 	boostVault: boostVaultJson as Abi,
+	burnToClaimMigration: burnToClaimMigrationJson as Abi,
 	ctoGovernor: ctoGovernorJson as Abi
 } as const;
 
@@ -53,6 +55,7 @@ export interface DeploymentManifest {
 		tokenFactory: Address;
 		siblingRegistry: Address;
 		safeSuperHook: Address;
+		migrationDeployer?: Address;
 	};
 	salts: Record<string, `0x${string}`>;
 }

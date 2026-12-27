@@ -12,7 +12,8 @@ import {
     CurveDeployer,
     AdapterDeployer,
     TreasuryDeployer,
-    GovernanceDeployer
+    GovernanceDeployer,
+    MigrationDeployer
 } from "../src/core/SuiteDeployers.sol";
 import {TokenFactory} from "../src/core/TokenFactory.sol";
 import {SafeSuperHook} from "../src/dex/SafeSuperHook.sol";
@@ -41,7 +42,12 @@ contract DeployProtocol is Script {
     bytes32 internal constant SALT_ADAPTER_DEPLOYER = keccak256("safest.v1.1.adapter-deployer");
     bytes32 internal constant SALT_TREASURY_DEPLOYER = keccak256("safest.v1.1.treasury-deployer");
     bytes32 internal constant SALT_GOVERNANCE_DEPLOYER = keccak256("safest.v1.1.governance-deployer");
+    bytes32 internal constant SALT_MIGRATION_DEPLOYER = keccak256("safest.v1.1.migration-deployer");
     bytes32 internal constant SALT_TOKEN_FACTORY = keccak256("safest.v1.1.token-factory");
+
+    /// @notice Canonical v1 SiblingRegistry consulted to validate migration
+    ///         source tokens. Zero on chains without a v1 deployment.
+    address internal constant V1_SIBLING_REGISTRY = 0x936EF18c1B983689503d39d009CBD50F2b040c8a;
 
     error Create2DeployFailed();
     error HookSaltNotFound();
@@ -54,6 +60,7 @@ contract DeployProtocol is Script {
         address adapterDeployer;
         address treasuryDeployer;
         address governanceDeployer;
+        address migrationDeployer;
         address tokenFactory;
         address siblingRegistry;
         address safeSuperHook;
@@ -85,6 +92,7 @@ contract DeployProtocol is Script {
         console2.log("AdapterDeployer:    ", m.adapterDeployer);
         console2.log("TreasuryDeployer:   ", m.treasuryDeployer);
         console2.log("GovernanceDeployer: ", m.governanceDeployer);
+        console2.log("MigrationDeployer:  ", m.migrationDeployer);
         console2.log("TokenFactory:       ", m.tokenFactory);
         console2.log("SiblingRegistry:    ", m.siblingRegistry);
         console2.log("SafeSuperHook:      ", m.safeSuperHook);
@@ -106,6 +114,23 @@ contract DeployProtocol is Script {
         address bootstrapper,
         address poolManagerOverride
     ) public returns (DeploymentManifest memory m) {
+        return deployAll(platformTreasury, bootstrapper, poolManagerOverride, V1_SIBLING_REGISTRY);
+    }
+
+    /// @notice Deploys the complete protocol suite via Arachnid CREATE2, binds the
+    ///         mined SafeSuperHook singleton, and wires the v1 SiblingRegistry used
+    ///         to validate Burn-to-Claim migration source tokens.
+    /// @param platformTreasury Protocol-wide platform fee recipient.
+    /// @param bootstrapper Address authorized to perform the one-time bindHook call.
+    /// @param poolManagerOverride Must be address(0) on live chains; test PoolManager on Anvil.
+    /// @param v1SiblingRegistry v1 SiblingRegistry for migration validation; address(0)
+    ///        disables migration launches until a registry is supplied.
+    function deployAll(
+        address platformTreasury,
+        address bootstrapper,
+        address poolManagerOverride,
+        address v1SiblingRegistry
+    ) public returns (DeploymentManifest memory m) {
         m.tokenDeployer = _deployCreate2(SALT_TOKEN_DEPLOYER, type(TokenDeployer).creationCode);
         m.curveDeployer = _deployCreate2(SALT_CURVE_DEPLOYER, type(CurveDeployer).creationCode);
         m.adapterDeployer =
@@ -114,6 +139,8 @@ contract DeployProtocol is Script {
             _deployCreate2(SALT_TREASURY_DEPLOYER, type(TreasuryDeployer).creationCode);
         m.governanceDeployer =
             _deployCreate2(SALT_GOVERNANCE_DEPLOYER, type(GovernanceDeployer).creationCode);
+        m.migrationDeployer =
+            _deployCreate2(SALT_MIGRATION_DEPLOYER, type(MigrationDeployer).creationCode);
 
         bytes memory factoryInitCode = abi.encodePacked(
             type(TokenFactory).creationCode,
@@ -124,6 +151,8 @@ contract DeployProtocol is Script {
                 m.adapterDeployer,
                 m.treasuryDeployer,
                 m.governanceDeployer,
+                m.migrationDeployer,
+                v1SiblingRegistry,
                 bootstrapper
             )
         );
@@ -195,6 +224,7 @@ contract DeployProtocol is Script {
         vm.serializeAddress("contracts", "adapterDeployer", m.adapterDeployer);
         vm.serializeAddress("contracts", "treasuryDeployer", m.treasuryDeployer);
         vm.serializeAddress("contracts", "governanceDeployer", m.governanceDeployer);
+        vm.serializeAddress("contracts", "migrationDeployer", m.migrationDeployer);
         vm.serializeAddress("contracts", "tokenFactory", m.tokenFactory);
         vm.serializeAddress("contracts", "siblingRegistry", m.siblingRegistry);
         string memory contractsJson =
@@ -205,6 +235,7 @@ contract DeployProtocol is Script {
         vm.serializeBytes32("salts", "adapterDeployer", SALT_ADAPTER_DEPLOYER);
         vm.serializeBytes32("salts", "treasuryDeployer", SALT_TREASURY_DEPLOYER);
         vm.serializeBytes32("salts", "governanceDeployer", SALT_GOVERNANCE_DEPLOYER);
+        vm.serializeBytes32("salts", "migrationDeployer", SALT_MIGRATION_DEPLOYER);
         vm.serializeBytes32("salts", "tokenFactory", SALT_TOKEN_FACTORY);
         string memory saltsJson = vm.serializeBytes32("salts", "safeSuperHook", m.hookSalt);
 

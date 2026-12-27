@@ -108,7 +108,25 @@ const ERROR_EXPLANATIONS: Record<string, string> = {
 	ERC20InsufficientAllowance: 'Token allowance is too low. Approve the contract before selling.',
 	ERC20InsufficientBalance: 'Token balance is insufficient for this amount.',
 	EthTransferFailed: 'ETH transfer failed. Smart wallets can claim queued ETH via pending payouts.',
-	ZeroAmount: 'Amount must be greater than zero.'
+	ZeroAmount: 'Amount must be greater than zero.',
+
+	// v1 to v1.1 burn-to-claim migration guards
+	ExceedsEligibleBalance:
+		'The burn amount is more than your eligible v1 balance. Check your v1 token holdings, then try again with the eligible amount.',
+	InsufficientVaultBalance:
+		'The migration vault does not have enough tokens to cover this claim yet. Try again a little later.',
+	BurnTransferFailed:
+		'Moving your v1 tokens for the burn failed. Check your token allowance and balance, then try again.',
+	ExactBurnMismatch:
+		'This migration requires an exact burn amount. Resubmit with the exact eligible amount, no more and no less.',
+	ClaimTransferFailed: 'Sending your claimed v1.1 tokens failed. Try again in a moment.',
+	AlreadyMigrated: 'This wallet has already migrated its v1 tokens to v1.1. There is nothing left to claim.',
+	InvalidV1Token: 'This token is not a valid v1 launch token for migration. Check the token address.',
+	InvalidMigrationReserve:
+		'The migration reserve settings are invalid, so migration is paused until the reserve is fixed.',
+	InvalidCutoff: 'The migration cutoff time is invalid or out of range. Try again later.',
+	ZeroAddress:
+		'One of the addresses in this migration transaction is the zero address. Check the contract address and try again.'
 };
 
 function isHexRevertData(val: unknown): val is Hex {

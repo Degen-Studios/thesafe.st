@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::abi::{
     AutonomousTreasury, BondingCurve, BoostVault, CTOGovernor, FeeDisbursementContract,
-    SafeSuperHook, SiblingRegistry, UniswapV2Adapter, UniswapV4Adapter,
+    SafeSuperHook, SiblingRegistry, TokenFactory, UniswapV2Adapter, UniswapV4Adapter,
 };
 use crate::db::entities::{boost_events, external_siblings, governance_events, liquidity_events};
 use crate::db::repo::{self, NewTrade, normalize_hex, u256_to_bigdecimal};
@@ -56,7 +56,19 @@ pub async fn handle_singleton_log<P: Provider>(
     let block_num = log.block_number.unwrap_or(0);
     let tx_hash = log.transaction_hash.map(fmt_b256).unwrap_or_default();
 
-    if *topic0 == SiblingRegistry::LaunchRegistered::SIGNATURE_HASH
+    if *topic0 == TokenFactory::TokenLaunched::SIGNATURE_HASH
+        && let Ok(decoded) = log.log_decode::<TokenFactory::TokenLaunched>()
+    {
+        hydrate_and_store_launch(
+            state,
+            provider,
+            chain_id,
+            registry_addr,
+            decoded.inner.launchId,
+            block_num,
+        )
+        .await?;
+    } else if *topic0 == SiblingRegistry::LaunchRegistered::SIGNATURE_HASH
         && let Ok(decoded) = log.log_decode::<SiblingRegistry::LaunchRegistered>()
     {
         hydrate_and_store_launch(

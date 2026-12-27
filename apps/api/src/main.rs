@@ -8,6 +8,7 @@ use sea_orm::Database;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
 
+use safest_api::alerts_worker;
 use safest_api::config::{AppConfig, chain_name};
 use safest_api::db::repo;
 use safest_api::indexer::spawn_indexers;
@@ -69,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
 
     if state.db.is_some() {
         spawn_indexers(state.clone());
+        alerts_worker::spawn_unlock_alert_worker(state.clone());
     }
 
     let app = build_router(state);

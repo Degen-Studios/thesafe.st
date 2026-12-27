@@ -4,6 +4,7 @@ pragma solidity ^0.8.26;
 
 import {SafetyConstants} from "../../src/libraries/SafetyConstants.sol";
 import {TokenFactory} from "../../src/core/TokenFactory.sol";
+import {BurnToClaimMigration} from "../../src/core/BurnToClaimMigration.sol";
 import {ProtocolHarness} from "../mocks/ProtocolHarness.sol";
 
 /// @title ForbiddenSurfaceAuditTest
@@ -121,5 +122,35 @@ contract ForbiddenSurfaceAuditTest is ProtocolHarness {
         // TokenFactory.bindHook is permanently disabled after bootstrap.
         vm.expectRevert(TokenFactory.HookAlreadyBound.selector);
         factory.bindHook(address(hook));
+    }
+
+    function test_burnToClaimMigrationHasZeroAdminPauseWithdrawOrDeadlineSurface() public {
+        BurnToClaimMigration vault = new BurnToClaimMigration(
+            makeAddr("v1Token"), makeAddr("v11Token"), block.timestamp, 1e18
+        );
+
+        string[17] memory forbidden = [
+            "owner()",
+            "transferOwnership(address)",
+            "renounceOwnership()",
+            "pause()",
+            "unpause()",
+            "withdraw()",
+            "withdraw(uint256)",
+            "sweep(address)",
+            "rescueTokens(address,uint256)",
+            "emergencyWithdraw()",
+            "setDeadline(uint256)",
+            "setCutoff(uint256)",
+            "setSnapshot(bytes32)",
+            "setMerkleRoot(bytes32)",
+            "upgradeTo(address)",
+            "upgradeToAndCall(address,bytes)",
+            "blacklist(address)"
+        ];
+
+        for (uint256 i = 0; i < forbidden.length; i++) {
+            _assertSelectorAbsent(address(vault), forbidden[i]);
+        }
     }
 }

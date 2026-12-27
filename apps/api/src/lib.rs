@@ -2,10 +2,12 @@
 //! Library exports for the TheSafe.st v1 indexer and REST/SSE API.
 
 pub mod abi;
+pub mod alerts_worker;
 pub mod cache;
 pub mod config;
 pub mod db;
 pub mod indexer;
+pub mod logos;
 pub mod middleware;
 pub mod routes;
 pub mod state;
@@ -51,6 +53,13 @@ mod tests {
             sse_max_connections: 16,
             sse_max_per_ip: sse_per_ip,
             indexer_stale_seconds: 120,
+            public_api_base_url: "https://api.thesafe.st".into(),
+            unlock_alerts_enabled: false,
+            unlock_alert_poll_seconds: 60,
+            xmtp_sender_address: None,
+            xmtp_bridge_url: None,
+            xmtp_bridge_secret: None,
+            xmtp_cli_bin: None,
         };
 
         AppState::from_config(None, config, manifests, None)
