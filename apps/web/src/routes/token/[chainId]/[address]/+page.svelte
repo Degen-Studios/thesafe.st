@@ -23,12 +23,16 @@
 	import HolderVaultPanel from '#lib/components/HolderVaultPanel.svelte';
 	import ProtocolActionsPanel from '#lib/components/ProtocolActionsPanel.svelte';
 	import SafetyChecklist from '#lib/components/SafetyChecklist.svelte';
+	import SuiteAddresses from '#lib/components/SuiteAddresses.svelte';
+	import TokenPresenceNotice from '#lib/components/TokenPresenceNotice.svelte';
+	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import TradePanel from '#lib/components/TradePanel.svelte';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
 	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
 	import {
 		DEFAULT_CHAIN_ID,
+		SELECTABLE_CHAINS,
 		explorerAddressUrl,
 		explorerTxUrl,
 		formatEth,
@@ -38,6 +42,7 @@
 		shortenAddress,
 		venueLabel
 	} from '#lib/protocol/chains.ts';
+	import { lockupDaysFromSeconds } from '#lib/protocol/disclosures.ts';
 	import {
 		checkTokenPresence,
 		findOfficialChains,
@@ -66,7 +71,6 @@
 	let loadingPos = $state(false);
 	let errorMsg = $state<string | null>(null);
 	let activeTab = $state<'trades' | 'liquidity' | 'boost' | 'governance'>('trades');
-	let copiedAddr = $state<string | null>(null);
 
 	async function fallbackLoadOnChain(targetChain: number, tokenAddr: Address): Promise<LaunchDetailResponse | null> {
 		const manifest = DEPLOYED_MANIFESTS[targetChain];
@@ -101,7 +105,7 @@
 			return null;
 		}
 
-		const [name, symbol, totalSupply, lockupPeriod, buyFee, sellFee, boundHook, isGraduated, ethRaised] =
+		const [name, symbol, totalSupply, lockupPeriod, buyFee, sellFee, boundHook, isGraduated, ethRaised, graduationTarget, virtualEthReserve, virtualTokenReserve] =
 			(await Promise.all([
 				client.readContract({ address: tokenAddr, abi: ABIS.safeSuperToken, functionName: 'name' }),
 				client.readContract({ address: tokenAddr, abi: ABIS.safeSuperToken, functionName: 'symbol' }),
@@ -139,8 +143,23 @@
 					address: rec.curve,
 					abi: ABIS.bondingCurve,
 					functionName: 'ethRaised'
+				}),
+				client.readContract({
+					address: rec.curve,
+					abi: ABIS.bondingCurve,
+					functionName: 'graduationTarget'
+				}),
+				client.readContract({
+					address: rec.curve,
+					abi: ABIS.bondingCurve,
+					functionName: 'virtualEthReserve'
+				}),
+				client.readContract({
+					address: rec.curve,
+					abi: ABIS.bondingCurve,
+					functionName: 'virtualTokenReserve'
 				})
-			])) as [string, string, bigint, bigint, number, number, Address, boolean, bigint];
+			])) as [string, string, bigint, bigint, number, number, Address, boolean, bigint, bigint, bigint, bigint];
 
 		const launch: LaunchRow = {
 			chain_id: targetChain,
@@ -188,7 +207,31 @@
 				t2PausedUntil: '0',
 				tradingNeverPaused: true
 			},
-			live: null
+			// Indexer unavailable: fill curve reserves from chain so quotes still work.
+			live: {
+				ethRaised: ethRaised.toString(),
+				graduationTarget: graduationTarget.toString(),
+				virtualEthReserve: virtualEthReserve.toString(),
+				virtualTokenReserve: virtualTokenReserve.toString(),
+				graduated: isGraduated,
+				fdcCreatorFeeWindowBps: '0',
+				fdcCreatorEthBalance: '0',
+				fdcPolEthBalance: '0',
+				fdcPolTokenBalance: '0',
+				treasuryBalance: '0',
+				treasuryLastActionTs: '0',
+				boostHolderPool: '0',
+				boostCreatorPool: '0',
+				boostActiveQuarter: '0',
+				boostActiveCreatorBps: '0',
+				boostQuarterUpdates: '0',
+				boostVeteranPaused: false,
+				ctoCurrentOwner: zeroAddress,
+				ctoPayoutAddress: zeroAddress,
+				ctoPendingPayoutAddress: zeroAddress,
+				ctoPendingPayoutExecuteAfter: '0',
+				ctoProposalCount: '0'
+			}
 		};
 	}
 
@@ -271,8 +314,7 @@
 		if (state === 'not_deployed') {
 			const others = await findOfficialChains(
 				tokenParam,
-				Object.keys(DEPLOYED_MANIFESTS)
-					.map((key) => Number.parseInt(key, 10))
+				SELECTABLE_CHAINS.map((c) => c.id)
 					.filter((id) => id !== chainId)
 			);
 			if (req !== loadCounter) return;
@@ -326,32 +368,6 @@
 		}
 	});
 
-	async function copyAddress(addr: string) {
-		try {
-			await navigator.clipboard.writeText(addr);
-			copiedAddr = addr;
-			setTimeout(() => {
-				if (copiedAddr === addr) copiedAddr = null;
-			}, 1500);
-		} catch {
-			// Clipboard API unavailable.
-		}
-	}
-
-	let suiteContracts = $derived.by(() => {
-		const l = detail?.launch;
-		if (!l) return [];
-		return [
-			{ label: 'SafeSuperToken', address: l.token, url: explorerAddressUrl(chainId, l.token) },
-			{ label: 'BondingCurve', address: l.curve, url: explorerAddressUrl(chainId, l.curve) },
-			{ label: 'LP Adapter', address: l.lp_adapter, url: explorerAddressUrl(chainId, l.lp_adapter) },
-			{ label: 'FeeDisbursement (FDC)', address: l.fdc, url: explorerAddressUrl(chainId, l.fdc) },
-			{ label: 'AutonomousTreasury (T1)', address: l.treasury, url: explorerAddressUrl(chainId, l.treasury) },
-			{ label: 'BoostVault', address: l.boost_vault, url: explorerAddressUrl(chainId, l.boost_vault) },
-			{ label: 'CTOGovernor', address: l.governor, url: explorerAddressUrl(chainId, l.governor) }
-		];
-	});
-
 	let activeProtocolEvents = $derived(
 		activeTab === 'liquidity'
 			? liquidityEvents
@@ -403,60 +419,19 @@
 	</div>
 </div>
 
-{#if loading && !detail}
+{#if (loading || presence === 'checking') && !detail && isAddress(tokenParam)}
 	<div class="flex items-center justify-center gap-3 rounded-xl border border-base-300 bg-base-200 p-14 text-sm text-base-content/75">
 		<span class="loading loading-spinner loading-sm text-primary"></span>
 		<span>Verifying on-chain contract suite for {shortenAddress(tokenParam)}...</span>
 	</div>
-{:else if errorMsg && !detail}
+{:else if errorMsg && !detail && presence !== 'not_deployed' && presence !== 'unofficial' && presence !== 'unverified'}
 	<div class="rounded-xl border border-error/40 bg-error/10 p-6 text-sm text-error">
 		<div class="font-semibold">Verification Failed</div>
 		<p class="mt-1 text-xs">{errorMsg}</p>
 	</div>
-{:else if presence === 'not_deployed'}
-	<div class="rounded-xl border border-base-300 bg-base-200 p-6 text-sm">
-		<div class="font-semibold text-base-content">This token isn't on {chainName(chainId)}.</div>
-		{#if officialChains.length > 0}
-			<p class="mt-2 text-xs text-base-content/70">
-				It is an official TheSafe.st launch on another supported chain:
-			</p>
-			<div class="mt-3 flex flex-wrap gap-2">
-				{#each officialChains as otherChain (otherChain)}
-					<a
-						href={`/token/${otherChain}/${encodeURIComponent(tokenParam)}`}
-						class="btn btn-primary btn-sm font-mono text-xs"
-					>
-						View on {chainName(otherChain)}
-					</a>
-				{/each}
-			</div>
-		{:else}
-			<p class="mt-1 text-xs text-base-content/70">
-				It is not an official TheSafe.st launch on any supported chain.
-			</p>
-		{/if}
-	</div>
-{:else if presence === 'unofficial'}
-	<div class="rounded-xl border border-error/40 bg-error/10 p-6 text-sm text-error">
-		<div class="font-semibold">Not a TheSafe.st token</div>
-		<p class="mt-1 text-xs">
-			This address has contract code on {chainName(chainId)}, but it is not registered in the
-			TheSafe.st SiblingRegistry. Do not buy it through TheSafe.st.
-		</p>
-	</div>
-{:else if presence === 'unverified'}
-	<div class="rounded-xl border border-base-300 bg-base-200 p-6 text-sm">
-		<div class="font-semibold text-base-content">Couldn't verify right now, try again.</div>
-		<button
-			type="button"
-			class="btn btn-primary btn-sm mt-3 font-mono text-xs"
-			onclick={() => void loadAll()}
-		>
-			Retry
-		</button>
-	</div>
+{:else if presence === 'not_deployed' || presence === 'unofficial' || presence === 'unverified'}
+	<TokenPresenceNotice {presence} {chainId} address={tokenParam} {officialChains} onRetry={() => void loadAll()} />
 {:else if detail}
-	<!-- Header Strip -->
 	<section class="rounded-2xl border border-base-300 bg-base-200 p-5 sm:p-6">
 		<div class="flex flex-wrap items-start justify-between gap-4">
 			<div>
@@ -491,7 +466,10 @@
 		</div>
 	</section>
 
-	<!-- Main 2-Column Workspace -->
+	<div class="mt-4">
+		<TldrPanel lockupDays={lockupDaysFromSeconds(detail.launch.lockup_period)} />
+	</div>
+
 	<div class="mt-6 grid gap-6 lg:grid-cols-12">
 		<div class="min-w-0 space-y-6 lg:col-span-7">
 			<SafetyChecklist {chainId} launch={detail.launch} safety={detail.safety} />
@@ -507,36 +485,7 @@
 				{trades}
 			/>
 
-			<!-- Immutable 7-Contract Suite Addresses -->
-			<section class="rounded-xl border border-base-300 bg-base-200 p-5">
-				<h2 class="text-base font-semibold text-base-content">Immutable 7-Contract Suite</h2>
-				<p class="mt-0.5 text-xs text-base-content/65">
-					Launch ID: <span class="font-mono text-primary break-all">{detail.launch.launch_id}</span>
-				</p>
-				<div class="mt-4 divide-y divide-base-300/70 font-mono text-xs">
-					{#each suiteContracts as item (item.label)}
-						<div class="flex flex-wrap items-center justify-between gap-2 py-2.5">
-							<span class="text-base-content/75">{item.label}</span>
-							<div class="flex items-center gap-2">
-								{#if item.url}
-									<a href={item.url} target="_blank" rel="noreferrer" class="text-primary hover:underline">
-										{shortenAddress(item.address, 8, 6)}
-									</a>
-								{:else}
-									<span>{shortenAddress(item.address, 8, 6)}</span>
-								{/if}
-								<button
-									type="button"
-									class="btn btn-ghost btn-xs font-mono text-[10px]"
-									onclick={() => copyAddress(item.address)}
-								>
-									{copiedAddr === item.address ? 'Copied' : 'Copy'}
-								</button>
-							</div>
-						</div>
-					{/each}
-				</div>
-			</section>
+			<SuiteAddresses {chainId} launch={detail.launch} />
 
 			{#if creatorUpdates.length > 0}
 				<section
@@ -641,7 +590,6 @@
 				</section>
 			{/if}
 
-			<!-- Live History Tabs -->
 			<section class="rounded-xl border border-base-300 bg-base-200 p-5">
 				<div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-3">
 					<h2 class="text-base font-semibold text-base-content">Indexed Suite History</h2>
@@ -784,7 +732,6 @@
 		</div>
 	</div>
 
-	<!-- Bottom Full-Width Protocol Cranks & CTO Panel -->
 	{#if presence === 'official'}
 		<div class="mt-6">
 			<ProtocolActionsPanel

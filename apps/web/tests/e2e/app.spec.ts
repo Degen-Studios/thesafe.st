@@ -747,8 +747,11 @@ test('pre-grad token dashboard renders SVG chart, impact cap, decoded revert err
 	await expect(page.getByText(/\/ 3\.00% max/i)).toHaveClass(/text-error/);
 	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeDisabled();
 
+	// First buy of a token requires the one-time lockup acknowledgment.
+	await page.getByTestId('first-buy-ack').locator('input[type=checkbox]').check();
 	// Normal buy simulates an OpeningTxCapExceeded revert -> decoded into human-readable message
 	await spendInput.fill('0.002');
+	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeEnabled();
 	await page.getByRole('button', { name: /Buy VGRD on Curve/i }).click();
 	await expect(page.getByText(/Opening phase tx cap: single buys are limited to 0\.25%/i)).toBeVisible();
 });
@@ -950,4 +953,57 @@ test('mobile viewport has zero horizontal overflow, keyboard focus works, and 40
 	expect(resp?.status()).toBe(404);
 	await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Return to Explorer' })).toBeVisible();
+});
+
+test('token page chain badge shows the chain name, not the numeric id, on Base and Robinhood Chain', async ({
+	page
+}) => {
+	await installMockApiAndWallet(page);
+	for (const [chainId, label] of [
+		[8453, 'Chain: Base'],
+		[4663, 'Chain: Robinhood Chain']
+	] as const) {
+		await page.route(`**/api/v1/launches/${chainId}/${PREGRAD_TOKEN}`, (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					launch: { ...PREGRAD_LAUNCH, chain_id: chainId },
+					externalSiblings: [],
+					safety: {
+						classification: 'rug_resistant_verified',
+						registeredInSiblingRegistry: true,
+						fixedSupplyVerified: true,
+						totalSupply: '1000000000000000000000000000',
+						lpSealed: false,
+						sealedPositionId: null,
+						zeroAdminFactory: true,
+						whaleWallBps: 100,
+						maxPriceImpactBps: 300,
+						t2CircuitBreakerActive: false,
+						t2PausedUntil: '0',
+						tradingNeverPaused: true
+					},
+					live: null
+				})
+			})
+		);
+		await page.route(`**/api/v1/launches/${chainId}/${PREGRAD_TOKEN}/**`, (route) =>
+			route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trades: [], events: [], updates: [] }) })
+		);
+		await page.goto(`/token/${chainId}/${PREGRAD_TOKEN}`);
+		const badge = page.getByTitle(`Chain ID ${chainId}`).first();
+		await expect(badge).toContainText(label);
+		await expect(page.getByText(`Chain ${chainId}`, { exact: true })).toHaveCount(0);
+	}
+});
+
+test('navbar chain dropdown swaps only the chain in the token URL and keeps the view', async ({ page }) => {
+	await installMockApiAndWallet(page);
+	await page.goto(`/token/8453/${PREGRAD_TOKEN}`);
+	const chainSelect = page.getByLabel('Select EVM network');
+	await chainSelect.selectOption('4663');
+	await expect(page).toHaveURL(new RegExp(`/token/4663/${PREGRAD_TOKEN}$`));
+	await chainSelect.selectOption('8453');
+	await expect(page).toHaveURL(new RegExp(`/token/8453/${PREGRAD_TOKEN}$`));
 });

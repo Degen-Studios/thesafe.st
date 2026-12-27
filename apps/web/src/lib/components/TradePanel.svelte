@@ -8,8 +8,10 @@
 		SafetyVerification,
 		WalletPositionResponse
 	} from '#lib/api.ts';
+	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
-	import { computeMaxBuy, ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
+	import { ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
+	import { readLiveMaxBuy } from '#lib/protocol/maxBuyLive.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		estimateCurveBuy,
@@ -22,6 +24,13 @@
 		PROTOCOL_CONSTANTS,
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
+	import {
+		firstBuyAckKey,
+		formatUnlockDate,
+		hasFirstBuyAck,
+		lockupDaysFromSeconds,
+		setFirstBuyAck
+	} from '#lib/protocol/disclosures.ts';
 	import {
 		buildSealedPoolExplorerUrl,
 		buildUniswapSwapUrl,
@@ -160,6 +169,29 @@
 			nowSec - launch.deployed_timestamp < 15 * 60
 	);
 
+	// First-buy lockup acknowledgment (buy side only; never blocks sells).
+	let lockupDays = $derived(lockupDaysFromSeconds(launch.lockup_period));
+	let ackStorageKey = $derived(
+		wallet.address ? firstBuyAckKey(chainId, launch.token, wallet.address) : null
+	);
+	// Bumped after writing the acknowledgment so the derived re-reads localStorage.
+	let ackVersion = $state(0);
+	let firstBuyAcked = $derived.by(() => {
+		void ackVersion;
+		if (!ackStorageKey) return true;
+		return hasFirstBuyAck(ackStorageKey);
+	});
+	let firstBuyAckChecked = $state(false);
+	let showFirstBuyAck = $derived(
+		side === 'buy' && wallet.isConnected && wallet.address !== null && !firstBuyAcked
+	);
+	let buyBlockedByAck = $derived(showFirstBuyAck && !firstBuyAckChecked);
+	let unlockDateLabel = $derived(
+		side === 'buy' && launch.lockup_period > 0
+			? formatUnlockDate(nowSec * 1000, launch.lockup_period)
+			: null
+	);
+
 	// Non-blocking cap hint: warn (never block) when a token-mode request asks for
 	// more tokens than the wallet's remaining phase allowance.
 	$effect(() => {
@@ -227,117 +259,16 @@
 		maxLoading = true;
 		errorMsg = null;
 		try {
-			const client = getPublicClient(chainId);
-			const tokenAddr = launch.token as Address;
-			const curveAddr = launch.curve as Address;
-			const account = wallet.address as Address;
-			const manifest = DEPLOYED_MANIFESTS[chainId];
-
-			const curBlock = (await client.readContract({
-				address: tokenAddr,
-				abi: ABIS.safeSuperToken,
-				functionName: 'currentBlock'
-			})) as bigint;
-			const [
-				totalSupply,
-				balance,
-				launchTs,
-				perBlockBps,
-				lastBuy,
-				blockVol,
-				vEthOnChain,
-				vTokOnChain,
-				ethRaisedOnChain,
-				gradTargetOnChain
-			] = (await Promise.all([
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'totalSupply'
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'balanceOf',
-					args: [account]
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'launchTimestamp'
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'openingPerBlockCapBps'
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'lastBuyBlock',
-					args: [account]
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'blockBuyVolume',
-					args: [curBlock as bigint]
-				}),
-				client.readContract({
-					address: curveAddr,
-					abi: ABIS.bondingCurve,
-					functionName: 'virtualEthReserve'
-				}),
-				client.readContract({
-					address: curveAddr,
-					abi: ABIS.bondingCurve,
-					functionName: 'virtualTokenReserve'
-				}),
-				client.readContract({
-					address: curveAddr,
-					abi: ABIS.bondingCurve,
-					functionName: 'ethRaised'
-				}),
-				client.readContract({
-					address: curveAddr,
-					abi: ABIS.bondingCurve,
-					functionName: 'graduationTarget'
-				})
-			])) as [
-				bigint,
-				bigint,
-				bigint,
-				bigint,
-				bigint,
-				bigint,
-				bigint,
-				bigint,
-				bigint,
-				bigint
-			];
-
-			const ts = Number(launchTs);
-			const now = Math.floor(Date.now() / 1000);
-			const inOpening = !isGraduated && ts > 0 && now >= ts && now - ts < 15 * 60;
-
-			const result = computeMaxBuy({
-				virtualEth: vEthOnChain > 0n ? vEthOnChain : vEth,
-				virtualToken: vTokOnChain > 0n ? vTokOnChain : vTok,
+			const result = await readLiveMaxBuy({
+				chainId,
+				token: launch.token as Address,
+				curve: launch.curve as Address,
+				account: wallet.address as Address,
 				creatorFeeBps: launch.buy_creator_fee_bps,
-				walletBalance: balance,
-				totalSupply,
-				inOpeningPhase: inOpening,
-				openingPerBlockCapBps:
-					perBlockBps > 0n
-						? Number(perBlockBps)
-						: (manifest?.chainConfig.openingPerBlockCapBps ?? 0),
-				blockBuyVolumeThisBlock: blockVol,
-				walletBoughtThisBlock: lastBuy > 0n && lastBuy >= curBlock,
-				ethRaised: ethRaisedOnChain,
-				graduationTarget: gradTargetOnChain,
-				marginBps: inOpening ? 50 : 100
+				isGraduated,
+				fallbackVirtualEth: vEth,
+				fallbackVirtualToken: vTok
 			});
-
 			maxResult = result;
 			maxHints = result.hints;
 			if (result.ethIn > 0n && !result.atCap) {
@@ -388,6 +319,10 @@
 				'Amount exceeds your currently unlocked sellable balance (hard lockup linear ramp active).';
 			return;
 		}
+		if (buyBlockedByAck) {
+			errorMsg = 'Confirm the first-buy lockup notice before buying.';
+			return;
+		}
 
 		submitting = true;
 		try {
@@ -413,6 +348,11 @@
 				const hash = await walletClient.writeContract(request);
 				txHash = hash;
 				await publicClient.waitForTransactionReceipt({ hash });
+				if (wallet.address) {
+					setFirstBuyAck(firstBuyAckKey(chainId, launch.token, wallet.address));
+					ackVersion += 1;
+					firstBuyAckChecked = false;
+				}
 			} else {
 				const allowance = (await publicClient.readContract({
 					address: tokenAddr,
@@ -544,7 +484,11 @@
 			</div>
 		</div>
 	{:else}
-		<div class="mt-5 grid grid-cols-2 gap-2">
+		<div class="mt-4">
+			<TldrPanel lockupDays={lockupDays} compact />
+		</div>
+
+		<div class="mt-3 grid grid-cols-2 gap-2">
 			<button
 				class="btn btn-sm {side === 'buy' ? 'btn-primary' : 'btn-ghost border border-base-300'}"
 				onclick={() => {
@@ -719,6 +663,26 @@
 				</p>
 			{/if}
 
+			{#if unlockDateLabel}
+				<p class="text-xs text-base-content/70">
+					Tokens you buy start unlocking on {unlockDateLabel}.
+				</p>
+			{/if}
+
+			{#if showFirstBuyAck}
+				<label
+					class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-base-content/90"
+					data-testid="first-buy-ack"
+				>
+					<input
+						type="checkbox"
+						class="checkbox checkbox-warning checkbox-xs mt-0.5 shrink-0"
+						bind:checked={firstBuyAckChecked}
+					/>
+					<span>I understand tokens I buy are locked for {lockupDays} days.</span>
+				</label>
+			{/if}
+
 			{#if walletMismatch}
 				<button
 					class="btn btn-warning w-full"
@@ -729,7 +693,7 @@
 			{:else}
 				<button
 					class="btn w-full {side === 'buy' ? 'btn-primary' : 'btn-error'}"
-					disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap)}
+					disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap) || buyBlockedByAck}
 					onclick={submitTrade}
 				>
 					{#if submitting}

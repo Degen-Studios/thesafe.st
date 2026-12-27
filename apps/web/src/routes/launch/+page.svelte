@@ -9,9 +9,12 @@
 		explorerTxUrl,
 		getChainById,
 		getPublicClient,
+		presetLabel,
 		PROTOCOL_CONSTANTS,
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
+	import { buildLaunchReview } from '#lib/protocol/disclosures.ts';
+	import LaunchReviewPanel from '#lib/components/LaunchReviewPanel.svelte';
 	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -44,6 +47,12 @@
 	let txHash = $state<Hex | null>(null);
 	let deployedToken = $state<Address | null>(null);
 	let errorMsg = $state<string | null>(null);
+
+	// Pre-signature review step: the Launch button validates and opens this panel
+	// instead of sending the transaction. Confirming runs the launch logic.
+	let reviewOpen = $state(false);
+	let reviewAck = $state(false);
+	let lastFormSignature = '';
 
 	let chainId = $derived(wallet.selectedChainId);
 	let launchTxUrl = $derived(txHash ? explorerTxUrl(chainId, txHash) : null);
@@ -143,43 +152,113 @@
 		}
 	});
 
+	interface ValidatedLaunch {
+		readonly cleanName: string;
+		readonly cleanSymbol: string;
+		readonly effectivePayout: string;
+		readonly walletAddress: Address;
+	}
+
+	/** Shared input validation for the review step and the confirm action. */
+	function validateLaunchForm(): ValidatedLaunch | null {
+		if (!manifest) {
+			errorMsg = `TokenFactory is not deployed on ${activeChain.name} yet. Switch to a deployed network (${deployedChainsSummary}).`;
+			return null;
+		}
+		if (!wallet.isConnected || !wallet.address) {
+			errorMsg = 'Connect a browser wallet before launching a token suite.';
+			return null;
+		}
+		const cleanName = name.trim();
+		const cleanSymbol = symbol.trim();
+		if (!cleanName || cleanName.length > 64) {
+			errorMsg = 'Token name must be 1 to 64 characters.';
+			return null;
+		}
+		if (!cleanSymbol || cleanSymbol.length > 32) {
+			errorMsg = 'Token symbol must be 1 to 32 characters.';
+			return null;
+		}
+		const effectivePayout = payoutAddress.trim() || wallet.address;
+		if (!isAddress(effectivePayout)) {
+			errorMsg = 'Creator payout address must be a valid EVM address.';
+			return null;
+		}
+		if (initialBuyWei < 0n) {
+			errorMsg = 'Enter a valid ETH amount for optional initial buy (or 0).';
+			return null;
+		}
+		if (initialBuyWei > 0n && initialBuyWei < PROTOCOL_CONSTANTS.minTradeWei) {
+			errorMsg = 'Optional initial buy must be 0 or at least 0.0001 ETH (dust floor).';
+			return null;
+		}
+		return { cleanName, cleanSymbol, effectivePayout, walletAddress: wallet.address };
+	}
+
+	function closeReview() {
+		reviewOpen = false;
+		reviewAck = false;
+	}
+
+	let reviewLines = $derived(
+		buildLaunchReview({
+			name,
+			symbol,
+			lockupDays,
+			buyCreatorFeeBps,
+			sellCreatorFeeBps,
+			presetLabel: presetLabel(preset),
+			venue,
+			payoutAddress: payoutAddress.trim() || wallet.address || '',
+			initialBuyEth,
+			chainName: activeChain.name
+		})
+	);
+
+	// Any form input change while the review is open closes it and resets the checkbox.
+	$effect(() => {
+		const signature = [
+			name,
+			symbol,
+			String(preset),
+			String(lockupDays),
+			String(buyCreatorFeeBps),
+			String(sellCreatorFeeBps),
+			String(venue),
+			payoutAddress,
+			initialBuyEth
+		].join('\n');
+		if (!reviewOpen) {
+			lastFormSignature = signature;
+			return;
+		}
+		if (signature !== lastFormSignature) {
+			closeReview();
+		}
+	});
+
 	async function handleLaunch(event: Event) {
 		event.preventDefault();
 		errorMsg = null;
 		txHash = null;
 		deployedToken = null;
 
-		if (!manifest) {
-			errorMsg = `TokenFactory is not deployed on ${activeChain.name} yet. Switch to a deployed network (${deployedChainsSummary}).`;
-			return;
-		}
-		if (!wallet.isConnected || !wallet.address) {
-			errorMsg = 'Connect a browser wallet before launching a token suite.';
-			return;
-		}
-		const cleanName = name.trim();
-		const cleanSymbol = symbol.trim();
-		if (!cleanName || cleanName.length > 64) {
-			errorMsg = 'Token name must be 1 to 64 characters.';
-			return;
-		}
-		if (!cleanSymbol || cleanSymbol.length > 32) {
-			errorMsg = 'Token symbol must be 1 to 32 characters.';
-			return;
-		}
-		const effectivePayout = payoutAddress.trim() || wallet.address;
-		if (!isAddress(effectivePayout)) {
-			errorMsg = 'Creator payout address must be a valid EVM address.';
-			return;
-		}
-		if (initialBuyWei < 0n) {
-			errorMsg = 'Enter a valid ETH amount for optional initial buy (or 0).';
-			return;
-		}
-		if (initialBuyWei > 0n && initialBuyWei < PROTOCOL_CONSTANTS.minTradeWei) {
-			errorMsg = 'Optional initial buy must be 0 or at least 0.0001 ETH (dust floor).';
-			return;
-		}
+		const validated = validateLaunchForm();
+		if (!validated) return;
+
+		// First submit only opens the review panel; the transaction happens on confirm.
+		reviewOpen = true;
+		reviewAck = false;
+	}
+
+	async function confirmLaunch() {
+		errorMsg = null;
+		txHash = null;
+		deployedToken = null;
+
+		const validated = validateLaunchForm();
+		if (!validated) return;
+		const { cleanName, cleanSymbol, effectivePayout, walletAddress } = validated;
 
 		if (wallet.chainId !== chainId) {
 			await wallet.switchChain(chainId);
@@ -195,13 +274,13 @@
 				address: manifest.contracts.tokenFactory,
 				abi: ABIS.tokenFactory,
 				functionName: 'deployerNonce',
-				args: [wallet.address]
+				args: [walletAddress]
 			})) as bigint;
 			const [, suite] = (await publicClient.readContract({
 				address: manifest.contracts.tokenFactory,
 				abi: ABIS.tokenFactory,
 				functionName: 'predictSuite',
-				args: [wallet.address, nonce, cleanName, cleanSymbol, venue]
+				args: [walletAddress, nonce, cleanName, cleanSymbol, venue]
 			})) as [Hex, { token: Address }];
 
 			const launchParams = {
@@ -221,7 +300,7 @@
 				functionName: 'launchToken',
 				args: [launchParams],
 				value: initialBuyWei,
-				account: wallet.address
+				account: walletAddress
 			});
 			// Keep buffered gas strictly below the EIP-7825 per-transaction cap (16,777,216)
 			// so wallets like MetaMask do not pad ~14.9M atomic 7-contract deploys past the cap.
@@ -236,13 +315,14 @@
 				args: [launchParams],
 				value: initialBuyWei,
 				gas: gasLimit,
-				account: wallet.address
+				account: walletAddress
 			});
 
 			const hash = await walletClient.writeContract(request);
 			txHash = hash;
 			await publicClient.waitForTransactionReceipt({ hash });
 			deployedToken = suite.token;
+			closeReview();
 		} catch (err) {
 			errorMsg = decodeProtocolError(err, 'Launch transaction reverted or rejected.');
 		} finally {
@@ -510,26 +590,36 @@
 			</div>
 		{/if}
 
-		<button
-			type="submit"
-			class="btn btn-primary w-full font-semibold"
-			disabled={submitting || !manifest}
-		>
-			{#if submitting}
-				Simulating & Deploying 7-Contract Suite...
-			{:else if !wallet.isConnected}
-				Connect Wallet to Launch
-			{:else}
-				Launch Rug-Resistant Suite on {activeChain.name}
-			{/if}
-		</button>
+		{#if reviewOpen}
+			<LaunchReviewPanel
+				lines={reviewLines}
+				bind:acknowledged={reviewAck}
+				{submitting}
+				onConfirm={() => void confirmLaunch()}
+				onBack={closeReview}
+			/>
+		{:else}
+			<button
+				type="submit"
+				class="btn btn-primary w-full font-semibold"
+				disabled={submitting || !manifest}
+			>
+				{#if submitting}
+					Simulating & Deploying 7-Contract Suite...
+				{:else if !wallet.isConnected}
+					Connect Wallet to Launch
+				{:else}
+					Launch Rug-Resistant Suite on {activeChain.name}
+				{/if}
+			</button>
 
-		<p class="text-[11px] leading-relaxed text-base-content/60">
-			MetaMask tip: atomic 7-contract deployment uses ~15.3M gas. If MetaMask defaults Network
-			Fee to <span class="font-medium text-base-content/80">Paid by MetaMask</span> (smart account
-			activation), switch Network Fee to standard <span class="font-mono text-base-content/80">ETH</span>
-			gas before confirming.
-		</p>
+			<p class="text-[11px] leading-relaxed text-base-content/60">
+				MetaMask tip: atomic 7-contract deployment uses ~15.3M gas. If MetaMask defaults Network
+				Fee to <span class="font-medium text-base-content/80">Paid by MetaMask</span> (smart account
+				activation), switch Network Fee to standard <span class="font-mono text-base-content/80">ETH</span>
+				gas before confirming.
+			</p>
+		{/if}
 	</form>
 
 	<!-- Right Column: Live Deterministic CREATE2 Suite Preview -->

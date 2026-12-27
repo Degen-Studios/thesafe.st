@@ -14,6 +14,7 @@
 		type LaunchRow,
 		type StreamEvent
 	} from '#lib/api.ts';
+	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import { BASE_MAINNET_MANIFEST, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
@@ -238,6 +239,11 @@
 		</form>
 	</div>
 </section>
+
+<!-- Buyer TLDR (generic: no specific token lockup yet) -->
+<div class="mt-6">
+	<TldrPanel lockupDays={null} />
+</div>
 
 <!-- Live Protocol & Verified Contracts Strip -->
 <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
