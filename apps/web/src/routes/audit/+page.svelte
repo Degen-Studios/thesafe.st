@@ -238,15 +238,22 @@
 				and deep Foundry fuzz/invariant verification (5,000 fuzz runs, 512x100 stateful invariants, 0
 				confirmed exploitable findings), not a completed third-party firm audit. Funding an independent
 				external audit is Priority #1 for <span class="font-mono">PLATFORM_TREASURY</span> Safe inflows.
-				Report vulnerabilities confidentially via
+				Report vulnerabilities privately via a
 				<a
 					href={meta.disclosureUrl}
 					target="_blank"
 					rel="noreferrer"
 					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
 				>
-					GitLab Confidential Issues
-				</a>. Independent audit and bug-bounty grants are prioritized in Article II of the
+					GitLab confidential issue
+				</a>
+				(check "This issue is confidential" before submitting) or by email to
+				<a
+					href="mailto:flyingmongoose@degen-studio.com"
+					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
+				>
+					flyingmongoose@degen-studio.com</a>. Please do not report vulnerabilities in public issues.
+				Independent audit and bug-bounty grants are prioritized in Article II of the
 				<a
 					href="/genesis"
 					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
