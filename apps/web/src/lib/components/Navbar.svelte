@@ -76,11 +76,7 @@
 	<div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
 		<div class="flex flex-wrap items-center gap-4 sm:gap-6">
 			<a href="/" class="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-				<span
-					class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/40 bg-primary/15 font-mono text-sm text-primary"
-				>
-					S1
-				</span>
+				<img src="/logo.svg" alt="TheSafe.st" width="32" height="32" class="h-8 w-8 rounded-lg" />
 				<span>TheSafe<span class="text-primary">.st</span></span>
 			</a>
 
