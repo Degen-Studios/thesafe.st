@@ -1,0 +1,34 @@
+{
+  "name": "TheSafest Token List",
+  "timestamp": "2026-12-27T06:00:00.000Z",
+  "version": {
+    "major": 1,
+    "minor": 0,
+    "patch": 0
+  },
+  "logoURI": "https://thesafe.st/tokens/safest/logo-256.png",
+  "keywords": [
+    "thesafest",
+    "safest",
+    "base",
+    "robinhood"
+  ],
+  "tokens": [
+    {
+      "chainId": 8453,
+      "address": "0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D",
+      "name": "TheSafest",
+      "symbol": "SAFEST",
+      "decimals": 18,
+      "logoURI": "https://thesafe.st/tokens/safest/logo-256.png"
+    },
+    {
+      "chainId": 4663,
+      "address": "0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D",
+      "name": "TheSafest",
+      "symbol": "SAFEST",
+      "decimals": 18,
+      "logoURI": "https://thesafe.st/tokens/safest/logo-256.png"
+    }
+  ]
+}
