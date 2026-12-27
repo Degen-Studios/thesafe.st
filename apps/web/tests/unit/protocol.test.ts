@@ -232,9 +232,9 @@ describe('DEX deep links and explorer helpers', () => {
 		assert.equal(resolveDefaultChainId('8453'), 8453);
 		assert.equal(resolveDefaultChainId('4663'), 4663);
 		assert.equal(resolveDefaultChainId('84532'), 84532);
-		assert.equal(resolveDefaultChainId(''), 84532);
-		assert.equal(resolveDefaultChainId('999999'), 84532);
-		assert.equal(resolveDefaultChainId(undefined), 84532);
+		assert.equal(resolveDefaultChainId(''), 8453);
+		assert.equal(resolveDefaultChainId('999999'), 8453);
+		assert.equal(resolveDefaultChainId(undefined), 8453);
 		assert.equal(resolveInitialExplorerChainFilter(84532), 'all');
 		assert.equal(resolveInitialExplorerChainFilter(8453), '8453');
 		assert.equal(resolveInitialExplorerChainFilter(4663), '4663');
@@ -242,7 +242,21 @@ describe('DEX deep links and explorer helpers', () => {
 			robinhoodChain.blockExplorers?.default.url,
 			'https://robinhoodchain.blockscout.com'
 		);
+		assert.equal(DEPLOYED_MANIFESTS[8453]?.chainId, 8453);
+		assert.equal(DEPLOYED_MANIFESTS[4663]?.chainId, 4663);
 		assert.equal(DEPLOYED_MANIFESTS[84532]?.chainId, 84532);
+		assert.equal(
+			DEPLOYED_MANIFESTS[8453]?.contracts.tokenFactory,
+			DEPLOYED_MANIFESTS[4663]?.contracts.tokenFactory
+		);
+		assert.equal(
+			DEPLOYED_MANIFESTS[8453]?.contracts.siblingRegistry,
+			DEPLOYED_MANIFESTS[4663]?.contracts.siblingRegistry
+		);
+		assert.equal(
+			DEPLOYED_MANIFESTS[8453]?.contracts.safeSuperHook,
+			DEPLOYED_MANIFESTS[4663]?.contracts.safeSuperHook
+		);
 	});
 });
 

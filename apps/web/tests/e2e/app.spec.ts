@@ -674,18 +674,23 @@ test('explorer renders launches, dynamic chain footer, verifier validation, and 
 
 	// Dynamic chain footer reacts to chain selector changes
 	const footer = page.getByTestId('protocol-footer');
+	await expect(footer).toContainText('Base');
+	await expect(footer).toContainText('Factory 0x26bc');
+
+	const chainSelect = page.getByLabel('Select EVM network');
+	await chainSelect.selectOption('4663');
+	await expect(footer).toContainText('Robinhood Chain');
+	await expect(footer).toContainText('Factory 0x26bc');
+
+	await chainSelect.selectOption('84532');
 	await expect(footer).toContainText('Base Sepolia');
 	await expect(footer).toContainText('Factory 0x5a01');
 
-	const chainSelect = page.getByLabel('Select EVM network');
+	await chainSelect.selectOption('31337');
+	await expect(footer).toContainText('Anvil Local (31337): Pre-Launch (v1 Open Beta Pending)');
+
 	await chainSelect.selectOption('8453');
-	await expect(footer).toContainText('Base (8453): Pre-Launch (v1 Open Beta Pending)');
-
-	await chainSelect.selectOption('4663');
-	await expect(footer).toContainText('Robinhood Chain (4663): Pre-Launch (v1 Open Beta Pending)');
-
-	await chainSelect.selectOption('84532');
-	await expect(footer).toContainText('Factory 0x5a01');
+	await expect(footer).toContainText('Factory 0x26bc');
 
 	// Direct on-chain verifier validation
 	await page.locator('#token-verify-input').fill('not-an-address');
@@ -695,7 +700,7 @@ test('explorer renders launches, dynamic chain footer, verifier validation, and 
 	expect(pageErrors).toEqual([]);
 });
 
-test('launch wizard validates inputs, switches presets, and disables V2 on Base Sepolia', async ({
+test('launch wizard validates inputs, switches presets, enables V2 on Base, and disables V2 on Robinhood & Base Sepolia', async ({
 	page
 }) => {
 	await installMockApiAndWallet(page);
@@ -706,6 +711,14 @@ test('launch wizard validates inputs, switches presets, and disables V2 on Base 
 	await page.getByRole('button', { name: /Deep/i }).click();
 
 	const v2Button = page.getByRole('button', { name: /Uniswap V2/i });
+	await expect(v2Button).toBeEnabled();
+
+	const chainSelect = page.getByLabel('Select EVM network');
+	await chainSelect.selectOption('4663');
+	await expect(v2Button).toBeDisabled();
+	await expect(v2Button).toContainText('DISABLED ON CHAIN');
+
+	await chainSelect.selectOption('84532');
 	await expect(v2Button).toBeDisabled();
 	await expect(v2Button).toContainText('DISABLED ON CHAIN');
 

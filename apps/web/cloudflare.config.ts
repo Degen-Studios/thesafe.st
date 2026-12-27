@@ -12,7 +12,7 @@ export default defineConfig({
 		},
 		env: {
 			PUBLIC_API_URL: bindings.text('https://api.thesafe.st'),
-			PUBLIC_DEFAULT_CHAIN_ID: bindings.text('84532')
+			PUBLIC_DEFAULT_CHAIN_ID: bindings.text('8453')
 		}
 	}
 });

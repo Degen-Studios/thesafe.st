@@ -31,9 +31,9 @@ export const anvilLocal = defineChain({
 });
 
 export const SUPPORTED_CHAINS: readonly Chain[] = [
-	baseSepolia,
 	base,
 	robinhoodChain,
+	baseSepolia,
 	anvilLocal
 ] as const;
 
@@ -42,7 +42,7 @@ export function resolveDefaultChainId(raw?: string): number {
 	if (Number.isInteger(parsed) && SUPPORTED_CHAINS.some((c) => c.id === parsed)) {
 		return parsed;
 	}
-	return baseSepolia.id;
+	return base.id;
 }
 
 /**
@@ -62,7 +62,7 @@ export const DEFAULT_CHAIN_ID: number = resolveDefaultChainId(
 
 export function getChainById(chainId: number): Chain {
 	const found = SUPPORTED_CHAINS.find((c) => c.id === chainId);
-	return found ?? baseSepolia;
+	return found ?? base;
 }
 
 export interface CurvePreset {

@@ -44,9 +44,9 @@ All verifier routes under `/api/v1/verify/*` are:
 
 | Network | Chain ID | Status | `TokenFactory` | `SiblingRegistry` | `SafeSuperHook` |
 | --- | ---: | --- | --- | --- | --- |
+| **Base Mainnet** | `8453` | Live Open Beta (`v1.0.0-rc1`, Self-Audited / External Audit Pending) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` |
+| **Robinhood Chain** | `4663` | Live Open Beta (`v1.0.0-rc1`, Self-Audited / External Audit Pending) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` |
 | **Base Sepolia** | `84532` | Live Staging (`v1.0.0-rc1`, Self-Audited) | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` |
-| **Base Mainnet** | `8453` | Pre-Launch (v1 Open Beta) | Pending `deployments/8453.json` | Pending `deployments/8453.json` | Pending `deployments/8453.json` |
-| **Robinhood Chain** | `4663` | Pre-Launch (v1 Open Beta) | Pending `deployments/4663.json` | Pending `deployments/4663.json` | Pending `deployments/4663.json` |
 
 ---
 
@@ -121,19 +121,20 @@ Scanners that prefer zero reliance on `api.thesafe.st` can verify directly again
 
 ```ts
 import { createPublicClient, http, parseAbi, zeroAddress, type Address } from 'viem';
-import { baseSepolia } from 'viem/chains';
+import { base } from 'viem/chains';
 
-const SIBLING_REGISTRY_84532: Address = '0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151';
+// Identical CREATE2 address on both Base Mainnet (8453) and Robinhood Chain (4663).
+const SIBLING_REGISTRY_MAINNET: Address = '0x936EF18c1B983689503d39d009CBD50F2b040c8a';
 
 const REGISTRY_ABI = parseAbi([
   'function getLaunchByToken(address token) view returns ((bytes32 launchId, address token, address curve, address lpAdapter, address feeDisbursement, address treasury, address boostVault, address governor, address deployer, uint8 venue, uint8 preset, uint40 deployedAt, uint64 lockupPeriod, uint16 buyCreatorFeeBps, uint16 sellCreatorFeeBps))'
 ]);
 
-const client = createPublicClient({ chain: baseSepolia, transport: http('https://sepolia.base.org') });
+const client = createPublicClient({ chain: base, transport: http('https://mainnet.base.org') });
 
 export async function isOfficialSafeSuperTokenOnChain(token: Address): Promise<boolean> {
   const record = await client.readContract({
-    address: SIBLING_REGISTRY_84532,
+    address: SIBLING_REGISTRY_MAINNET,
     abi: REGISTRY_ABI,
     functionName: 'getLaunchByToken',
     args: [token]

@@ -37,8 +37,8 @@ pub async fn verify_openapi_spec() -> impl IntoResponse {
                             "name": "chain_id",
                             "in": "path",
                             "required": true,
-                            "schema": { "type": "integer", "example": 84532 },
-                            "description": "EVM chain ID (84532 Base Sepolia, 8453 Base Mainnet, 4663 Robinhood Chain)"
+                            "schema": { "type": "integer", "example": 8453 },
+                            "description": "EVM chain ID (8453 Base Mainnet, 4663 Robinhood Chain, 84532 Base Sepolia)"
                         },
                         {
                             "name": "address",
