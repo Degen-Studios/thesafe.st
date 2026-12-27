@@ -713,8 +713,8 @@
 
 	{#if pendingCurveWei > 0n || pendingDexWei > 0n}
 		<div class="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning">
-			You have {formatEth(pendingCurveWei + pendingDexWei, 4)} ETH queued in pull-fallback payouts.
-			Claim it below in the CTO Governance &amp; Creator Panel.
+			You have {formatEth(pendingCurveWei + pendingDexWei, 4)} ETH waiting to withdraw.
+			Claim it below in Creator Tools &amp; Community Takeover.
 		</div>
 	{/if}
 </section>

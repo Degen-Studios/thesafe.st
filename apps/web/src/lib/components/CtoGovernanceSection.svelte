@@ -138,7 +138,7 @@
 
 	async function queuePayout() {
 		if (!isAddress(newPayoutInput)) {
-			onLocalError('Enter a valid EVM payout address.');
+			onLocalError('Enter a valid wallet address (0x...) for the new payout recipient.');
 			return;
 		}
 		await runTx('queuePayout', launch.governor as Address, ABIS.ctoGovernor, 'queuePayoutAddress', [
@@ -148,7 +148,7 @@
 
 	async function proposeSuccessor() {
 		if (!isAddress(ctoCandidate)) {
-			onLocalError('Enter a valid EVM address for the CTO successor candidate.');
+			onLocalError('Enter a valid wallet address (0x...) for the proposed new creator.');
 			return;
 		}
 		await runTx('proposeSuccessor', launch.governor as Address, ABIS.ctoGovernor, 'proposeSuccessor', [
@@ -170,9 +170,9 @@
 <section class="min-w-0 rounded-xl border border-base-300 bg-base-200 p-5">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h2 class="text-base font-semibold text-base-content">CTO Governance & Creator Panel</h2>
+			<h2 class="text-base font-semibold text-base-content">Creator Tools & Community Takeover</h2>
 			<p class="text-xs text-base-content/65">
-				48h payout timelock, quarterly 3-update qualifier, and TWAB community takeover.
+				48-hour payout delay, quarterly progress updates, and community takeover voting.
 			</p>
 		</div>
 		<span class="badge badge-neutral font-mono text-xs">
@@ -185,10 +185,10 @@
 			class="mt-4 space-y-2 rounded-lg border border-warning/45 bg-warning/10 p-3 text-xs"
 			data-testid="pending-pull-payout-banner"
 		>
-			<div class="font-semibold text-warning">Pending Pull-Fallback ETH Available</div>
+			<div class="font-semibold text-warning">Unclaimed ETH Ready to Withdraw</div>
 			<p class="text-base-content/80">
-				ETH that exceeded the 20,000-gas push limit (such as Safe or smart-wallet recipients) is
-				held safely on-chain for manual pull claims.
+				ETH that could not be sent automatically (for example, to a Safe or smart wallet) is held
+				safely on-chain for you to claim.
 			</p>
 			<div class="flex flex-wrap gap-2 pt-1">
 				{#if pendingCurveWei > 0n}
@@ -223,27 +223,28 @@
 	{/if}
 
 	<div class="mt-4 space-y-1.5 rounded-lg border border-base-300 bg-base-100 p-3 font-mono text-xs">
-		<div class="flex justify-between">
-			<span class="text-base-content/60">Current Owner</span>
+		<div class="flex justify-between" title="Current token manager; no admin keys over trading or supply">
+			<span class="text-base-content/60">Current Creator</span>
 			<span>{shortenAddress(live?.ctoCurrentOwner ?? launch.deployer)}</span>
 		</div>
 		<div class="flex justify-between">
-			<span class="text-base-content/60">Payout Address</span>
+			<span class="text-base-content/60">Fee Payout Wallet</span>
 			<span>{shortenAddress(live?.ctoPayoutAddress ?? launch.deployer)}</span>
 		</div>
 		<div class="flex justify-between">
-			<span class="text-base-content/60">Creator Bonus Pool</span>
+			<span class="text-base-content/60">Creator Milestone Bonus</span>
 			<span class="text-accent">{formatEth(live?.boostCreatorPool, 4)} ETH</span>
 		</div>
 		<div class="flex justify-between">
-			<span class="text-base-content/60">CTO Proposals</span>
+			<span class="text-base-content/60">Takeover Proposals</span>
 			<span>{live?.ctoProposalCount ?? '0'}</span>
 		</div>
 	</div>
 
 	<div class="mt-4 space-y-2">
 		<button
-			class="btn btn-sm btn-outline btn-primary w-full justify-between font-mono text-xs"
+			class="btn btn-sm btn-outline btn-primary w-full h-auto min-h-10 py-2 gap-2 justify-between"
+			title="Withdraw accumulated creator ETH fees to the payout wallet"
 			disabled={busyAction !== null || !isPayoutRecipient || fdcCreatorEthWei <= 0n}
 			onclick={() =>
 				runTx(
@@ -254,15 +255,19 @@
 					[]
 				)}
 		>
-			<span>FDC.withdrawCreatorEth()</span>
-			<span>
+			<span class="flex min-w-0 flex-col items-start text-left">
+				<span class="font-sans font-medium text-xs">Withdraw Creator Fees</span>
+				<span class="font-mono text-[10px] opacity-60 truncate max-w-full">FDC.withdrawCreatorEth()</span>
+			</span>
+			<span class="shrink-0 font-mono text-xs">
 				{formatEth(live?.fdcCreatorEthBalance, 4)} ETH
-				{busyAction === 'FDC.withdrawCreatorEth' ? 'Pending...' : 'Run'}
+				{busyAction === 'FDC.withdrawCreatorEth' ? 'Pending...' : 'Claim'}
 			</span>
 		</button>
 
 		<button
-			class="btn btn-sm btn-outline btn-accent w-full justify-between font-mono text-xs"
+			class="btn btn-sm btn-outline btn-accent w-full h-auto min-h-10 py-2 gap-2 justify-between"
+			title="Claim vested quarterly creator bonus ETH"
 			disabled={busyAction !== null || !(isOwner || isPayoutRecipient) || boostCreatorPoolWei <= 0n}
 			onclick={() =>
 				runTx(
@@ -273,10 +278,13 @@
 					[]
 				)}
 		>
-			<span>BoostVault.claimVestedCreatorBonus()</span>
-			<span>
-				Bonus: {formatEth(live?.boostCreatorPool, 4)} ETH
-				{busyAction === 'Boost.claimVestedCreatorBonus' ? 'Pending...' : 'Run'}
+			<span class="flex min-w-0 flex-col items-start text-left">
+				<span class="font-sans font-medium text-xs">Claim Creator Milestone Bonus</span>
+				<span class="font-mono text-[10px] opacity-60 truncate max-w-full">BoostVault.claimVestedCreatorBonus()</span>
+			</span>
+			<span class="shrink-0 font-mono text-xs">
+				{formatEth(live?.boostCreatorPool, 4)} ETH
+				{busyAction === 'Boost.claimVestedCreatorBonus' ? 'Pending...' : 'Claim'}
 			</span>
 		</button>
 	</div>
@@ -294,39 +302,44 @@
 			{onPublished}
 		/>
 
-		<!-- 48h Payout timelock -->
+		<!-- 48h payout safety delay -->
 		<div class="space-y-1.5">
-			<div class="text-xs font-medium text-base-content/80">Queue Payout Address (48h Timelock)</div>
+			<div class="text-xs font-medium text-base-content/80">Change Fee Payout Wallet</div>
+			<div class="text-[11px] text-base-content/55">
+				48-hour safety delay before the new wallet takes effect.
+			</div>
 			<div class="flex gap-2">
 				<input
 					type="text"
 					class="input input-sm input-bordered flex-1 bg-base-100 font-mono text-xs"
 					bind:value={newPayoutInput}
-					placeholder="0x... new payout recipient"
+					placeholder="0x... new fee payout wallet"
 				/>
 				<button
 					class="btn btn-sm btn-outline"
+					title="Queue new payout wallet with 48-hour safety delay (CTOGovernor.queuePayoutAddress)"
 					disabled={busyAction !== null || !isOwner}
 					onclick={queuePayout}
 				>
-					Queue
+					Schedule
 				</button>
 			</div>
 		</div>
 
 		{#if hasPendingPayout}
 			<div class="space-y-1.5 rounded-lg border border-warning/40 bg-warning/5 p-3 font-mono text-xs">
-				<div class="text-xs font-medium text-base-content/80">Pending Payout Address (Timelocked)</div>
+				<div class="text-xs font-medium text-base-content/80">Scheduled Payout Wallet (48-hour safety delay)</div>
 				<div class="flex flex-wrap justify-between gap-1">
-					<span class="text-base-content/60">Address</span>
+					<span class="text-base-content/60">New Wallet</span>
 					<span class="break-all">{live?.ctoPendingPayoutAddress}</span>
 				</div>
 				<div class="flex flex-wrap justify-between gap-1">
-					<span class="text-base-content/60">Executable after</span>
+					<span class="text-base-content/60">Ready after</span>
 					<span>{pendingPayoutUnlockLabel}</span>
 				</div>
 				<button
 					class="btn btn-sm btn-outline btn-warning mt-1 w-full"
+					title="CTOGovernor.executePayoutAddress()"
 					disabled={busyAction !== null}
 					onclick={() =>
 						runTx(
@@ -337,25 +350,27 @@
 							[live?.ctoPendingPayoutAddress as Address]
 						)}
 				>
-					{busyAction === 'CTO.executePayoutAddress' ? 'Executing...' : 'Execute Pending Payout'}
+					{busyAction === 'CTO.executePayoutAddress' ? 'Applying...' : 'Apply New Payout Wallet'}
 				</button>
 				<p class="text-[11px] text-base-content/55">
-					Permissionless: anyone can crank execution once the 48h timelock elapses.
+					Anyone can apply this change once the 48-hour safety delay finishes.
 				</p>
 			</div>
 		{/if}
 
 		<!-- Community Takeover -->
 		<div class="space-y-2.5 border-t border-base-300 pt-3">
-			<div class="text-xs font-medium text-base-content/80">
-				Community Takeover (14d min hold, 0.5% TWAB propose, 10% quorum)
+			<div class="text-xs font-medium text-base-content/80">Community Takeover</div>
+			<div class="text-[11px] text-base-content/60">
+				Replace an inactive creator. Requires holding 14+ days, 0.5% average holdings (TWAB) to
+				propose, and 10% to pass.
 			</div>
 			<div class="flex gap-2">
 				<input
 					type="text"
 					class="input input-sm input-bordered flex-1 bg-base-100 font-mono text-xs"
 					bind:value={ctoCandidate}
-					placeholder="0x... successor candidate"
+					placeholder="0x... proposed new creator wallet"
 				/>
 				<button
 					class="btn btn-sm btn-outline btn-secondary"
@@ -405,9 +420,9 @@
 								{:else if card.prop.status === 'expired'}
 									7-day execution window elapsed
 								{:else if card.prop.status === 'superseded'}
-									Superseded by a newer CTO takeover
+									Superseded by a newer takeover vote
 								{:else if card.prop.status === 'executed'}
-									Ownership transferred to successor
+									Creator role transferred to new wallet
 								{:else}
 									Did not pass majority approval
 								{/if}
