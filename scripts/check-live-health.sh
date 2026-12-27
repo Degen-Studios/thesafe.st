@@ -6,6 +6,8 @@ set -euo pipefail
 
 WEB_BASE="${WEB_BASE:-https://thesafe.st}"
 API_BASE="${API_BASE:-https://api.thesafe.st}"
+MAINNET_REFERENCE_CHAIN_ID="${MAINNET_REFERENCE_CHAIN_ID:-8453}"
+MAINNET_REFERENCE_TOKEN="${MAINNET_REFERENCE_TOKEN:-0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D}"
 REFERENCE_CHAIN_ID="${REFERENCE_CHAIN_ID:-84532}"
 REFERENCE_TOKEN="${REFERENCE_TOKEN:-0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE}"
 
@@ -49,23 +51,33 @@ check_http_200 "${WEB_BASE}/downloads/thesafest-audit-v1.0.0-rc1.tar.gz" "web-au
 check_http_200 "${WEB_BASE}/.well-known/security.txt" "web-security-txt"
 check_http_200 "${WEB_BASE}/sitemap.xml" "web-sitemap"
 check_http_200 "${WEB_BASE}/verify" "web-verify"
+check_http_200 "${WEB_BASE}/token/${MAINNET_REFERENCE_CHAIN_ID}/${MAINNET_REFERENCE_TOKEN}" "web-genesis-token"
 
-# 3. Public Read-Only On-Chain Verifier API (§8.7)
-VERIFY_URL="${API_BASE}/api/v1/verify/${REFERENCE_CHAIN_ID}/${REFERENCE_TOKEN}"
-VERIFY_BODY=$(curl -sS --max-time 20 -w "\n%{http_code}" "${VERIFY_URL}")
-VERIFY_CODE=$(printf '%s\n' "${VERIFY_BODY}" | tail -n 1)
-VERIFY_JSON=$(printf '%s\n' "${VERIFY_BODY}" | sed '$d')
-if [ "${VERIFY_CODE}" != "200" ]; then
-  echo "FAIL [onchain-verify]: HTTP ${VERIFY_CODE} from ${VERIFY_URL}" >&2
-  echo "${VERIFY_JSON}" >&2
-  exit 1
-fi
-if ! printf '%s' "${VERIFY_JSON}" | grep -q '"verified":true' || ! printf '%s' "${VERIFY_JSON}" | grep -q '"source":"on_chain_rpc_only"'; then
-  echo "FAIL [onchain-verify]: expected verified=true and source=on_chain_rpc_only" >&2
-  echo "${VERIFY_JSON}" >&2
-  exit 1
-fi
-echo "OK   [onchain-verify]: HTTP 200 verified=true on-chain RPC (${VERIFY_URL})"
+# 3. Public Read-Only On-Chain Verifier API (§8.7): Mainnet Genesis ($SAFEST) + Staging ($SSLD)
+check_onchain_verify() {
+  local cid="$1"
+  local token="$2"
+  local label="$3"
+  local url="${API_BASE}/api/v1/verify/${cid}/${token}"
+  local body code json
+  body=$(curl -sS --max-time 20 -w "\n%{http_code}" "${url}")
+  code=$(printf '%s\n' "${body}" | tail -n 1)
+  json=$(printf '%s\n' "${body}" | sed '$d')
+  if [ "${code}" != "200" ]; then
+    echo "FAIL [${label}]: HTTP ${code} from ${url}" >&2
+    echo "${json}" >&2
+    exit 1
+  fi
+  if ! printf '%s' "${json}" | grep -q '"verified":true' || ! printf '%s' "${json}" | grep -q '"source":"on_chain_rpc_only"'; then
+    echo "FAIL [${label}]: expected verified=true and source=on_chain_rpc_only" >&2
+    echo "${json}" >&2
+    exit 1
+  fi
+  echo "OK   [${label}]: HTTP 200 verified=true on-chain RPC (${url})"
+}
+
+check_onchain_verify "${MAINNET_REFERENCE_CHAIN_ID}" "${MAINNET_REFERENCE_TOKEN}" "onchain-verify-mainnet"
+check_onchain_verify "${REFERENCE_CHAIN_ID}" "${REFERENCE_TOKEN}" "onchain-verify-staging"
 
 # 4. Public OpenAPI 3.1 Specification for Scanners & Wallets
 SPEC_URL="${API_BASE}/api/v1/verify/openapi.json"
