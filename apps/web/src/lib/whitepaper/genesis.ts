@@ -7,7 +7,7 @@ const webReadyCharter = rawGenesisCharter
 	.replaceAll('(WHITEPAPER.md)', '(/whitepaper)')
 	.replaceAll(
 		'(MAINNET_RUNBOOK.md)',
-		'(https://gitlab.com/degen-studios/thesafe.st/safe.st/-/blob/main/docs/MAINNET_RUNBOOK.md)'
+		'(https://github.com/Degen-Studios/thesafe.st/blob/main/docs/MAINNET_RUNBOOK.md)'
 	);
 
 export const GENESIS_CHARTER_DOC: WhitepaperDoc = parseWhitepaperMarkdown(webReadyCharter);

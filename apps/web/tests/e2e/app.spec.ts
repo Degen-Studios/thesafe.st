@@ -918,6 +918,13 @@ test('standalone /audit security review portal renders scope, honest status, dow
 	await expect(page.getByTestId('audit-toc')).toContainText('Pre-Audit Security Findings');
 	await expect(page.getByTestId('audit-article')).toContainText('F-01');
 	await expect(page.getByTestId('audit-article')).toContainText('forge test --no-match-path');
+	await expect(page.getByRole('link', { name: 'GitHub Repo' })).toHaveAttribute(
+		'href',
+		'https://github.com/Degen-Studios/thesafe.st'
+	);
+	await expect(
+		page.getByTestId('audit-hero').getByRole('link', { name: 'GitHub Private Vulnerability Reporting' })
+	).toHaveAttribute('href', 'https://github.com/Degen-Studios/thesafe.st/security/advisories/new');
 	expect(await page.locator('a[href*="docs.google.com"]').count()).toBe(0);
 	expect(pageErrors).toEqual([]);
 });

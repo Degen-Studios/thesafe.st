@@ -20,8 +20,8 @@
 | **Public Audit Portal** | https://thesafe.st/audit |
 | **Public Review Archive** | https://thesafe.st/downloads/thesafest-audit-v1.0.0-rc1.tar.gz |
 | **Archive SHA-256** | `defd6f3efa9cd450a48cbe22246835d011d1ce34687da2966d875a70e46d37bd` |
-| **Source Repository** | https://gitlab.com/degen-studios/thesafe.st/safe.st |
-| **Responsible Disclosure (private)** | GitLab confidential issues: open https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new and check "This issue is confidential" before submitting; or email flyingmongoose@degen-studio.com. Please do not report vulnerabilities in public issues. GitHub private vulnerability reporting may be added later. Metadata: https://thesafe.st/.well-known/security.txt |
+| **Source Repository** | https://github.com/Degen-Studios/thesafe.st |
+| **Responsible Disclosure (private)** | GitHub Private Vulnerability Reporting: https://github.com/Degen-Studios/thesafe.st/security/advisories/new, or email flyingmongoose@degen-studio.com. Please do not report vulnerabilities in public issues. Metadata: https://thesafe.st/.well-known/security.txt |
 | **Platform Treasury Safe** | `0xB789835b1346554b9704BB82a1AeB013FA67AAE7` (2-of-3 Safe v1.4.1 on Base `8453` & Robinhood `4663`). Deliberate and platform-only: it holds platform funds, is tied to the `$SAFEST` launch token, and has no power over any token. Tokens themselves have no admin keys, no proxy, and no multisig. Independent audit funding is Priority #1 per Genesis Charter Article II |
 
 ---
@@ -53,8 +53,8 @@ Everything needed to reproduce and review locally in minutes is public:
 - Audit scope & reproduction guide: https://thesafe.st/audit
 - Frozen v1.0.0-rc1 review archive: https://thesafe.st/downloads/thesafest-audit-v1.0.0-rc1.tar.gz
 - Archive SHA-256: defd6f3efa9cd450a48cbe22246835d011d1ce34687da2966d875a70e46d37bd
-- Source repository: https://gitlab.com/degen-studios/thesafe.st/safe.st
-- Private disclosure: GitLab confidential issue (open https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new and check "This issue is confidential") or email flyingmongoose@degen-studio.com
+- Source repository: https://github.com/Degen-Studios/thesafe.st
+- Private disclosure: GitHub Private Vulnerability Reporting (https://github.com/Degen-Studios/thesafe.st/security/advisories/new) or email flyingmongoose@degen-studio.com
 - Security metadata (RFC 9116): https://thesafe.st/.well-known/security.txt
 
 If you are an independent security researcher looking for a real Uniswap V4 hook and launchpad codebase for a public shadow-review portfolio piece, we would gladly publish and credit your report with links to your profile on https://thesafe.st/audit (and independent audit / bug-bounty grants are Priority #1 for our platform-only 2-of-3 treasury Safe at 0xB789835b1346554b9704BB82a1AeB013FA67AAE7 under the Genesis Charter).
@@ -78,8 +78,8 @@ Scope: 16 contracts, 7 libs, 49 Foundry tests (5k fuzz runs), 8 stateful invaria
 Everything is public and reproducible locally in 2 minutes:
 - Scope & bundle: https://thesafe.st/audit
 - Tarball SHA-256: defd6f3efa9cd450a48cbe22246835d011d1ce34687da2966d875a70e46d37bd
-- Repo: https://gitlab.com/degen-studios/thesafe.st/safe.st
-- Private disclosure: GitLab confidential issue (https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new, mark it confidential) or email flyingmongoose@degen-studio.com
+- Repo: https://github.com/Degen-Studios/thesafe.st
+- Private disclosure: GitHub Private Vulnerability Reporting (https://github.com/Degen-Studios/thesafe.st/security/advisories/new) or email flyingmongoose@degen-studio.com
 
 Great portfolio target if you want to publish an independent shadow review of a production Uniswap V4 hook + FIFO lot lockup + TWAB governance suite (full attribution on https://thesafe.st/audit; independent audit grants are Priority #1 for the public treasury Safe).
 ```

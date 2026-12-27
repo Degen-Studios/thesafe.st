@@ -103,7 +103,7 @@
 					rel="noreferrer"
 					class="btn btn-outline btn-sm border-base-300 font-mono text-xs"
 				>
-					GitLab Repo
+					GitHub Repo
 				</a>
 				<button
 					type="button"
@@ -238,16 +238,16 @@
 				and deep Foundry fuzz/invariant verification (5,000 fuzz runs, 512x100 stateful invariants, 0
 				confirmed exploitable findings), not a completed third-party firm audit. Funding an independent
 				external audit is Priority #1 for <span class="font-mono">PLATFORM_TREASURY</span> Safe inflows.
-				Report vulnerabilities privately via a
+				Report vulnerabilities privately through
 				<a
 					href={meta.disclosureUrl}
 					target="_blank"
 					rel="noreferrer"
 					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
 				>
-					GitLab confidential issue
+					GitHub Private Vulnerability Reporting
 				</a>
-				(check "This issue is confidential" before submitting) or by email to
+				or by email to
 				<a
 					href="mailto:flyingmongoose@degen-studio.com"
 					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"

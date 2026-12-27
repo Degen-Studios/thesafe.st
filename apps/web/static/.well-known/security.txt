@@ -1,8 +1,7 @@
 # Report vulnerabilities privately. Do not open public issues for security reports.
-# On GitLab, open a new issue and check "This issue is confidential" before submitting.
-# GitHub private vulnerability reporting may be added later.
+# Use GitHub Private Vulnerability Reporting on Degen-Studios/thesafe.st or email below.
+Contact: https://github.com/Degen-Studios/thesafe.st/security/advisories/new
 Contact: mailto:flyingmongoose@degen-studio.com
-Contact: https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new
 Expires: 2027-12-26T00:00:00.000Z
 Preferred-Languages: en
 Canonical: https://thesafe.st/.well-known/security.txt

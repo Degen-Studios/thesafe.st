@@ -29,8 +29,8 @@ export const AUDIT_BUNDLE_META: AuditBundleMeta = {
 	freezeTag: 'v1.0.0-rc1',
 	freezeCommit: '7b2cb80baeee8fc160b934ec5939d6c387282e8d',
 	shortCommit: '7b2cb80',
-	repoUrl: 'https://gitlab.com/degen-studios/thesafe.st/safe.st',
-	disclosureUrl: 'https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new',
+	repoUrl: 'https://github.com/Degen-Studios/thesafe.st',
+	disclosureUrl: 'https://github.com/Degen-Studios/thesafe.st/security/advisories/new',
 	scopeStats: {
 		contracts: 16,
 		libraries: 7,

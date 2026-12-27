@@ -196,3 +196,18 @@ test('parses docs/AUDIT_SCOPE.md and verifies public review tarball matches AUDI
 	assert.equal(tarball.byteLength, AUDIT_BUNDLE_META.bytes);
 	assert.equal(actualSha, AUDIT_BUNDLE_META.sha256);
 });
+
+test('bundle meta and disclosure surfaces point at GitHub Private Vulnerability Reporting, never GitLab', () => {
+	const ADVISORY_URL = 'https://github.com/Degen-Studios/thesafe.st/security/advisories/new';
+
+	assert.equal(AUDIT_BUNDLE_META.repoUrl, 'https://github.com/Degen-Studios/thesafe.st');
+	assert.equal(AUDIT_BUNDLE_META.disclosureUrl, ADVISORY_URL);
+
+	assert.ok(AUDIT_SCOPE_MD.includes(ADVISORY_URL));
+	assert.doesNotMatch(AUDIT_SCOPE_MD, /gitlab\.com/i);
+
+	const SECURITY_TXT_PATH = resolve(HERE, '../../static/.well-known/security.txt');
+	const SECURITY_TXT = readFileSync(SECURITY_TXT_PATH, 'utf8');
+	assert.ok(SECURITY_TXT.includes(ADVISORY_URL));
+	assert.doesNotMatch(SECURITY_TXT, /gitlab\.com/i);
+});
