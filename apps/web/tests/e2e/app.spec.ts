@@ -1136,7 +1136,20 @@ test('explorer pins $SAFEST first under every sort and chain filter without dupl
 	await expect(cards.nth(1)).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
 	await expect(cards).toHaveCount(4);
 
-	// Venue filter that $SAFEST (Uniswap V4) does not match hides the pinned card.
+	// $SAFEST stays pinned under every venue and stage filter, even when it does
+	// not match them (it is Uniswap V4 and still on the curve).
 	await page.getByLabel('Filter by DEX venue').selectOption('1');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(2);
+	await expect(cards.nth(0)).toHaveAttribute('href', '/token/8453/' + SAFEST_TOKEN.toLowerCase());
+	await expect(cards.nth(1)).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
+
+	await page.getByLabel('Filter by DEX venue').selectOption('all');
+	const stageFilter = page.getByLabel('Filter by graduation state');
+	await stageFilter.selectOption('graduated');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(2);
+	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
+
+	await chainFilter.selectOption('8453');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
+	await expect(cards.first()).toHaveAttribute('href', '/token/8453/' + SAFEST_TOKEN.toLowerCase());
 });

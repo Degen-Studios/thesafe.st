@@ -26,10 +26,10 @@
 	import SuiteAddresses from '#lib/components/SuiteAddresses.svelte';
 	import TokenPresenceNotice from '#lib/components/TokenPresenceNotice.svelte';
 	import TldrPanel from '#lib/components/TldrPanel.svelte';
+	import TokenPageHeader from '#lib/components/TokenPageHeader.svelte';
 	import TradePanel from '#lib/components/TradePanel.svelte';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
-	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
 	import {
 		DEFAULT_CHAIN_ID,
 		SELECTABLE_CHAINS,
@@ -38,9 +38,7 @@
 		formatEth,
 		formatToken,
 		getPublicClient,
-		presetLabel,
 		shortenAddress,
-		venueLabel
 	} from '#lib/protocol/chains.ts';
 	import { lockupDaysFromSeconds } from '#lib/protocol/disclosures.ts';
 	import {
@@ -432,39 +430,7 @@
 {:else if presence === 'not_deployed' || presence === 'unofficial' || presence === 'unverified'}
 	<TokenPresenceNotice {presence} {chainId} address={tokenParam} {officialChains} onRetry={() => void loadAll()} />
 {:else if detail}
-	<section class="rounded-2xl border border-base-300 bg-base-200 p-5 sm:p-6">
-		<div class="flex flex-wrap items-start justify-between gap-4">
-			<div>
-				<div class="flex flex-wrap items-center gap-2">
-					<h1 class="text-2xl font-bold tracking-tight text-base-content sm:text-3xl">
-						{detail.launch.name}
-					</h1>
-					<span class="font-mono text-lg font-semibold text-primary">${detail.launch.symbol}</span>
-				</div>
-				<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs">
-					<span class="badge badge-ghost gap-1" title="Chain ID {chainId}">
-						<img src={chainIconDataUri(chainId)} alt="" class="h-3 w-3 rounded-full" />
-						Chain: {chainName(chainId)}
-					</span>
-					<span class="badge badge-ghost">{venueLabel(detail.launch.venue)}</span>
-					<span class="badge badge-ghost">{presetLabel(detail.launch.preset)} Curve</span>
-					<span class="badge badge-ghost">{Math.round(detail.launch.lockup_period / 86_400)}d Lockup</span>
-					<span class="badge badge-ghost">
-						Creator Fee: {(detail.launch.buy_creator_fee_bps / 100).toFixed(2)}% / {(detail.launch.sell_creator_fee_bps / 100).toFixed(2)}%
-					</span>
-				</div>
-			</div>
-
-			<div class="flex flex-col items-end gap-1 font-mono text-xs">
-				<span class="text-base-content/60">
-					Deployer: {shortenAddress(detail.launch.deployer)}
-				</span>
-				<span class="text-base-content/60">
-					Volume: {formatEth(detail.launch.volume_eth, 4)} ETH ({detail.launch.trade_count} trades)
-				</span>
-			</div>
-		</div>
-	</section>
+	<TokenPageHeader {chainId} launch={detail.launch} />
 
 	<div class="mt-4">
 		<TldrPanel lockupDays={lockupDaysFromSeconds(detail.launch.lockup_period)} />

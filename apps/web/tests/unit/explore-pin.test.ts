@@ -111,9 +111,9 @@ describe('pinPlatformToken filters', () => {
 		assert.equal(out[0].token, SAFEST);
 	});
 
-	it('hides the V4 $SAFEST card under the Uniswap V2 venue filter', () => {
+	it('keeps $SAFEST pinned first under the Uniswap V2 venue filter', () => {
 		const out = pin([v2], { chainId: '8453', venue: '1' }, [safestBase]);
-		assert.deepEqual(keys(out), keys([v2]));
+		assert.deepEqual(keys(out), keys([safestBase, v2]));
 	});
 
 	it('keeps $SAFEST first under the Bonding Curve stage filter', () => {
@@ -121,15 +121,36 @@ describe('pinPlatformToken filters', () => {
 		assert.equal(out[0].token, SAFEST);
 	});
 
-	it('hides $SAFEST under the Graduated filter while it is on the curve', () => {
+	it('keeps $SAFEST pinned first under the Graduated filter while it is on the curve', () => {
 		const out = pin([b], { chainId: '8453', graduated: 'graduated' }, [safestBase]);
-		assert.deepEqual(keys(out), keys([b]));
+		assert.deepEqual(keys(out), keys([safestBase, b]));
 	});
 
 	it('pins $SAFEST first under the Graduated filter once it has graduated', () => {
 		const grad = { ...safestBase, graduated: true };
 		const out = pin([b, grad], { chainId: '8453', graduated: 'graduated' });
 		assert.deepEqual(keys(out), keys([grad, b]));
+	});
+
+	it('keeps both $SAFEST cards pinned on All Chains under venue and stage filters', () => {
+		const out = pin([v2], { venue: '1', graduated: 'graduated' }, [safestBase, safestRh]);
+		assert.deepEqual(keys(out), keys([safestBase, safestRh, v2]));
+	});
+
+	it('shows only the selected chain $SAFEST card under venue and stage filters', () => {
+		const out = pin([], { chainId: '4663', venue: '1', graduated: 'graduated' }, [safestBase, safestRh]);
+		assert.deepEqual(keys(out), keys([safestRh]));
+		const base = pin([], { chainId: '8453', graduated: 'graduated' }, [safestBase, safestRh]);
+		assert.deepEqual(keys(base), keys([safestBase]));
+	});
+
+	it('does not pin on Base Sepolia under any venue or stage filter', () => {
+		const sep = row(84532, '0x' + 'e5'.repeat(20));
+		const chains = [...MAINNET, 84532];
+		for (const f of [{ venue: '1' }, { graduated: 'graduated' }, { venue: '0', graduated: 'curve' }]) {
+			const out = pin([sep], { chainId: '84532', ...f }, [safestBase, safestRh], chains);
+			assert.deepEqual(keys(out), keys([sep]));
+		}
 	});
 
 	it('does not pin on Base Sepolia and leaves other rows alone', () => {

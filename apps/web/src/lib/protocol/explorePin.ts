@@ -34,18 +34,12 @@ export function missingPinnedChainIds(rows: readonly LaunchRow[], chainIds: read
 	);
 }
 
-function matchesVenueAndStage(row: LaunchRow, filters: ExploreFilters): boolean {
-	if (filters.venue !== 'all' && row.venue !== Number(filters.venue)) return false;
-	if (filters.graduated === 'graduated') return row.graduated;
-	if (filters.graduated === 'curve') return !row.graduated;
-	return true;
-}
-
 /**
  * Returns the list with one $SAFEST card per pinned chain first (Base before
  * Robinhood Chain), followed by the remaining rows in their existing order.
- * Venue and stage filters apply to the pinned card too, so a filtered view
- * never shows a card that contradicts the chosen filter. Any other $SAFEST
+ * The pinned card stays first under every venue and stage filter, because
+ * $SAFEST is pinned permanently; the neutral label sets it apart. Only the
+ * chain filter decides which pinned cards appear. Any other $SAFEST
  * row is dropped from the body so it is never duplicated.
  */
 export function pinPlatformToken(
@@ -60,7 +54,7 @@ export function pinPlatformToken(
 		const row =
 			rows.find((r) => r.chain_id === id && isPlatformToken(r.token)) ??
 			fetched.find((r) => r.chain_id === id && isPlatformToken(r.token));
-		if (!row || !matchesVenueAndStage(row, filters)) continue;
+		if (!row) continue;
 		pinned.push(row);
 	}
 	const pinnedChains = new Set(chainIds);
