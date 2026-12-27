@@ -1,0 +1,34 @@
+{
+  "arachnidCreate2": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+  "bootstrapper": "0xc5f626037D2Ce544fB9304C29f675f2605138731",
+  "chainConfig": {
+    "openingPerBlockCapBps": 15,
+    "poolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+    "positionManager": "0x58daec3116aae6D93017bAAea7749052E8a04fA7",
+    "v2Factory": "0x0000000000000000000000000000000000000000",
+    "v2Router": "0x0000000000000000000000000000000000000000",
+    "weth": "0x0000000000000000000000000000000000000000"
+  },
+  "chainId": 4663,
+  "contracts": {
+    "adapterDeployer": "0x3Be0837e7f654c240d3D16b812898cAA99ad4E84",
+    "curveDeployer": "0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15",
+    "governanceDeployer": "0xB842D7441063799bCA60B84D19bbdAF031E7EeE2",
+    "safeSuperHook": "0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC",
+    "siblingRegistry": "0x936EF18c1B983689503d39d009CBD50F2b040c8a",
+    "tokenDeployer": "0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a",
+    "tokenFactory": "0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1",
+    "treasuryDeployer": "0xe35e55283005a49A709623C0b1888CDb17642BB2"
+  },
+  "deployedAtBlock": 147374779,
+  "platformTreasury": "0xB789835b1346554b9704BB82a1AeB013FA67AAE7",
+  "salts": {
+    "adapterDeployer": "0x89c511e74d731df2ea8c818347e91fc7b779304ac2fd2a033576f0d4c70f3715",
+    "curveDeployer": "0x4d46256286da7a2d33c6291252cefedcfa9d41c00609bc81127a75c8b8913d92",
+    "governanceDeployer": "0x7361418c55e5faf62f7fd973dccfd8a9ab3e0a463094ea9f30964d061b6a3a21",
+    "safeSuperHook": "0x00000000000000000000000000000000000000000000000000000000000016c2",
+    "tokenDeployer": "0x78876e6946c9643aa713483ceb1ad875f285f8858f08aa590ce5a20f105cb3c2",
+    "tokenFactory": "0xf95b35a6438968cef513edbedd321562f577d0cb811aa8a570399b3b188b2633",
+    "treasuryDeployer": "0x8a36fa26e2a7720909b6a05ecd78ad48c11150fe2b8bf46a578db9c97b90745d"
+  }
+}

@@ -12,6 +12,8 @@ import siblingRegistryJson from '../../../../../packages/contracts/abi/SiblingRe
 import tokenFactoryJson from '../../../../../packages/contracts/abi/TokenFactory.json' with { type: 'json' };
 import uniswapV2AdapterJson from '../../../../../packages/contracts/abi/UniswapV2Adapter.json' with { type: 'json' };
 import uniswapV4AdapterJson from '../../../../../packages/contracts/abi/UniswapV4Adapter.json' with { type: 'json' };
+import baseMainnetManifestJson from '../../../../../packages/contracts/deployments/8453.json' with { type: 'json' };
+import robinhoodManifestJson from '../../../../../packages/contracts/deployments/4663.json' with { type: 'json' };
 import baseSepoliaManifestJson from '../../../../../packages/contracts/deployments/84532.json' with { type: 'json' };
 
 export const ABIS = {
@@ -55,10 +57,14 @@ export interface DeploymentManifest {
 	salts: Record<string, `0x${string}`>;
 }
 
+export const BASE_MAINNET_MANIFEST = baseMainnetManifestJson as DeploymentManifest;
+export const ROBINHOOD_MANIFEST = robinhoodManifestJson as DeploymentManifest;
 export const BASE_SEPOLIA_MANIFEST = baseSepoliaManifestJson as DeploymentManifest;
 
 function loadDeployedManifests(): Record<number, DeploymentManifest> {
 	const manifests: Record<number, DeploymentManifest> = {
+		[BASE_MAINNET_MANIFEST.chainId]: BASE_MAINNET_MANIFEST,
+		[ROBINHOOD_MANIFEST.chainId]: ROBINHOOD_MANIFEST,
 		[BASE_SEPOLIA_MANIFEST.chainId]: BASE_SEPOLIA_MANIFEST
 	};
 	const discovered =

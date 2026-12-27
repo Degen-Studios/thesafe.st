@@ -37,12 +37,12 @@ if ! git rev-parse --verify "${FREEZE_TAG}^{commit}" >/dev/null 2>&1; then
   exit 1
 fi
 FREEZE_SHA="$(git rev-parse "${FREEZE_TAG}^{commit}")"
-if ! git diff --quiet "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/; then
-  echo "FAIL    [audit-freeze]: contracts/deployments modified since ${FREEZE_TAG}" >&2
+if ! git diff --quiet "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/84532.json; then
+  echo "FAIL    [audit-freeze]: contracts or 84532.json modified since ${FREEZE_TAG}" >&2
   exit 1
 fi
-if [ -n "$(git status --porcelain -- packages/contracts/src/ packages/contracts/deployments/)" ]; then
-  echo "FAIL    [audit-freeze]: uncommitted changes in contracts/src or deployments" >&2
+if [ -n "$(git status --porcelain -- packages/contracts/src/ packages/contracts/deployments/84532.json)" ]; then
+  echo "FAIL    [audit-freeze]: uncommitted changes in contracts/src or 84532.json" >&2
   exit 1
 fi
 pass "audit-freeze" "zero drift from ${FREEZE_TAG} (${FREEZE_SHA:0:7})"

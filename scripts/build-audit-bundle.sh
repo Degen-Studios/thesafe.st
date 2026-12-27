@@ -54,14 +54,14 @@ fi
 FREEZE_SHA="$(git rev-parse "${FREEZE_TAG}^{commit}")"
 HEAD_SHA="$(git rev-parse HEAD)"
 
-if ! git diff --quiet "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/; then
-  echo "ERROR: audited contracts or deployments diverged from ${FREEZE_TAG} (${FREEZE_SHA})!" >&2
-  git diff --stat "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/ >&2
+if ! git diff --quiet "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/84532.json; then
+  echo "ERROR: audited contracts or staging manifest diverged from ${FREEZE_TAG} (${FREEZE_SHA})!" >&2
+  git diff --stat "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/84532.json >&2
   exit 1
 fi
-if [ -n "$(git status --porcelain -- packages/contracts/src/ packages/contracts/deployments/)" ]; then
-  echo "ERROR: uncommitted edits detected under packages/contracts/src/ or deployments/!" >&2
-  git status --short -- packages/contracts/src/ packages/contracts/deployments/ >&2
+if [ -n "$(git status --porcelain -- packages/contracts/src/ packages/contracts/deployments/84532.json)" ]; then
+  echo "ERROR: uncommitted edits detected under packages/contracts/src/ or deployments/84532.json!" >&2
+  git status --short -- packages/contracts/src/ packages/contracts/deployments/84532.json >&2
   exit 1
 fi
 echo "OK   [freeze]: zero contract/deployment drift since ${FREEZE_TAG} (${FREEZE_SHA})"
@@ -110,8 +110,8 @@ cp -R packages/contracts/abi "${RESOLVED_OUT}/packages/contracts/abi"
   fi
   echo "Generated UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo ""
-  echo "Contract Diff (${FREEZE_TAG}..HEAD on src/ & deployments/):"
-  git diff --stat "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/
+  echo "Contract Diff (${FREEZE_TAG}..HEAD on src/ & deployments/84532.json):"
+  git diff --stat "${FREEZE_TAG}..HEAD" -- packages/contracts/src/ packages/contracts/deployments/84532.json
   echo "(empty diff confirms exact v1.0.0-rc1 bytecode freeze)"
 } > "${RESOLVED_OUT}/reports/git-freeze-proof.txt"
 

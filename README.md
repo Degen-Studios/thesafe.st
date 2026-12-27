@@ -6,7 +6,7 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 
 ## Repository Layout
 
-- [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
+- [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/{8453,4663,84532}.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
 - [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and `v1.0.0-rc1` freeze handoff ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), security researcher outreach kit ([docs/AUDIT_OUTREACH_TEMPLATE.md](docs/AUDIT_OUTREACH_TEMPLATE.md)), Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)), Genesis Community Token governance charter ([docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), external scanner and wallet verifier guide ([docs/SCANNER_INTEGRATION.md](docs/SCANNER_INTEGRATION.md)), Solana SVM architecture blueprint ([docs/SOLANA_ARCHITECTURE.md](docs/SOLANA_ARCHITECTURE.md)), and Creator Social Attestation spec ([docs/SOCIAL_ATTESTATION_SPEC.md](docs/SOCIAL_ATTESTATION_SPEC.md)).
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
@@ -21,17 +21,33 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 - [scripts/rehearse-genesis-fork.sh](scripts/rehearse-genesis-fork.sh) : Strictly local, zero-gas Base Mainnet (`8453`) fork rehearsal verifying canonical Safe v1.4.1 deployment, 8-singleton Arachnid CREATE2 deployment against live Base Uniswap V4, Genesis Token #1 (`TheSafest` / `$SAFEST`) launch, and direct ETH fee routing to the Safe multisig.
 - [scripts/verify-mainnet-deployment.sh](scripts/verify-mainnet-deployment.sh) : Automated post-deploy verification script running all 5 on-chain `cast call` singleton assertions, Base (`8453`) / Robinhood (`4663`) CREATE2 manifest parity checks, and optional BaseScan v2 / Blockscout + Sourcify source verification.
 
-## Live Public Staging Environment
+## Live Production Open Beta & Staging Environments
 
-- **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (and [https://www.thesafe.st](https://www.thesafe.st))
-- **Launch Wizard (`v1.0.0-rc1` Open Beta, Base Sepolia staging):** [https://thesafe.st/launch](https://thesafe.st/launch)
+- **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (and [https://www.thesafe.st](https://www.thesafe.st), defaulting to Base Mainnet `8453` with Robinhood Chain `4663` and Base Sepolia `84532` selectable)
+- **Launch Wizard (`v1.0.0-rc1` Open Beta, External Audit Pending):** [https://thesafe.st/launch](https://thesafe.st/launch)
 - **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...` and OpenAPI 3.1 spec at `https://api.thesafe.st/api/v1/verify/openapi.json`)
 - **Standalone Protocol Whitepaper, Genesis Charter & Open Security Review:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered from [docs/WHITEPAPER.md](docs/WHITEPAPER.md)), [https://thesafe.st/genesis](https://thesafe.st/genesis) (rendered from [docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), and [https://thesafe.st/audit](https://thesafe.st/audit) (rendered from [docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md) with a privacy-scrubbed public `v1.0.0-rc1` review bundle download and SHA-256 checksum)
 - **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st` and `www.thesafe.st`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
-- **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
+- **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping the production footprint to a single 256MB Fly Machine with zero external Redis cost.
 
-## Live Verified Deployment: Base Sepolia (`84532`, `v1.0.0-rc1` Self-Audited Staging)
+## Live Mainnet Deployments: Base (`8453`) & Robinhood Chain (`4663`, `v1.0.0-rc1` Open Beta)
+
+All 8 frozen `v1.0.0-rc1` protocol singletons are deployed live with byte-for-byte identical Arachnid CREATE2 addresses on **Base Mainnet (`8453`, block `75708375`)** and **Robinhood Chain (`4663`, block `147374779`)**, bound to the canonical 2-of-3 Safe v1.4.1 `PLATFORM_TREASURY` (`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`; see [packages/contracts/deployments/8453.json](packages/contracts/deployments/8453.json) and [packages/contracts/deployments/4663.json](packages/contracts/deployments/4663.json)):
+
+| Contract | Mainnet Address (`8453` == `4663`) | BaseScan (`8453`) | Blockscout (`4663`) |
+| --- | --- | --- | --- |
+| `TokenFactory` (Zero-Admin) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | [BaseScan](https://basescan.org/address/0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1#code) |
+| `SiblingRegistry` (Append-Only) | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | [BaseScan](https://basescan.org/address/0x936EF18c1B983689503d39d009CBD50F2b040c8a#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0x936EF18c1B983689503d39d009CBD50F2b040c8a#code) |
+| `SafeSuperHook` (`0x30CC`) | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` | [BaseScan](https://basescan.org/address/0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC#code) |
+| `TokenDeployer` | `0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a` | [BaseScan](https://basescan.org/address/0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0x1d205ca51222E8dF19e862A1B40d5410cEf43e3a#code) |
+| `CurveDeployer` | `0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15` | [BaseScan](https://basescan.org/address/0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xC28c8cA5b413CC9FDFa86E5C7f5857E94E71aA15#code) |
+| `AdapterDeployer` | `0x3Be0837e7f654c240d3D16b812898cAA99ad4E84` | [BaseScan](https://basescan.org/address/0x3Be0837e7f654c240d3D16b812898cAA99ad4E84#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0x3Be0837e7f654c240d3D16b812898cAA99ad4E84#code) |
+| `TreasuryDeployer` | `0xe35e55283005a49A709623C0b1888CDb17642BB2` | [BaseScan](https://basescan.org/address/0xe35e55283005a49A709623C0b1888CDb17642BB2#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xe35e55283005a49A709623C0b1888CDb17642BB2#code) |
+| `GovernanceDeployer` | `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2` | [BaseScan](https://basescan.org/address/0xB842D7441063799bCA60B84D19bbdAF031E7EeE2#code) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xB842D7441063799bCA60B84D19bbdAF031E7EeE2#code) |
+| `PLATFORM_TREASURY` (Safe v1.4.1, 2-of-3) | `0xB789835b1346554b9704BB82a1AeB013FA67AAE7` | [BaseScan](https://basescan.org/address/0xB789835b1346554b9704BB82a1AeB013FA67AAE7) | [Blockscout](https://robinhoodchain.blockscout.com/address/0xB789835b1346554b9704BB82a1AeB013FA67AAE7) |
+
+## Live Verified Staging Deployment: Base Sepolia (`84532`, `v1.0.0-rc1`)
 
 All 8 frozen `v1.0.0-rc1` protocol singleton contracts are deployed at block `76494946` and verified (`Pass - Verified`) on both **BaseScan** and **Sourcify** (see [packages/contracts/deployments/84532.json](packages/contracts/deployments/84532.json)). The 5 stateless suite deployers share exact Arachnid CREATE2 addresses with Base Mainnet (`8453`) and Robinhood Chain (`4663`):
 

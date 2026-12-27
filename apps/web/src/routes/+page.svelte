@@ -14,7 +14,7 @@
 		type LaunchRow,
 		type StreamEvent
 	} from '#lib/api.ts';
-	import { BASE_SEPOLIA_MANIFEST, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
+	import { BASE_MAINNET_MANIFEST, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import {
 		DEFAULT_CHAIN_ID,
 		explorerAddressUrl,
@@ -47,7 +47,7 @@
 	let activeManifest = $derived(
 		DEPLOYED_MANIFESTS[wallet.selectedChainId] ??
 			DEPLOYED_MANIFESTS[DEFAULT_CHAIN_ID] ??
-			BASE_SEPOLIA_MANIFEST
+			BASE_MAINNET_MANIFEST
 	);
 	let activeChain = $derived(getChainById(activeManifest.chainId));
 	let activeChainSummary = $derived(
@@ -329,9 +329,9 @@
 				onchange={() => void loadFilteredLaunches()}
 			>
 				<option value="all">All Chains</option>
-				<option value="84532">Base Sepolia (84532)</option>
 				<option value="8453">Base (8453)</option>
 				<option value="4663">Robinhood Chain (4663)</option>
+				<option value="84532">Base Sepolia (84532)</option>
 			</select>
 
 			<select

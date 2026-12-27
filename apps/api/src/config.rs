@@ -261,6 +261,33 @@ mod tests {
     }
 
     #[test]
+    fn loads_checked_in_mainnet_manifests_with_create2_parity() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/contracts/deployments");
+        let base = ChainManifest::load(&dir.join("8453.json")).expect("8453.json parses");
+        let rh = ChainManifest::load(&dir.join("4663.json")).expect("4663.json parses");
+
+        assert_eq!(base.chain_id, 8453);
+        assert_eq!(rh.chain_id, 4663);
+        assert_eq!(base.chain_config.opening_per_block_cap_bps, 50);
+        assert_eq!(rh.chain_config.opening_per_block_cap_bps, 15);
+        assert_eq!(rh.deployed_at_block, 147_374_779);
+        assert_eq!(base.contracts, rh.contracts);
+        assert_eq!(base.salts, rh.salts);
+        assert_eq!(
+            base.contract("tokenFactory"),
+            Some("0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1")
+        );
+        assert_eq!(
+            base.contract("siblingRegistry"),
+            Some("0x936EF18c1B983689503d39d009CBD50F2b040c8a")
+        );
+        assert_eq!(
+            base.contract("safeSuperHook"),
+            Some("0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC")
+        );
+    }
+
+    #[test]
     fn manifest_rejects_bad_json() {
         let err = serde_json::from_str::<ChainManifest>("{\"chainId\": 84532}")
             .expect_err("missing fields should fail");

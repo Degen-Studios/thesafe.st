@@ -25,16 +25,16 @@
 	const CHAIN_OPTIONS = [
 		{ value: 'all', label: 'All Configured Chains (Cross-Chain)' },
 		{
-			value: '84532',
-			label: `Base Sepolia (84532) (${DEPLOYED_MANIFESTS[84532] ? 'Live Staging' : 'Pre-Launch'})`
-		},
-		{
 			value: '8453',
 			label: `Base Mainnet (8453) (${DEPLOYED_MANIFESTS[8453] ? 'Live' : 'Pre-Launch'})`
 		},
 		{
 			value: '4663',
 			label: `Robinhood Chain (4663) (${DEPLOYED_MANIFESTS[4663] ? 'Live' : 'Pre-Launch'})`
+		},
+		{
+			value: '84532',
+			label: `Base Sepolia (84532) (${DEPLOYED_MANIFESTS[84532] ? 'Live Staging' : 'Pre-Launch'})`
 		}
 	] as const;
 
