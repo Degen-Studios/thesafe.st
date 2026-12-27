@@ -1,25 +1,64 @@
 <!-- apps/web/src/lib/components/Navbar.svelte -->
 <script lang="ts">
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 
 	import { getChainById, SELECTABLE_CHAINS, shortenAddress } from '#lib/protocol/chains.ts';
+	import { chainName } from '#lib/protocol/chainNames.ts';
+	import {
+		buildChainSwitchUrl,
+		chainIdFromUrl,
+		readLastChainId,
+		writeLastChainId,
+	} from '#lib/protocol/chainRouting.ts';
+	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let currentPath = $derived(page.url.pathname);
-	let activeChain = $derived(getChainById(wallet.selectedChainId));
+	// The chain the user is viewing: URL wins, otherwise the wallet's selected chain.
+	let viewedChainId = $derived(
+		chainIdFromUrl(page.url.pathname, page.url.search) ?? wallet.selectedChainId
+	);
+	let activeChain = $derived(getChainById(viewedChainId));
 	let showWalletMenu = $state(false);
 
 	onMount(() => {
 		void wallet.reconnectSilently();
+		const selectableIds = SELECTABLE_CHAINS.map((chain) => chain.id);
+		const fromUrl = chainIdFromUrl(page.url.pathname, page.url.search);
+		if (fromUrl !== null && selectableIds.includes(fromUrl)) {
+			wallet.selectedChainId = fromUrl;
+			writeLastChainId(fromUrl);
+		} else {
+			const restored = readLastChainId(selectableIds);
+			if (restored !== null && restored !== wallet.selectedChainId) {
+				wallet.selectedChainId = restored;
+			}
+		}
+	});
+
+	// Keep the selected chain in sync when the URL changes (back/forward, link clicks).
+	$effect(() => {
+		const urlChainId = chainIdFromUrl(page.url.pathname, page.url.search);
+		const selectableIds = SELECTABLE_CHAINS.map((chain) => chain.id);
+		if (urlChainId !== null && selectableIds.includes(urlChainId)) {
+			if (wallet.selectedChainId !== urlChainId) {
+				wallet.selectedChainId = urlChainId;
+			}
+			writeLastChainId(urlChainId);
+		}
 	});
 
 	function handleChainSelect(event: Event) {
 		const target = event.currentTarget as HTMLSelectElement;
 		const id = Number.parseInt(target.value, 10);
+		writeLastChainId(id);
 		wallet.selectedChainId = id;
-		if (wallet.isConnected && wallet.chainId !== id) {
-			void wallet.switchChain(id);
+		const next = buildChainSwitchUrl(page.url.pathname, page.url.search, id);
+		const current = `${page.url.pathname}${page.url.search}`;
+		if (next !== current) {
+			void goto(next);
 		}
 	}
 </script>
@@ -81,15 +120,21 @@
 		</div>
 
 		<div class="flex flex-wrap items-center gap-2.5">
+			<img
+				src={chainIconDataUri(viewedChainId)}
+				alt=""
+				class="h-4 w-4 rounded-full"
+				title={chainName(activeChain.id)}
+			/>
 			<select
 				aria-label="Select EVM network"
 				class="select select-sm w-auto border-base-300 bg-base-200 font-mono text-xs"
-				value={wallet.selectedChainId}
+				value={viewedChainId}
 				onchange={handleChainSelect}
 			>
 				{#each SELECTABLE_CHAINS as chain}
-					<option value={chain.id}>
-						{chain.name} ({chain.id})
+					<option value={chain.id} title={chain.name}>
+						{chain.name}
 					</option>
 				{/each}
 			</select>
@@ -98,7 +143,7 @@
 				{#if wallet.wrongNetwork}
 					<button
 						class="btn btn-warning btn-sm font-mono text-xs"
-						onclick={() => wallet.switchChain(wallet.selectedChainId)}
+						onclick={() => wallet.switchChain(viewedChainId)}
 					>
 						Switch to {activeChain.name}
 					</button>

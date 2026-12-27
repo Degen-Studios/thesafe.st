@@ -1,6 +1,6 @@
 <!-- apps/web/src/lib/components/TradePanel.svelte -->
 <script lang="ts">
-	import { parseEther, type Address, type Hex } from 'viem';
+	import { formatEther, parseEther, type Address, type Hex } from 'viem';
 
 	import type {
 		LaunchRow,
@@ -9,6 +9,8 @@
 		WalletPositionResponse
 	} from '#lib/api.ts';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
+	import { computeMaxBuy, ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
+	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		estimateCurveBuy,
 		estimateCurveSell,
@@ -50,11 +52,25 @@
 	// Default stays under the opening-phase cap so fresh Micro launches do not trip
 	// the first-15-minute 0.25% max single buy limit.
 	let amountInput = $state('0.002');
+	// Buy-side input mode: spend a fixed ETH amount, or request a token amount.
+	let buyMode = $state<'eth' | 'token'>('eth');
+	let tokenAmountInput = $state('');
 	let slippageBps = $state(100);
 	let submitting = $state(false);
 	let txHash = $state<Hex | null>(null);
 	let errorMsg = $state<string | null>(null);
 	let nowSec = $state(Math.floor(Date.now() / 1000));
+
+	// Max-buy state, filled live from chain reads when the user clicks Max.
+	let maxLoading = $state(false);
+	let maxResult = $state<MaxBuyResult | null>(null);
+	let maxHints = $state<string[]>([]);
+	// Non-blocking hint when a token-mode request exceeds the wallet cap room.
+	let capHint = $state<string | null>(null);
+	let capHintCounter = 0;
+
+	// True when the connected wallet sits on a different chain than the viewed one.
+	let walletMismatch = $derived(wallet.isConnected && wallet.chainId !== chainId);
 
 	$effect(() => {
 		const timer = setInterval(() => {
@@ -79,19 +95,36 @@
 	);
 	let isGraduated = $derived(live?.graduated ?? launch.graduated);
 
-	let parsedWei = $derived.by(() => {
+	let vEth = $derived(parseBigIntSafe(live?.virtualEthReserve));
+	let vTok = $derived(parseBigIntSafe(live?.virtualTokenReserve));
+
+	function parseInputWei(raw: string): bigint {
 		try {
-			const trimmed = amountInput.trim();
+			const trimmed = raw.trim();
 			if (!trimmed) return 0n;
 			return parseEther(trimmed);
 		} catch {
 			return 0n;
 		}
+	}
+
+	let amountWei = $derived(parseInputWei(amountInput));
+	let tokenAmountWei = $derived(parseInputWei(tokenAmountInput));
+
+	// In token mode the ETH spend is the gross cost of buying the requested net
+	// tokens; in ETH mode (and for sells) the parsed input is the amount itself.
+	let ethCostWei = $derived.by(() => {
+		if (side !== 'buy' || buyMode !== 'token' || tokenAmountWei <= 0n) return 0n;
+		if (vEth <= 0n || vTok <= 0n) return 0n;
+		return ethInForNetTokens(tokenAmountWei, vEth, vTok, launch.buy_creator_fee_bps);
 	});
 
+	// Buys use the ETH spend (ethCost in token mode); sells use the token input.
+	let parsedWei = $derived(
+		side === 'buy' ? (buyMode === 'token' ? ethCostWei : amountWei) : amountWei
+	);
+
 	let quote = $derived.by(() => {
-		const vEth = parseBigIntSafe(live?.virtualEthReserve);
-		const vTok = parseBigIntSafe(live?.virtualTokenReserve);
 		if (parsedWei <= 0n || vEth <= 0n || vTok <= 0n) return null;
 		return side === 'buy'
 			? estimateCurveBuy(parsedWei, vEth, vTok, launch.buy_creator_fee_bps)
@@ -127,6 +160,201 @@
 			nowSec - launch.deployed_timestamp < 15 * 60
 	);
 
+	// Non-blocking cap hint: warn (never block) when a token-mode request asks for
+	// more tokens than the wallet's remaining phase allowance.
+	$effect(() => {
+		const req = ++capHintCounter;
+		if (
+			side !== 'buy' ||
+			buyMode !== 'token' ||
+			tokenAmountWei <= 0n ||
+			!wallet.isConnected ||
+			!wallet.address
+		) {
+			capHint = null;
+			return;
+		}
+		const timer = setTimeout(() => {
+			void (async () => {
+				try {
+					const client = getPublicClient(chainId);
+					const tokenAddr = launch.token as Address;
+					const [totalSupply, balance] = (await Promise.all([
+						client.readContract({
+							address: tokenAddr,
+							abi: ABIS.safeSuperToken,
+							functionName: 'totalSupply'
+						}),
+						client.readContract({
+							address: tokenAddr,
+							abi: ABIS.safeSuperToken,
+							functionName: 'balanceOf',
+							args: [wallet.address as Address]
+						})
+					])) as [bigint, bigint];
+					if (req !== capHintCounter) return;
+					const capBps = openingPhaseActive
+						? PROTOCOL_CONSTANTS.openingMaxWalletBps
+						: 100;
+					const walletCapTokens = (totalSupply * BigInt(capBps)) / 10_000n;
+					const room = balance >= walletCapTokens ? 0n : walletCapTokens - balance;
+					capHint =
+						tokenAmountWei > room
+							? `Requested amount exceeds your remaining wallet allowance (~${formatToken(room)} ${launch.symbol} left). The buy would fail on-chain and cost only gas.`
+							: null;
+				} catch {
+					if (req === capHintCounter) capHint = null;
+				}
+			})();
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+
+	let maxDisabled = $derived(
+		maxLoading || !wallet.isConnected || maxResult?.atCap === true || maxResult?.ethIn === 0n
+	);
+	let maxDisabledReason = $derived.by(() => {
+		if (!wallet.isConnected) return 'Connect a wallet to use Max.';
+		if (maxResult?.atCap) return 'You already hold the maximum allowed for this phase.';
+		if (maxResult && maxResult.ethIn === 0n) {
+			return maxResult.hints[0] ?? 'No buy is possible within the current caps right now.';
+		}
+		return null;
+	});
+
+	async function applyMaxBuy() {
+		if (maxDisabled || !wallet.address) return;
+		maxLoading = true;
+		errorMsg = null;
+		try {
+			const client = getPublicClient(chainId);
+			const tokenAddr = launch.token as Address;
+			const curveAddr = launch.curve as Address;
+			const account = wallet.address as Address;
+			const manifest = DEPLOYED_MANIFESTS[chainId];
+
+			const curBlock = (await client.readContract({
+				address: tokenAddr,
+				abi: ABIS.safeSuperToken,
+				functionName: 'currentBlock'
+			})) as bigint;
+			const [
+				totalSupply,
+				balance,
+				launchTs,
+				perBlockBps,
+				lastBuy,
+				blockVol,
+				vEthOnChain,
+				vTokOnChain,
+				ethRaisedOnChain,
+				gradTargetOnChain
+			] = (await Promise.all([
+				client.readContract({
+					address: tokenAddr,
+					abi: ABIS.safeSuperToken,
+					functionName: 'totalSupply'
+				}),
+				client.readContract({
+					address: tokenAddr,
+					abi: ABIS.safeSuperToken,
+					functionName: 'balanceOf',
+					args: [account]
+				}),
+				client.readContract({
+					address: tokenAddr,
+					abi: ABIS.safeSuperToken,
+					functionName: 'launchTimestamp'
+				}),
+				client.readContract({
+					address: tokenAddr,
+					abi: ABIS.safeSuperToken,
+					functionName: 'openingPerBlockCapBps'
+				}),
+				client.readContract({
+					address: tokenAddr,
+					abi: ABIS.safeSuperToken,
+					functionName: 'lastBuyBlock',
+					args: [account]
+				}),
+				client.readContract({
+					address: tokenAddr,
+					abi: ABIS.safeSuperToken,
+					functionName: 'blockBuyVolume',
+					args: [curBlock as bigint]
+				}),
+				client.readContract({
+					address: curveAddr,
+					abi: ABIS.bondingCurve,
+					functionName: 'virtualEthReserve'
+				}),
+				client.readContract({
+					address: curveAddr,
+					abi: ABIS.bondingCurve,
+					functionName: 'virtualTokenReserve'
+				}),
+				client.readContract({
+					address: curveAddr,
+					abi: ABIS.bondingCurve,
+					functionName: 'ethRaised'
+				}),
+				client.readContract({
+					address: curveAddr,
+					abi: ABIS.bondingCurve,
+					functionName: 'graduationTarget'
+				})
+			])) as [
+				bigint,
+				bigint,
+				bigint,
+				bigint,
+				bigint,
+				bigint,
+				bigint,
+				bigint,
+				bigint,
+				bigint
+			];
+
+			const ts = Number(launchTs);
+			const now = Math.floor(Date.now() / 1000);
+			const inOpening = !isGraduated && ts > 0 && now >= ts && now - ts < 15 * 60;
+
+			const result = computeMaxBuy({
+				virtualEth: vEthOnChain > 0n ? vEthOnChain : vEth,
+				virtualToken: vTokOnChain > 0n ? vTokOnChain : vTok,
+				creatorFeeBps: launch.buy_creator_fee_bps,
+				walletBalance: balance,
+				totalSupply,
+				inOpeningPhase: inOpening,
+				openingPerBlockCapBps:
+					perBlockBps > 0n
+						? Number(perBlockBps)
+						: (manifest?.chainConfig.openingPerBlockCapBps ?? 0),
+				blockBuyVolumeThisBlock: blockVol,
+				walletBoughtThisBlock: lastBuy > 0n && lastBuy >= curBlock,
+				ethRaised: ethRaisedOnChain,
+				graduationTarget: gradTargetOnChain,
+				marginBps: inOpening ? 50 : 100
+			});
+
+			maxResult = result;
+			maxHints = result.hints;
+			if (result.ethIn > 0n && !result.atCap) {
+				// Fill the input only; the user still confirms the trade.
+				if (buyMode === 'token') {
+					tokenAmountInput = formatEther(result.tokensOut);
+				} else {
+					amountInput = formatEther(result.ethIn);
+				}
+			}
+		} catch {
+			errorMsg = 'Could not read live caps right now. Try again.';
+		} finally {
+			maxLoading = false;
+		}
+	}
+
 	async function submitTrade() {
 		errorMsg = null;
 		txHash = null;
@@ -139,8 +367,9 @@
 			errorMsg = 'Connect a wallet to execute bonding curve trades.';
 			return;
 		}
-		if (wallet.chainId !== chainId) {
-			await wallet.switchChain(chainId);
+		if (walletMismatch) {
+			errorMsg = `Switch your wallet to ${chainName(chainId)} before trading this token.`;
+			return;
 		}
 		if (parsedWei <= 0n) {
 			errorMsg = 'Enter a valid positive amount.';
@@ -176,6 +405,11 @@
 					value: parsedWei,
 					account: wallet.address
 				});
+				// Re-check right before signing: the wallet chain can change mid-flow.
+				if (wallet.chainId !== chainId) {
+					errorMsg = `Wallet is on ${chainName(wallet.chainId)}, not ${chainName(chainId)}. Switch networks and try again.`;
+					return;
+				}
 				const hash = await walletClient.writeContract(request);
 				txHash = hash;
 				await publicClient.waitForTransactionReceipt({ hash });
@@ -194,6 +428,10 @@
 						args: [curveAddr, parsedWei],
 						account: wallet.address
 					});
+					if (wallet.chainId !== chainId) {
+						errorMsg = `Wallet is on ${chainName(wallet.chainId)}, not ${chainName(chainId)}. Switch networks and try again.`;
+						return;
+					}
 					const approveHash = await walletClient.writeContract(approveSim.request);
 					await publicClient.waitForTransactionReceipt({ hash: approveHash });
 				}
@@ -205,6 +443,11 @@
 					args: [parsedWei, minOutWei],
 					account: wallet.address
 				});
+				// Re-check right before signing: the wallet chain can change mid-flow.
+				if (wallet.chainId !== chainId) {
+					errorMsg = `Wallet is on ${chainName(wallet.chainId)}, not ${chainName(chainId)}. Switch networks and try again.`;
+					return;
+				}
 				const hash = await walletClient.writeContract(request);
 				txHash = hash;
 				await publicClient.waitForTransactionReceipt({ hash });
@@ -307,6 +550,9 @@
 				onclick={() => {
 					side = 'buy';
 					amountInput = '0.002';
+					tokenAmountInput = '';
+					maxResult = null;
+					maxHints = [];
 					errorMsg = null;
 				}}
 			>
@@ -317,6 +563,9 @@
 				onclick={() => {
 					side = 'sell';
 					amountInput = '1000';
+					tokenAmountInput = '';
+					maxResult = null;
+					maxHints = [];
 					errorMsg = null;
 				}}
 			>
@@ -334,23 +583,101 @@
 				</div>
 			{/if}
 
+			{#if side === 'buy'}
+				<div class="grid grid-cols-2 gap-2">
+					<button
+						type="button"
+						class="btn btn-xs {buyMode === 'eth' ? 'btn-neutral' : 'btn-ghost border border-base-300'}"
+						onclick={() => {
+							buyMode = 'eth';
+							maxResult = null;
+							maxHints = [];
+						}}
+					>
+						Spend ETH
+					</button>
+					<button
+						type="button"
+						class="btn btn-xs {buyMode === 'token' ? 'btn-neutral' : 'btn-ghost border border-base-300'}"
+						onclick={() => {
+							buyMode = 'token';
+							maxResult = null;
+							maxHints = [];
+						}}
+					>
+						Receive tokens
+					</button>
+				</div>
+			{/if}
+
 			<label class="block">
 				<span class="mb-1 flex justify-between text-xs text-base-content/75">
-					<span>{side === 'buy' ? 'Spend (ETH)' : `Sell (${launch.symbol})`}</span>
+					<span>
+						{side === 'sell'
+							? `Sell (${launch.symbol})`
+							: buyMode === 'token'
+								? `Receive (${launch.symbol})`
+								: 'Spend (ETH)'}
+					</span>
 					{#if side === 'sell'}
 						<span class="font-mono text-primary">
 							Sellable now: {formatToken(effectiveSellableBalance)}
 						</span>
 					{/if}
 				</span>
-				<input
-					type="text"
-					inputmode="decimal"
-					class="input input-bordered w-full bg-base-100 font-mono text-sm"
-					bind:value={amountInput}
-					placeholder={side === 'buy' ? '0.002' : '1000'}
-				/>
+				<div class="flex gap-2">
+					{#if side === 'buy' && buyMode === 'token'}
+						<input
+							type="text"
+							inputmode="decimal"
+							class="input input-bordered w-full bg-base-100 font-mono text-sm"
+							bind:value={tokenAmountInput}
+							placeholder="0"
+						/>
+					{:else}
+						<input
+							type="text"
+							inputmode="decimal"
+							class="input input-bordered w-full bg-base-100 font-mono text-sm"
+							bind:value={amountInput}
+							placeholder={side === 'sell' ? '1000' : '0.002'}
+						/>
+					{/if}
+					{#if side === 'buy'}
+						<button
+							type="button"
+							class="btn btn-sm shrink-0 border border-base-300 font-mono text-xs"
+							disabled={maxDisabled}
+							title={maxDisabledReason ?? undefined}
+							onclick={() => void applyMaxBuy()}
+						>
+							{maxLoading ? 'Reading...' : `Max (${openingPhaseActive ? '0.5' : '1'}%)`}
+						</button>
+					{/if}
+				</div>
 			</label>
+
+			{#if maxDisabledReason}
+				<p class="text-xs text-base-content/60">{maxDisabledReason}</p>
+			{/if}
+
+			{#if maxHints.length > 0}
+				<ul class="space-y-0.5 text-xs text-base-content/65">
+					{#each maxHints as hint (hint)}
+						<li>{hint}</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if side === 'buy' && buyMode === 'token' && ethCostWei > 0n}
+				<p class="font-mono text-xs text-base-content/75">
+					Estimated cost: {formatEth(ethCostWei, 6)} ETH
+				</p>
+			{/if}
+
+			{#if capHint}
+				<p class="text-xs text-warning">{capHint}</p>
+			{/if}
 
 			<div class="flex items-center justify-between text-xs">
 				<span class="text-base-content/70">Slippage Guard (`minOut &gt; 0`)</span>
@@ -392,19 +719,28 @@
 				</p>
 			{/if}
 
-			<button
-				class="btn w-full {side === 'buy' ? 'btn-primary' : 'btn-error'}"
-				disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap)}
-				onclick={submitTrade}
-			>
-				{#if submitting}
-					Confirming in Wallet...
-				{:else if side === 'buy'}
-					Buy {launch.symbol} on Curve
-				{:else}
-					Approve & Sell {launch.symbol}
-				{/if}
-			</button>
+			{#if walletMismatch}
+				<button
+					class="btn btn-warning w-full"
+					onclick={() => void wallet.switchChain(chainId)}
+				>
+					Switch wallet to {chainName(chainId)}
+				</button>
+			{:else}
+				<button
+					class="btn w-full {side === 'buy' ? 'btn-primary' : 'btn-error'}"
+					disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap)}
+					onclick={submitTrade}
+				>
+					{#if submitting}
+						Confirming in Wallet...
+					{:else if side === 'buy'}
+						Buy {launch.symbol} on Curve
+					{:else}
+						Approve & Sell {launch.symbol}
+					{/if}
+				</button>
+			{/if}
 
 			{#if errorMsg}
 				<div class="rounded-lg border border-error/40 bg-error/10 p-2.5 text-xs text-error">

@@ -54,7 +54,7 @@
 	);
 	let deployedChainsSummary = $derived(
 		Object.values(DEPLOYED_MANIFESTS)
-			.map((m) => `${getChainById(m.chainId).name} (${m.chainId})`)
+			.map((m) => getChainById(m.chainId).name)
 			.join(', ')
 	);
 	let explorerName = $derived(chainId === 4663 ? 'Blockscout' : 'BaseScan');
@@ -150,7 +150,7 @@
 		deployedToken = null;
 
 		if (!manifest) {
-			errorMsg = `TokenFactory is not deployed on ${activeChain.name} (${chainId}) yet. Switch to a deployed network (${deployedChainsSummary}).`;
+			errorMsg = `TokenFactory is not deployed on ${activeChain.name} yet. Switch to a deployed network (${deployedChainsSummary}).`;
 			return;
 		}
 		if (!wallet.isConnected || !wallet.address) {
@@ -283,7 +283,7 @@
 
 {#if !manifest}
 	<div class="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning">
-		No v1 TokenFactory manifest is active for {activeChain.name} ({chainId}) yet. Switch your
+		No v1 TokenFactory manifest is active for {activeChain.name} yet. Switch your
 		network selector to <strong>{deployedChainsSummary}</strong> to deploy live.
 	</div>
 {/if}

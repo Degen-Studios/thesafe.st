@@ -93,7 +93,7 @@
 					{/if}
 				{:else}
 					<span class="badge badge-warning badge-outline badge-xs font-mono">
-						{activeChain.name} ({activeChainId}): Pre-Launch (v1 Open Beta Pending)
+						{activeChain.name}: Pre-Launch (v1 Open Beta Pending)
 					</span>
 				{/if}
 			</div>

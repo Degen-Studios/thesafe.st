@@ -25,6 +25,8 @@
 	import SafetyChecklist from '#lib/components/SafetyChecklist.svelte';
 	import TradePanel from '#lib/components/TradePanel.svelte';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
+	import { chainName } from '#lib/protocol/chainNames.ts';
+	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
 	import {
 		DEFAULT_CHAIN_ID,
 		explorerAddressUrl,
@@ -36,6 +38,11 @@
 		shortenAddress,
 		venueLabel
 	} from '#lib/protocol/chains.ts';
+	import {
+		checkTokenPresence,
+		findOfficialChains,
+		type PresenceState
+	} from '#lib/protocol/tokenPresence.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let chainId = $derived(
@@ -50,6 +57,10 @@
 	let govEvents = $state<ProtocolEventRow[]>([]);
 	let creatorUpdates = $state<CreatorUpdateView[]>([]);
 	let walletPos = $state<WalletPositionResponse | null>(null);
+
+	let presence = $state<PresenceState | 'checking'>('checking');
+	let officialChains = $state<number[]>([]);
+	let loadCounter = 0;
 
 	let loading = $state(true);
 	let loadingPos = $state(false);
@@ -182,6 +193,16 @@
 	}
 
 	async function loadAll() {
+		// Race guard: only the most recent invocation may commit its results.
+		const req = ++loadCounter;
+		detail = null;
+		trades = [];
+		liquidityEvents = [];
+		boostEvents = [];
+		govEvents = [];
+		creatorUpdates = [];
+		presence = 'checking';
+		officialChains = [];
 		if (!isAddress(tokenParam)) {
 			errorMsg = 'Invalid token address in URL.';
 			loading = false;
@@ -189,6 +210,9 @@
 		}
 		loading = true;
 		errorMsg = null;
+
+		let apiConfirmedOfficial = false;
+		let apiReturnedDetail = false;
 
 		try {
 			const [d, t, liq, bst, gov, upd] = await Promise.all([
@@ -199,29 +223,64 @@
 				getLaunchEvents(chainId, tokenParam, 'governance'),
 				getCreatorUpdates(chainId, tokenParam).catch(() => [])
 			]);
+			if (req !== loadCounter) return;
+			apiReturnedDetail = true;
 			detail = d;
 			trades = t;
 			liquidityEvents = liq;
 			boostEvents = bst;
 			govEvents = gov;
 			creatorUpdates = upd;
+			// The indexer already confirms official registration: no RPC needed.
+			apiConfirmedOfficial = d.safety?.registeredInSiblingRegistry === true;
 		} catch (apiErr) {
+			if (req !== loadCounter) return;
 			try {
 				const onChain = await fallbackLoadOnChain(chainId, tokenParam as Address);
+				if (req !== loadCounter) return;
 				if (onChain) {
+					apiReturnedDetail = true;
+					apiConfirmedOfficial = true;
 					detail = onChain;
 				} else {
 					errorMsg =
 						apiErr instanceof Error
-							? `${apiErr.message} (and token is not registered in SiblingRegistry on chain ${chainId}).`
+							? `${apiErr.message} (and token is not registered in SiblingRegistry on chain ${chainName(chainId)}).`
 							: 'Token not found in indexer or SiblingRegistry.';
 				}
 			} catch {
+				if (req !== loadCounter) return;
 				errorMsg =
 					apiErr instanceof Error ? apiErr.message : 'Unable to load token verification data.';
 			}
 		} finally {
-			loading = false;
+			if (req === loadCounter) {
+				loading = false;
+			}
+		}
+
+		if (apiConfirmedOfficial) {
+			presence = 'official';
+			return;
+		}
+
+		// The API did not confirm the token on this chain: check on-chain presence.
+		const state = await checkTokenPresence(chainId, tokenParam);
+		if (req !== loadCounter) return;
+		presence = state;
+		if (state === 'not_deployed') {
+			const others = await findOfficialChains(
+				tokenParam,
+				Object.keys(DEPLOYED_MANIFESTS)
+					.map((key) => Number.parseInt(key, 10))
+					.filter((id) => id !== chainId)
+			);
+			if (req !== loadCounter) return;
+			officialChains = others;
+		}
+		// Keep the detail view consistent with the confirmed presence result.
+		if (state !== 'official' && apiReturnedDetail) {
+			detail = null;
 		}
 	}
 
@@ -240,8 +299,12 @@
 		}
 	}
 
-	onMount(() => {
+	// Reload data whenever the viewed chain or token address changes.
+	$effect(() => {
 		void loadAll();
+	});
+
+	onMount(() => {
 		const unsubscribe = subscribeEvents((ev) => {
 			if (
 				ev.chainId === chainId &&
@@ -304,8 +367,8 @@
 	);
 	let pageDescription = $derived(
 		detail
-			? `On-chain SafeSuperToken v1 verification for ${detail.launch.name} ($${detail.launch.symbol}) on chain ${chainId}: immutable supply, sealed LP, 1% whale wall, and 3% impact cap.`
-			: `Verify SafeSuperToken v1 on-chain proofs on chain ${chainId}.`
+			? `On-chain SafeSuperToken v1 verification for ${detail.launch.name} ($${detail.launch.symbol}) on ${chainName(chainId)}: immutable supply, sealed LP, 1% whale wall, and 3% impact cap.`
+			: `Verify SafeSuperToken v1 on-chain proofs on ${chainName(chainId)}.`
 	);
 </script>
 
@@ -350,6 +413,48 @@
 		<div class="font-semibold">Verification Failed</div>
 		<p class="mt-1 text-xs">{errorMsg}</p>
 	</div>
+{:else if presence === 'not_deployed'}
+	<div class="rounded-xl border border-base-300 bg-base-200 p-6 text-sm">
+		<div class="font-semibold text-base-content">This token isn't on {chainName(chainId)}.</div>
+		{#if officialChains.length > 0}
+			<p class="mt-2 text-xs text-base-content/70">
+				It is an official TheSafe.st launch on another supported chain:
+			</p>
+			<div class="mt-3 flex flex-wrap gap-2">
+				{#each officialChains as otherChain (otherChain)}
+					<a
+						href={`/token/${otherChain}/${encodeURIComponent(tokenParam)}`}
+						class="btn btn-primary btn-sm font-mono text-xs"
+					>
+						View on {chainName(otherChain)}
+					</a>
+				{/each}
+			</div>
+		{:else}
+			<p class="mt-1 text-xs text-base-content/70">
+				It is not an official TheSafe.st launch on any supported chain.
+			</p>
+		{/if}
+	</div>
+{:else if presence === 'unofficial'}
+	<div class="rounded-xl border border-error/40 bg-error/10 p-6 text-sm text-error">
+		<div class="font-semibold">Not a TheSafe.st token</div>
+		<p class="mt-1 text-xs">
+			This address has contract code on {chainName(chainId)}, but it is not registered in the
+			TheSafe.st SiblingRegistry. Do not buy it through TheSafe.st.
+		</p>
+	</div>
+{:else if presence === 'unverified'}
+	<div class="rounded-xl border border-base-300 bg-base-200 p-6 text-sm">
+		<div class="font-semibold text-base-content">Couldn't verify right now, try again.</div>
+		<button
+			type="button"
+			class="btn btn-primary btn-sm mt-3 font-mono text-xs"
+			onclick={() => void loadAll()}
+		>
+			Retry
+		</button>
+	</div>
 {:else if detail}
 	<!-- Header Strip -->
 	<section class="rounded-2xl border border-base-300 bg-base-200 p-5 sm:p-6">
@@ -362,7 +467,10 @@
 					<span class="font-mono text-lg font-semibold text-primary">${detail.launch.symbol}</span>
 				</div>
 				<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs">
-					<span class="badge badge-ghost">Chain {chainId}</span>
+					<span class="badge badge-ghost gap-1" title="Chain ID {chainId}">
+						<img src={chainIconDataUri(chainId)} alt="" class="h-3 w-3 rounded-full" />
+						Chain: {chainName(chainId)}
+					</span>
 					<span class="badge badge-ghost">{venueLabel(detail.launch.venue)}</span>
 					<span class="badge badge-ghost">{presetLabel(detail.launch.preset)} Curve</span>
 					<span class="badge badge-ghost">{Math.round(detail.launch.lockup_period / 86_400)}d Lockup</span>
@@ -525,7 +633,7 @@
 					<ul class="mt-3 space-y-2 font-mono text-xs">
 						{#each siblings as sib (`${sib.external_chain_id}-${sib.external_mint}`)}
 							<li class="flex justify-between rounded-lg border border-base-300 bg-base-100 p-3">
-								<span class="text-base-content/70">Chain {sib.external_chain_id}</span>
+								<span class="text-base-content/70">{chainName(sib.external_chain_id)}</span>
 								<span class="break-all text-primary">{sib.external_mint}</span>
 							</li>
 						{/each}
@@ -646,45 +754,49 @@
 			</section>
 		</div>
 
-		<!-- Right Column: Trade & Holder Vault -->
+		<!-- Right Column: Trade & Holder Vault (official launches only) -->
 		<div class="min-w-0 space-y-6 lg:col-span-5">
-			<TradePanel
+			{#if presence === 'official'}
+				<TradePanel
+					{chainId}
+					launch={detail.launch}
+					live={detail.live}
+					safety={detail.safety}
+					{walletPos}
+					sellableBalance={walletPos?.sellableBalance ?? '0'}
+					onSuccess={() => {
+						void loadAll();
+						void loadWalletState();
+					}}
+				/>
+
+				<HolderVaultPanel
+					{chainId}
+					launch={detail.launch}
+					position={walletPos}
+					loading={loadingPos}
+					onRefresh={() => {
+						void loadAll();
+						void loadWalletState();
+					}}
+				/>
+			{/if}
+		</div>
+	</div>
+
+	<!-- Bottom Full-Width Protocol Cranks & CTO Panel -->
+	{#if presence === 'official'}
+		<div class="mt-6">
+			<ProtocolActionsPanel
 				{chainId}
 				launch={detail.launch}
 				live={detail.live}
-				safety={detail.safety}
 				{walletPos}
-				sellableBalance={walletPos?.sellableBalance ?? '0'}
 				onSuccess={() => {
 					void loadAll();
 					void loadWalletState();
 				}}
 			/>
-
-			<HolderVaultPanel
-				{chainId}
-				launch={detail.launch}
-				position={walletPos}
-				loading={loadingPos}
-				onRefresh={() => {
-					void loadAll();
-					void loadWalletState();
-				}}
-			/>
 		</div>
-	</div>
-
-	<!-- Bottom Full-Width Protocol Cranks & CTO Panel -->
-	<div class="mt-6">
-		<ProtocolActionsPanel
-			{chainId}
-			launch={detail.launch}
-			live={detail.live}
-			{walletPos}
-			onSuccess={() => {
-				void loadAll();
-				void loadWalletState();
-			}}
-		/>
-	</div>
+	{/if}
 {/if}

@@ -12,6 +12,7 @@
 		type CrossChainVerifyResponse
 	} from '#lib/api.ts';
 	import { DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
+	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		DEFAULT_CHAIN_ID,
 		formatEth,
@@ -29,7 +30,7 @@
 		{ value: 'all', label: 'All Mainnet Chains (Cross-Chain)' },
 		...SELECTABLE_CHAINS.map((chain) => ({
 			value: String(chain.id),
-			label: `${chain.name} (${chain.id}) (${DEPLOYED_MANIFESTS[chain.id] ? 'Live' : 'Pre-Launch'})`
+			label: `${chain.name} (${DEPLOYED_MANIFESTS[chain.id] ? 'Live' : 'Pre-Launch'})`
 		}))
 	];
 
@@ -396,10 +397,10 @@
 						? 'border-primary bg-base-100'
 						: 'border-base-300 bg-base-100/60 hover:border-primary/50'}"
 					onclick={() => (focusedChainId = item.chainId)}
+					title={`Chain ID ${item.chainId}`}
 				>
 					<div class="flex items-center justify-between gap-2">
 						<span class="font-semibold text-sm text-base-content">{item.chainName}</span>
-						<span class="font-mono text-[11px] text-base-content/60">#{item.chainId}</span>
 					</div>
 					<div class="mt-2">
 						<span
@@ -440,8 +441,8 @@
 			<div class="min-w-0 flex-1">
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="badge font-mono text-xs font-bold {meta.badgeClass}">{meta.badge}</span>
-					<span class="badge badge-ghost font-mono text-xs">
-						{activeResult.chainName} ({activeResult.chainId})
+					<span class="badge badge-ghost font-mono text-xs" title="Chain ID {activeResult.chainId}">
+						{activeResult.chainName}
 					</span>
 					<span class="badge badge-outline font-mono text-[11px]">
 						{activeResult.source}
@@ -643,7 +644,9 @@
 				{#each visibleSiblings as sib (sib.chainId)}
 					<div class="flex items-center justify-between rounded-xl border border-base-300 bg-base-100 p-3 font-mono text-xs">
 						<div>
-							<div class="font-semibold text-base-content">{sib.chainName} ({sib.chainId})</div>
+							<div class="font-semibold text-base-content" title="Chain ID {sib.chainId}">
+								{sib.chainName}
+							</div>
 							<div class="text-[11px] text-base-content/60">{shortenAddress(sib.address)}</div>
 						</div>
 						<span class="badge badge-xs {sib.verified ? 'badge-primary' : 'badge-ghost'}">

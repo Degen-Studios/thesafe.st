@@ -15,6 +15,7 @@
 		type StreamEvent
 	} from '#lib/api.ts';
 	import { BASE_MAINNET_MANIFEST, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
+	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		DEFAULT_CHAIN_ID,
 		explorerAddressUrl,
@@ -160,8 +161,8 @@
 	<div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
 		<div class="max-w-2xl">
 			<div class="flex flex-wrap items-center gap-2">
-				<span class="badge badge-primary font-mono text-xs font-semibold">
-					{activeChain.name.toUpperCase()} LIVE ({activeManifest.chainId})
+				<span class="badge badge-primary font-mono text-xs font-semibold" title="Chain ID {activeManifest.chainId}">
+					{activeChain.name.toUpperCase()} LIVE
 				</span>
 				<span class="badge badge-outline border-base-content/25 font-mono text-xs">
 					ZERO-ADMIN FACTORY
@@ -213,7 +214,7 @@
 				Direct On-Chain Token Verifier
 			</label>
 			<p class="mt-0.5 text-[11px] text-base-content/60">
-				Inspect any SafeSuperToken suite directly against SiblingRegistry on chain {wallet.selectedChainId}.
+				Inspect any SafeSuperToken suite directly against SiblingRegistry on {chainName(wallet.selectedChainId)}.
 			</p>
 			<div class="mt-2.5 flex gap-2">
 				<input
@@ -422,7 +423,9 @@
 						</div>
 
 						<div class="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]">
-							<span class="badge badge-ghost badge-xs">Chain {row.chain_id}</span>
+							<span class="badge badge-ghost badge-xs" title="Chain ID {row.chain_id}">
+								Chain: {chainName(row.chain_id)}
+							</span>
 							<span class="badge badge-ghost badge-xs">{venueLabel(row.venue)}</span>
 							<span class="badge badge-ghost badge-xs">{presetLabel(row.preset)}</span>
 							<span class="badge badge-ghost badge-xs">
@@ -469,7 +472,9 @@
 				<li class="flex flex-wrap items-center justify-between gap-2 py-2">
 					<div class="flex items-center gap-2">
 						<span class="badge badge-xs badge-primary badge-outline">{ev.eventType}</span>
-						<span class="text-base-content/70">Chain {ev.chainId}</span>
+						<span class="text-base-content/70" title="Chain ID {ev.chainId}">
+							Chain: {chainName(ev.chainId)}
+						</span>
 						{#if ev.token}
 							<a href={`/token/${ev.chainId}/${ev.token}`} class="text-primary hover:underline">
 								{shortenAddress(ev.token)}
