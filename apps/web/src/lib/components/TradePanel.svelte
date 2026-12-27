@@ -8,7 +8,6 @@
 		SafetyVerification,
 		WalletPositionResponse
 	} from '#lib/api.ts';
-	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
 	import { readLiveMaxBuy } from '#lib/protocol/maxBuyLive.ts';
@@ -490,10 +489,6 @@
 			</div>
 		</div>
 	{:else}
-		<div class="mt-4">
-			<TldrPanel lockupDays={lockupDays} compact />
-		</div>
-
 		<div class="mt-3 grid grid-cols-2 gap-2">
 			<button
 				class="btn btn-sm {side === 'buy' ? 'btn-primary' : 'btn-ghost border border-base-300'}"

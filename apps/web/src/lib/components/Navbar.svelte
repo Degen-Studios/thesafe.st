@@ -12,7 +12,7 @@
 		readLastChainId,
 		writeLastChainId,
 	} from '#lib/protocol/chainRouting.ts';
-	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
+	import ChainIcon from '#lib/components/ChainIcon.svelte';
 	import { walletNeedsChainSwitch } from '#lib/protocol/walletChain.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -124,25 +124,22 @@
 			</nav>
 		</div>
 
-		<div class="flex flex-wrap items-center gap-2.5">
-			<img
-				src={chainIconDataUri(viewedChainId)}
-				alt=""
-				class="h-4 w-4 rounded-full"
-				title={chainName(activeChain.id)}
-			/>
-			<select
-				aria-label="Select EVM network"
-				class="select select-sm w-auto border-base-300 bg-base-200 font-mono text-xs"
-				value={viewedChainId}
-				onchange={handleChainSelect}
-			>
-				{#each SELECTABLE_CHAINS as chain}
-					<option value={chain.id} title={chain.name}>
-						{chain.name}
-					</option>
-				{/each}
-			</select>
+		<div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+			<div class="flex items-center gap-1.5" data-testid="chain-switcher">
+				<ChainIcon chainId={activeChain.id} class="h-4 w-4" />
+				<select
+					aria-label="Select EVM network"
+					class="select select-sm w-[9.5rem] border-base-300 bg-base-200 font-mono text-xs"
+					value={viewedChainId}
+					onchange={handleChainSelect}
+				>
+					{#each SELECTABLE_CHAINS as chain}
+						<option value={chain.id} title={chain.name}>
+							{chain.name}
+						</option>
+					{/each}
+				</select>
+			</div>
 
 			{#if wallet.isConnected}
 				{#if showWalletSwitch}
@@ -153,14 +150,13 @@
 						Wallet: {chainName(wallet.chainId)}
 					</span>
 					<button
-						class="btn btn-warning btn-sm font-mono text-xs"
+						class="btn btn-warning btn-sm w-36 font-mono text-xs"
 						onclick={() => wallet.switchChain(viewedChainId)}
 						title={walletSwitchHint}
 						aria-label="Switch wallet to {chainName(viewedChainId)}. {walletSwitchHint}"
 						data-testid="wallet-switch"
 					>
-						<span class="sm:hidden">Switch wallet</span>
-						<span class="hidden sm:inline">Switch wallet to {chainName(viewedChainId)}</span>
+						Switch wallet
 					</button>
 				{/if}
 				<div class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-3 py-1.5">

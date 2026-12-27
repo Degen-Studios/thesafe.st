@@ -1,14 +1,32 @@
 <!-- apps/web/src/lib/components/TokenPageHeader.svelte -->
 <script lang="ts">
 	import type { LaunchRow } from '#lib/api.ts';
+	import ChainIcon from '#lib/components/ChainIcon.svelte';
 	import { chainName } from '#lib/protocol/chainNames.ts';
-	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
 	import { formatEth, presetLabel, shortenAddress, venueLabel } from '#lib/protocol/chains.ts';
 	import { isPlatformToken } from '#lib/protocol/explorePin.ts';
 
 	// Token identity header: name, symbol, chain, venue, curve, lockup, fees, and
 	// the deployer and volume summary. $SAFEST also shows the vault brand logo.
 	let { chainId, launch }: { chainId: number; launch: LaunchRow } = $props();
+
+	// Contract address copy button: shows "Copied" briefly after a successful copy.
+	let copied = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+	async function copyContractAddress() {
+		try {
+			await navigator.clipboard.writeText(launch.token);
+			copied = true;
+			if (copyTimer !== null) clearTimeout(copyTimer);
+			copyTimer = setTimeout(() => {
+				copied = false;
+				copyTimer = null;
+			}, 1500);
+		} catch {
+			// Clipboard unavailable (permissions or insecure context): silently no-op.
+		}
+	}
 </script>
 
 <section class="rounded-2xl border border-base-300 bg-base-200 p-5 sm:p-6">
@@ -29,10 +47,23 @@
 						{launch.name}
 					</h1>
 					<span class="font-mono text-lg font-semibold text-primary">${launch.symbol}</span>
+					<button
+						type="button"
+						class="btn btn-ghost btn-xs min-h-0 min-w-[8.5rem] border border-base-300 px-2 font-mono text-xs"
+						data-testid="copy-contract-address"
+						aria-label="Copy contract address"
+						onclick={copyContractAddress}
+					>
+						{copied ? 'Copied' : `CA: ${shortenAddress(launch.token)}`}
+					</button>
 				</div>
 				<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs">
-					<span class="badge badge-ghost gap-1" title="Chain ID {chainId}">
-						<img src={chainIconDataUri(chainId)} alt="" class="h-3 w-3 rounded-full" />
+					<!-- min-w reserves the widest chain name so following badges do not shift. -->
+					<span
+						class="badge badge-ghost inline-flex min-w-[14.25rem] justify-start gap-1"
+						title="Chain ID {chainId}"
+					>
+						<ChainIcon chainId={chainId} class="h-3 w-3" />
 						Chain: {chainName(chainId)}
 					</span>
 					<span class="badge badge-ghost">{venueLabel(launch.venue)}</span>

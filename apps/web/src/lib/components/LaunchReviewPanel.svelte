@@ -1,16 +1,21 @@
 <!-- apps/web/src/lib/components/LaunchReviewPanel.svelte -->
 <script lang="ts">
-	import { canLaunch } from '#lib/protocol/disclosures.ts';
+	import { canLaunch, LAUNCH_ACK_STATEMENTS } from '#lib/protocol/disclosures.ts';
+	import TldrPanel from '#lib/components/TldrPanel.svelte';
 
 	let {
 		lines,
-		acknowledged = $bindable(false),
+		lockupDays = null,
+		chainId = null,
+		acks = $bindable([false, false, false]),
 		submitting,
 		onConfirm,
 		onBack
 	}: {
 		lines: string[];
-		acknowledged?: boolean;
+		lockupDays?: number | null;
+		chainId?: number | null;
+		acks?: boolean[];
 		submitting: boolean;
 		onConfirm: () => void;
 		onBack: () => void;
@@ -31,23 +36,31 @@
 			{/each}
 		</ul>
 
-		<label
-			class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-base-content/90"
-			data-testid="launch-review-ack"
-		>
-			<input
-				type="checkbox"
-				class="checkbox checkbox-warning checkbox-xs mt-0.5 shrink-0"
-				bind:checked={acknowledged}
-			/>
-			<span>I've read and understand these rules, and they can never be changed.</span>
-		</label>
+		<!-- Same shared TLDR as every other page, so the review matches the rules shown elsewhere. -->
+		<TldrPanel compact {lockupDays} {chainId} />
+
+		<div class="space-y-2">
+			{#each LAUNCH_ACK_STATEMENTS as statement, i (i)}
+				<label
+					class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-base-content/90"
+					data-testid={`launch-review-ack-${i + 1}`}
+				>
+					<input
+						type="checkbox"
+						class="checkbox checkbox-warning checkbox-xs mt-0.5 shrink-0"
+						bind:checked={acks[i]}
+					/>
+					<span>{statement}</span>
+				</label>
+			{/each}
+			<a href="/whitepaper" class="text-xs text-primary hover:underline">Read the full rules</a>
+		</div>
 
 		<div class="flex flex-wrap gap-2">
 			<button
 				type="button"
 				class="btn btn-primary flex-1 font-semibold"
-				disabled={!canLaunch(true, acknowledged) || submitting}
+				disabled={!canLaunch(true, acks) || submitting}
 				onclick={onConfirm}
 			>
 				{#if submitting}

@@ -501,7 +501,11 @@
 						</div>
 
 						<div class="mt-3 flex flex-wrap gap-1.5 font-mono text-[11px]">
-							<span class="badge badge-ghost badge-xs" title="Chain ID {row.chain_id}">
+							<!-- min-w reserves the widest chain name so following badges do not shift. -->
+							<span
+								class="badge badge-ghost badge-xs inline-flex min-w-[9.5rem] justify-start"
+								title="Chain ID {row.chain_id}"
+							>
 								Chain: {chainName(row.chain_id)}
 							</span>
 							<span class="badge badge-ghost badge-xs">{venueLabel(row.venue)}</span>
@@ -550,7 +554,10 @@
 				<li class="flex flex-wrap items-center justify-between gap-2 py-2">
 					<div class="flex items-center gap-2">
 						<span class="badge badge-xs badge-primary badge-outline">{ev.eventType}</span>
-						<span class="text-base-content/70" title="Chain ID {ev.chainId}">
+						<span
+							class="inline-flex min-w-[9.5rem] justify-start text-base-content/70"
+							title="Chain ID {ev.chainId}"
+						>
 							Chain: {chainName(ev.chainId)}
 						</span>
 						{#if ev.token}

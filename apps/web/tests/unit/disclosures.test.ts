@@ -9,10 +9,13 @@ import {
 	formatFullyUnlockedDate,
 	formatUnlockDate,
 	formatUnlockRampRange,
+	LAUNCH_ACK_STATEMENTS,
 	lockupDaysFromSeconds,
+	OPENING_PER_BLOCK_CAP_BPS,
 	TLDR_TITLE,
 	tldrBullets
 } from '../../src/lib/protocol/disclosures.ts';
+import { PROTOCOL_CONSTANTS } from '../../src/lib/protocol/chains.ts';
 
 describe('TLDR_TITLE', () => {
 	it('matches the spec wording exactly', () => {
@@ -21,10 +24,22 @@ describe('TLDR_TITLE', () => {
 });
 
 describe('tldrBullets', () => {
-	it('returns 9 bullets with generic lockup wording when lockupDays is null', () => {
+	it('returns 13 bullets in the documented order', () => {
 		const bullets = tldrBullets(null);
-		assert.equal(bullets.length, 9);
-		assert.match(bullets[0].text, /this token's lockup period/);
+		assert.equal(bullets.length, 13);
+		assert.match(bullets[0].text, /Fixed supply of 1,000,000,000 tokens\. No one can mint more\./);
+		assert.match(bullets[1].text, /this token's lockup period/);
+		assert.match(bullets[2].text, /Unlocking is gradual/);
+		assert.match(bullets[3].text, /same day share one timer/);
+		assert.match(bullets[4].text, /Buying is never paused or closed, and selling always works/);
+		assert.match(bullets[5].text, /No wallet can hold more than 1% of supply/);
+		assert.match(bullets[6].text, /move the price more than 3%/);
+		assert.match(bullets[7].text, /Fees are set at launch and can never be changed\. Fees are paid in ETH/);
+		assert.match(bullets[8].text, /optional first buy, capped at 0\.25% of supply/);
+		assert.match(bullets[9].text, /no graduation deadline and no refund mode/);
+		assert.match(bullets[10].text, /liquidity is sealed permanently/);
+		assert.match(bullets[11].text, /No admin keys and no proxy/);
+		assert.match(bullets[12].text, /Rug-resistant by verifiable on-chain design, not risk-free/);
 		for (const bullet of bullets) {
 			assert.ok(bullet.text.length > 0);
 			assert.ok(bullet.detail.length > 0);
@@ -33,17 +48,19 @@ describe('tldrBullets', () => {
 
 	it('substitutes actual lockup days when lockupDays is a number', () => {
 		const bullets = tldrBullets(7);
-		assert.match(bullets[0].text, /Every buy is locked for 7 days/);
-		assert.doesNotMatch(bullets[0].text, /this token's lockup period/);
+		assert.match(bullets[1].text, /Every buy is locked for 7 days/);
+		assert.doesNotMatch(bullets[1].text, /this token's lockup period/);
 		const bullets14 = tldrBullets(14);
-		assert.match(bullets14[0].text, /Every buy is locked for 14 days/);
+		assert.match(bullets14[1].text, /Every buy is locked for 14 days/);
 	});
 
 	it('contains no em or en dashes in any bullet', () => {
 		for (const lockup of [null, 3, 7, 14]) {
-			for (const bullet of tldrBullets(lockup)) {
-				assert.doesNotMatch(bullet.text, /[\u2013\u2014]/, `em/en dash in bullet text: ${bullet.text}`);
-				assert.doesNotMatch(bullet.detail, /[\u2013\u2014]/, `em/en dash in detail: ${bullet.detail}`);
+			for (const chainId of [null, 8453, 4663]) {
+				for (const bullet of tldrBullets(lockup, chainId)) {
+					assert.doesNotMatch(bullet.text, /[\u2013\u2014]/, `em/en dash in bullet text: ${bullet.text}`);
+					assert.doesNotMatch(bullet.detail, /[\u2013\u2014]/, `em/en dash in detail: ${bullet.detail}`);
+				}
 			}
 		}
 	});
@@ -56,10 +73,11 @@ describe('tldrBullets', () => {
 		assert.doesNotMatch(all, /\baudited\b/i);
 	});
 
-	it('keeps bullets 3 through 9 identical regardless of lockup days', () => {
+	it('keeps every bullet except lockup and unlock identical regardless of lockup days', () => {
 		const withNull = tldrBullets(null);
 		const withDays = tldrBullets(10);
-		for (let i = 2; i < 9; i += 1) {
+		for (let i = 0; i < withNull.length; i += 1) {
+			if (i === 1 || i === 2) continue;
 			assert.equal(withDays[i].text, withNull[i].text);
 			assert.equal(withDays[i].detail, withNull[i].detail);
 		}
@@ -68,24 +86,24 @@ describe('tldrBullets', () => {
 	it('adds the gradual unlock bullet directly after the lockup bullet', () => {
 		const seven = tldrBullets(7);
 		assert.equal(
-			seven[1].text,
+			seven[2].text,
 			"Unlocking is gradual. When a buy's lockup ends, its tokens unlock steadily over the next 3.5 to 7 days, so nothing unlocks all at once. Longer-term holders get the shorter end."
 		);
 		assert.equal(
-			seven[1].detail,
+			seven[2].detail,
 			"Tokens unlock at a steady rate from start to finish. The unlock takes the full lockup period for a new holder and shrinks as you hold longer, down to half the lockup once you've held for twice the lockup period. Once tokens unlock they stay sellable, with no relock."
 		);
-		assert.match(tldrBullets(14)[1].text, /over the next 7 to 14 days,/);
-		assert.match(tldrBullets(3)[1].text, /over the next 1\.5 to 3 days,/);
-		assert.match(tldrBullets(9)[1].text, /over the next 4\.5 to 9 days,/);
-		assert.match(tldrBullets(null)[1].text, /over the next half to the full lockup period,/);
+		assert.match(tldrBullets(14)[2].text, /over the next 7 to 14 days,/);
+		assert.match(tldrBullets(3)[2].text, /over the next 1\.5 to 3 days,/);
+		assert.match(tldrBullets(9)[2].text, /over the next 4\.5 to 9 days,/);
+		assert.match(tldrBullets(null)[2].text, /over the next half to the full lockup period,/);
 	});
 
-	it('trims bullet 3 to the same-day timer wording', () => {
+	it('trims the same-day timer bullet to the shared-timer wording', () => {
 		for (const lockup of [null, 7]) {
 			const bullets = tldrBullets(lockup);
-			assert.equal(bullets[2].text, 'Buys made on the same day share one timer, which counts from your latest buy that day.');
-			assert.doesNotMatch(bullets[2].detail, /relock|ramp/i);
+			assert.equal(bullets[3].text, 'Buys made on the same day share one timer, which counts from your latest buy that day.');
+			assert.doesNotMatch(bullets[3].detail, /relock|ramp/i);
 		}
 	});
 
@@ -97,6 +115,60 @@ describe('tldrBullets', () => {
 		assert.match(details, /0% to 2%/);
 		assert.match(details, /adapter contract that has no withdraw function/i);
 		assert.match(details, /permanently burned/i);
+	});
+
+	it('derives every TLDR number from PROTOCOL_CONSTANTS and the per-block caps', () => {
+		const texts = tldrBullets(null).map((b) => b.text).join(' ');
+		const details = tldrBullets(null).map((b) => b.detail).join(' ');
+
+		// Total supply comes from PROTOCOL_CONSTANTS.totalSupply (wei).
+		const supply = Number(PROTOCOL_CONSTANTS.totalSupply / 10n ** 18n).toLocaleString('en-US');
+		assert.ok(texts.includes(`Fixed supply of ${supply} tokens.`));
+
+		// Burn percent from burnFeeBps, formatted with two decimals like "0.30%".
+		const burnPct = `${(Number(PROTOCOL_CONSTANTS.burnFeeBps) / 100).toFixed(2)}%`;
+		assert.ok(texts.includes(`plus a ${burnPct} burn in tokens`));
+		assert.ok(details.includes(`plus a ${burnPct} burn taken in tokens`));
+
+		// Creator fee cap from maxCreatorFeeBps.
+		const creatorCapPct = `${PROTOCOL_CONSTANTS.maxCreatorFeeBps / 100}%`;
+		assert.ok(details.includes(`range from 0% to ${creatorCapPct} on each side`));
+
+		// Optional first buy cap from openingMaxTxBps (25 bps -> 0.25%).
+		assert.ok(texts.includes(`capped at ${PROTOCOL_CONSTANTS.openingMaxTxBps / 100}% of supply`));
+
+		// Opening per-block caps from ChainConfigLib values, naming both chains.
+		assert.ok(
+			details.includes(
+				`capped at ${OPENING_PER_BLOCK_CAP_BPS.base / 100}% of supply on Base and ${OPENING_PER_BLOCK_CAP_BPS.robinhood / 100}% on Robinhood Chain.`
+			)
+		);
+		assert.ok(details.includes('each wallet can buy only once per block'));
+	});
+
+	it('names both chain caps for any chainId so messaging stays identical', () => {
+		const forBase = tldrBullets(7, 8453)[5].detail;
+		const forRobinhood = tldrBullets(7, 4663)[5].detail;
+		assert.equal(forBase, forRobinhood);
+		assert.match(forBase, /on Base and .*on Robinhood Chain\./);
+	});
+});
+
+describe('LAUNCH_ACK_STATEMENTS', () => {
+	it('lists exactly three statements with the wallet cap built from the constant', () => {
+		assert.equal(LAUNCH_ACK_STATEMENTS.length, 3);
+		assert.equal(
+			LAUNCH_ACK_STATEMENTS[0],
+			'These settings are permanent and enforced on-chain. Nobody can change them, including me.'
+		);
+		assert.equal(
+			LAUNCH_ACK_STATEMENTS[1],
+			`The ${PROTOCOL_CONSTANTS.whaleWallBps / 100}% wallet cap and buy lockups apply to every wallet, including mine.`
+		);
+		assert.equal(LAUNCH_ACK_STATEMENTS[2], 'There are no refunds, and launching is not risk-free.');
+		for (const statement of LAUNCH_ACK_STATEMENTS) {
+			assert.doesNotMatch(statement, /[\u2013\u2014]/);
+		}
 	});
 });
 
@@ -203,11 +275,17 @@ describe('firstBuyAckKey', () => {
 });
 
 describe('canLaunch', () => {
-	it('is true only when review is open and checkbox is ticked', () => {
-		assert.equal(canLaunch(true, true), true);
-		assert.equal(canLaunch(true, false), false);
-		assert.equal(canLaunch(false, true), false);
-		assert.equal(canLaunch(false, false), false);
+	it('is true only when review is open and all three acks are ticked', () => {
+		assert.equal(canLaunch(true, [true, true, true]), true);
+		assert.equal(canLaunch(true, [true, true, false]), false);
+		assert.equal(canLaunch(true, [false, true, true]), false);
+		assert.equal(canLaunch(false, [true, true, true]), false);
+	});
+
+	it('requires exactly three ack entries', () => {
+		assert.equal(canLaunch(true, []), false);
+		assert.equal(canLaunch(true, [true, true]), false);
+		assert.equal(canLaunch(true, [true, true, true, true]), false);
 	});
 });
 
@@ -229,7 +307,7 @@ describe('buildLaunchReview', () => {
 		const lines = buildLaunchReview(baseParams);
 		const all = lines.join('\n');
 		assert.match(all, /Degen Coin \(\$DGN\)/);
-		assert.match(all, /7-day lockup: buyers can't sell for 7 days after each buy, then unlock gradually over 3\.5 to 7 days\./);
+		assert.match(all, /7-day lockup: every buy is locked for 7 days, then unlocks gradually over 3\.5 to 7 days\./);
 		assert.match(all, /Buy fee 1\.00% and sell fee 1\.00%, fixed forever\./);
 		assert.match(all, /Standard curve:/);
 		assert.match(all, /Creator payout address: 0x1234567890abcdef1234567890abcdef12345678\./);
@@ -246,8 +324,8 @@ describe('buildLaunchReview', () => {
 	});
 
 	it('states the gradual unlock range for other lockups', () => {
-		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 14 }).includes("14-day lockup: buyers can't sell for 14 days after each buy, then unlock gradually over 7 to 14 days."));
-		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 5 }).includes("5-day lockup: buyers can't sell for 5 days after each buy, then unlock gradually over 2.5 to 5 days."));
+		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 14 }).includes("14-day lockup: every buy is locked for 14 days, then unlocks gradually over 7 to 14 days."));
+		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 5 }).includes("5-day lockup: every buy is locked for 5 days, then unlocks gradually over 2.5 to 5 days."));
 	});
 
 	it('uses only template sentences with no em or en dashes', () => {

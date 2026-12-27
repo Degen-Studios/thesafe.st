@@ -4,16 +4,18 @@
 
 	let {
 		lockupDays = null,
+		chainId = null,
 		compact = false
 	}: {
 		lockupDays?: number | null;
+		chainId?: number | null;
 		compact?: boolean;
 	} = $props();
 
 	let openIndex = $state<number | null>(null);
 	// Unique per instance so ids stay unique when two panels share a page.
 	const uid = $props.id();
-	let bullets = $derived(tldrBullets(lockupDays ?? null));
+	let bullets = $derived(tldrBullets(lockupDays ?? null, chainId ?? null));
 </script>
 
 <section
@@ -31,11 +33,12 @@
 	</h2>
 	<ul class={compact ? 'mt-1.5 space-y-1 text-base-content/80' : 'mt-2 space-y-1.5 text-base-content/80'}>
 		{#each bullets as bullet, i (i)}
-			<li>
+			<!-- Grid keeps the chevron column fixed so detail text aligns with the title text. -->
+			<li class="grid grid-cols-[0.75rem_minmax(0,1fr)] gap-x-1.5">
 				<button
 					type="button"
-					class="group flex w-full cursor-pointer items-start gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-warning"
-	
+					class="group col-span-2 grid cursor-pointer grid-cols-subgrid items-start rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-warning"
+
 					aria-expanded={openIndex === i}
 					aria-controls={`tldr-detail-${uid}-${i}`}
 					onclick={() => {
@@ -59,7 +62,7 @@
 				<span
 					id={`tldr-detail-${uid}-${i}`}
 					hidden={openIndex !== i}
-					class="mt-0.5 block pl-[1.125rem] text-base-content/65"
+					class="col-start-2 mt-0.5 block text-base-content/65"
 				>
 					{bullet.detail}
 				</span>

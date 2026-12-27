@@ -40,13 +40,15 @@
 
 	<!-- Non-blocking unaudited beta notice. Informational only; never gates or disables buys. -->
 	<div
-		class="border-b border-warning/30 bg-warning/10 px-4 py-1.5 text-center text-xs leading-relaxed text-base-content/85"
+		class="flex justify-center border-b border-warning/30 bg-warning/10 px-4 py-1.5 text-center text-xs leading-5 text-base-content/85"
 		role="note"
 		data-testid="unaudited-beta-banner"
 	>
-		<span class="font-semibold text-warning">Unaudited beta:</span>
-		no external audit yet. Tokens are rug-resistant by verifiable on-chain design, not risk-free.
-		<a href="/audit" class="font-semibold text-primary hover:underline">Review package</a>
+		<span class="inline-block max-w-3xl text-center">
+			<span class="font-semibold text-warning">Unaudited beta:</span>
+			no external audit yet. Tokens are rug-resistant by verifiable on-chain design, not risk-free.
+			<a href="/audit" class="font-semibold text-primary hover:underline">Review package</a>
+		</span>
 	</div>
 
 	<main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">

@@ -1,5 +1,7 @@
 // apps/web/src/lib/protocol/disclosures.ts
 
+import { PROTOCOL_CONSTANTS } from './chains.ts';
+
 /** Title shared by every TLDR panel instance across the app. */
 export const TLDR_TITLE = 'TLDR: how a SafeSuperToken works';
 
@@ -11,19 +13,66 @@ export interface TldrBullet {
 const SECONDS_PER_DAY = 86_400;
 
 /**
- * The nine protocol TLDR bullets in display order. When lockupDays is a finite
- * number, the lockup and gradual unlock bullets substitute the actual lockup
- * length for the generic "this token's lockup period" wording. All other
- * bullets are fixed.
+ * Per-chain opening-phase per-block buy caps in bps of supply, from
+ * ChainConfigLib.sol: Base (8453) 50 bps, Robinhood Chain (4663) 15 bps.
  */
-export function tldrBullets(lockupDays: number | null): TldrBullet[] {
+export const OPENING_PER_BLOCK_CAP_BPS = { base: 50, robinhood: 15 } as const;
+
+/**
+ * Formats basis points as a percent string without trailing zeros:
+ * 100 -> "1", 50 -> "0.5", 25 -> "0.25", 15 -> "0.15".
+ */
+function pct(bps: number): string {
+	const percent = bps / 100;
+	const fixed = percent.toFixed(2);
+	if (fixed.endsWith('.00')) return String(Math.round(percent));
+	return fixed.endsWith('0') ? fixed.slice(0, -1) : fixed;
+}
+
+const TOTAL_SUPPLY_TOKENS = Number(PROTOCOL_CONSTANTS.totalSupply / 10n ** 18n).toLocaleString(
+	'en-US'
+);
+const WHALE_PCT = `${pct(PROTOCOL_CONSTANTS.whaleWallBps)}%`;
+const OPEN_WALLET_PCT = `${pct(PROTOCOL_CONSTANTS.openingMaxWalletBps)}%`;
+const OPEN_TX_PCT = `${pct(PROTOCOL_CONSTANTS.openingMaxTxBps)}%`;
+const IMPACT_PCT = `${pct(PROTOCOL_CONSTANTS.maxPriceImpactBps)}%`;
+const BURN_PCT = `${(Number(PROTOCOL_CONSTANTS.burnFeeBps) / 100).toFixed(2)}%`;
+
+/**
+ * The three required launch acknowledgement statements, shown as checkboxes in
+ * the launch review step. The wallet cap figure is built from PROTOCOL_CONSTANTS.
+ */
+export const LAUNCH_ACK_STATEMENTS: readonly string[] = [
+	'These settings are permanent and enforced on-chain. Nobody can change them, including me.',
+	`The ${pct(PROTOCOL_CONSTANTS.whaleWallBps)}% wallet cap and buy lockups apply to every wallet, including mine.`,
+	'There are no refunds, and launching is not risk-free.'
+] as const;
+
+/**
+ * The protocol TLDR bullets in display order, the single source for every
+ * rules summary in the app. When lockupDays is a finite number, the lockup and
+ * gradual unlock bullets substitute the actual lockup length for the generic
+ * "this token's lockup period" wording. chainId is accepted for callers that
+ * know the viewed chain; the opening per-block cap detail always names both
+ * chains so the messaging is identical everywhere. Numbers come from
+ * PROTOCOL_CONSTANTS and OPENING_PER_BLOCK_CAP_BPS.
+ */
+export function tldrBullets(
+	lockupDays: number | null,
+	_chainId: number | null = null
+): TldrBullet[] {
 	const hasDays = typeof lockupDays === 'number' && Number.isFinite(lockupDays);
-	const lockupPhrase = hasDays ? `${lockupDays} days` : "this token's lockup period (3 to 14 days, chosen by the launcher)";
+	const lockupPhrase = hasDays ? `${lockupDays} days` : `this token's lockup period (${PROTOCOL_CONSTANTS.minLockupDays} to ${PROTOCOL_CONSTANTS.maxLockupDays} days, chosen by the launcher)`;
 	const rampRange = hasDays
 		? (formatUnlockRampRange(lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period')
 		: 'half to the full lockup period';
 
 	return [
+		{
+			text: `Fixed supply of ${TOTAL_SUPPLY_TOKENS} tokens. No one can mint more.`,
+			detail:
+				`Supply is fixed at launch: the contracts contain no mint function, and the ${BURN_PCT} burn only reduces supply.`
+		},
 		{
 			text: `Every buy is locked for ${lockupPhrase}. You can't sell those tokens until the lockup ends.`,
 			detail:
@@ -40,29 +89,44 @@ export function tldrBullets(lockupDays: number | null): TldrBullet[] {
 				'Buys made within the same 24-hour window are merged into one shared timer, and that timer follows the latest buy in the window. A later buy in the same window can extend the lock for the earlier ones.'
 		},
 		{
-			text: 'Buying is never paused or closed.',
+			text: 'Buying is never paused or closed, and selling always works once tokens unlock.',
 			detail:
-				'The contracts contain no pause or close function for buying. Your ability to buy never depends on an admin decision.'
+				'The contracts contain no pause or close function for buying or selling. Selling unlocked tokens never depends on an admin decision.'
 		},
 		{
-			text: 'No wallet can hold more than 1% of supply. For the first 15 minutes: 0.5% per wallet, 0.25% per buy.',
+			text: `No wallet can hold more than ${WHALE_PCT} of supply. For the first 15 minutes: ${OPEN_WALLET_PCT} per wallet, ${OPEN_TX_PCT} per buy.`,
 			detail:
-				'The whale wall permanently caps any wallet at 1% of total supply. During the first 15 minutes after launch, each wallet is capped at 0.5% and each single buy at 0.25%.'
+				`The whale wall permanently caps any wallet at ${WHALE_PCT} of total supply. During the first 15 minutes after launch, each wallet is capped at ${OPEN_WALLET_PCT} and each single buy at ${OPEN_TX_PCT}. During the first 15 minutes, each wallet can buy only once per block, and all buys in one block together are capped at ${pct(OPENING_PER_BLOCK_CAP_BPS.base)}% of supply on Base and ${pct(OPENING_PER_BLOCK_CAP_BPS.robinhood)}% on Robinhood Chain.`
 		},
 		{
-			text: "A single trade can't move the price more than 3%. Trades over a limit fail and cost only gas.",
+			text: `A single trade can't move the price more than ${IMPACT_PCT}. Trades over a limit fail and cost only gas.`,
 			detail:
-				'The bonding curve enforces a hard 3% maximum price impact per trade. A trade that would move the price further reverts on-chain and costs only gas.'
+				`The bonding curve enforces a hard ${IMPACT_PCT} maximum price impact per trade. A trade that would move the price further reverts on-chain and costs only gas.`
 		},
 		{
-			text: 'Fees are set at launch and can never be changed.',
+			text: `Fees are set at launch and can never be changed. Fees are paid in ETH, plus a ${BURN_PCT} burn in tokens.`,
 			detail:
-				'Creator fees are written into the contracts at launch and range from 0% to 2% on each side. Nobody can change them later.'
+				`Creator fees are written into the contracts at launch and range from 0% to ${pct(PROTOCOL_CONSTANTS.maxCreatorFeeBps)}% on each side, plus fixed protocol ETH fees, plus a ${BURN_PCT} burn taken in tokens. Nobody can change them later.`
+		},
+		{
+			text: `The launcher can make an optional first buy, capped at ${pct(PROTOCOL_CONSTANTS.openingMaxTxBps)}% of supply.`,
+			detail:
+				`It is made in the same transaction as the launch and is a normal curve buy with normal fees, subject to the ${pct(PROTOCOL_CONSTANTS.openingMaxTxBps)}% opening per-buy cap.`
+		},
+		{
+			text: 'There is no graduation deadline and no refund mode.',
+			detail:
+				'A launch never expires, and ETH spent on buys is not refundable. Selling unlocked tokens on the curve is always available.'
 		},
 		{
 			text: "After graduation, liquidity is sealed permanently and can't be pulled.",
 			detail:
 				'On Uniswap V4 the LP position is held by an adapter contract that has no withdraw function. On Uniswap V2 the LP tokens are permanently burned, so liquidity can never be pulled.'
+		},
+		{
+			text: 'No admin keys and no proxy. The contracts cannot be upgraded or changed.',
+			detail:
+				'The deployed bytecode is immutable, there is no owner that can change rules, and there is no upgradeable proxy.'
 		},
 		{
 			text: 'Rug-resistant by verifiable on-chain design, not risk-free.',
@@ -170,9 +234,9 @@ export function setFirstBuyAck(key: string): void {
 	}
 }
 
-/** The launch review confirm button is enabled only when the review is open and the rules checkbox is ticked. */
-export function canLaunch(reviewOpen: boolean, acknowledged: boolean): boolean {
-	return reviewOpen && acknowledged;
+/** The launch review confirm button is enabled only when the review is open and all three acknowledgement checkboxes are ticked. */
+export function canLaunch(reviewOpen: boolean, acks: readonly boolean[]): boolean {
+	return reviewOpen && acks.length === 3 && acks.every((ack) => ack === true);
 }
 
 export interface LaunchReviewParams {
@@ -202,7 +266,7 @@ export function buildLaunchReview(params: LaunchReviewParams): string[] {
 
 	return [
 		`Token: ${cleanName} ($${cleanSymbol}).`,
-		`${params.lockupDays}-day lockup: buyers can't sell for ${params.lockupDays} days after each buy, then unlock gradually over ${formatUnlockRampRange(params.lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period'}.`,
+		`${params.lockupDays}-day lockup: every buy is locked for ${params.lockupDays} days, then unlocks gradually over ${formatUnlockRampRange(params.lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period'}.`,
 		`Buy fee ${buyFeePct}% and sell fee ${sellFeePct}%, fixed forever.`,
 		`${params.presetLabel} curve: the price rises along a fixed bonding curve as ETH is raised toward graduation.`,
 		params.venue === 0

@@ -15,6 +15,7 @@
 	} from '#lib/protocol/chains.ts';
 	import { buildLaunchReview } from '#lib/protocol/disclosures.ts';
 	import LaunchReviewPanel from '#lib/components/LaunchReviewPanel.svelte';
+	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -51,7 +52,8 @@
 	// Pre-signature review step: the Launch button validates and opens this panel
 	// instead of sending the transaction. Confirming runs the launch logic.
 	let reviewOpen = $state(false);
-	let reviewAck = $state(false);
+	// One entry per acknowledgement checkbox; all three must be ticked to confirm.
+	let reviewAcks = $state<boolean[]>([false, false, false]);
 	let lastFormSignature = '';
 
 	let chainId = $derived(wallet.selectedChainId);
@@ -197,7 +199,7 @@
 
 	function closeReview() {
 		reviewOpen = false;
-		reviewAck = false;
+		reviewAcks = [false, false, false];
 	}
 
 	let reviewLines = $derived(
@@ -215,7 +217,8 @@
 		})
 	);
 
-	// Any form input change while the review is open closes it and resets the checkbox.
+	// Any form input change while the review is open closes it and resets the
+	// acknowledgement checkboxes.
 	$effect(() => {
 		const signature = [
 			name,
@@ -248,7 +251,7 @@
 
 		// First submit only opens the review panel; the transaction happens on confirm.
 		reviewOpen = true;
-		reviewAck = false;
+		reviewAcks = [false, false, false];
 	}
 
 	async function confirmLaunch() {
@@ -596,7 +599,9 @@
 		{#if reviewOpen}
 			<LaunchReviewPanel
 				lines={reviewLines}
-				bind:acknowledged={reviewAck}
+				{lockupDays}
+				{chainId}
+				bind:acks={reviewAcks}
 				{submitting}
 				onConfirm={() => void confirmLaunch()}
 				onBack={closeReview}
@@ -674,34 +679,9 @@
 			{/if}
 		</section>
 
-		<section class="rounded-xl border border-base-300 bg-base-200 p-5 text-xs">
-			<h2 class="text-sm font-semibold text-base-content">Frozen Protocol Invariants</h2>
-			<ul class="mt-3 space-y-2 text-base-content/75">
-				<li class="flex justify-between gap-2">
-					<span>Fixed Total Supply</span>
-					<span class="font-mono text-base-content">1,000,000,000 (0 mint)</span>
-				</li>
-				<li class="flex justify-between gap-2">
-					<span>Permanent Whale Wall (W1)</span>
-					<span class="font-mono text-base-content">1.00% max wallet</span>
-				</li>
-				<li class="flex justify-between gap-2">
-					<span>15m Opening Caps</span>
-					<span class="font-mono text-base-content">0.50% wallet / 0.25% tx</span>
-				</li>
-				<li class="flex justify-between gap-2">
-					<span>Max Spot Price Impact</span>
-					<span class="font-mono text-base-content">3.00% per swap</span>
-				</li>
-				<li class="flex justify-between gap-2">
-					<span>Protocol Fee Split</span>
-					<span class="font-mono text-base-content">0.20% Plat/T1 + 0.30% POL + 0.10% Boost + 0.30% Burn</span>
-				</li>
-				<li class="flex justify-between gap-2">
-					<span>Admin / Upgrade Surface</span>
-					<span class="font-mono text-primary">Zero (Immutable)</span>
-				</li>
-			</ul>
+		<section class="space-y-3 text-xs">
+			<!-- Same TLDR source as every other page, so launchers see the exact rules. -->
+			<TldrPanel lockupDays={lockupDays} chainId={chainId} />
 			{#if manifest}
 				<div class="mt-4 border-t border-base-300 pt-3 font-mono text-[11px] text-base-content/60">
 					Factory:

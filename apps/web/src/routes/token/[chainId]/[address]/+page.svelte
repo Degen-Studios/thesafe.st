@@ -433,7 +433,7 @@
 	<TokenPageHeader {chainId} launch={detail.launch} />
 
 	<div class="mt-4">
-		<TldrPanel lockupDays={lockupDaysFromSeconds(detail.launch.lockup_period)} />
+		<TldrPanel lockupDays={lockupDaysFromSeconds(detail.launch.lockup_period)} {chainId} />
 	</div>
 
 	<div class="mt-6 grid gap-6 lg:grid-cols-12">
