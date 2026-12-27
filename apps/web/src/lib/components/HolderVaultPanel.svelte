@@ -1,6 +1,7 @@
 <!-- apps/web/src/lib/components/HolderVaultPanel.svelte -->
 <script lang="ts">
 	import { browser } from '$app/env';
+	import { onDestroy } from 'svelte';
 	import {
 		encodeAbiParameters,
 		keccak256,
@@ -51,12 +52,61 @@
 	let txHash = $state<Hex | null>(null);
 	let nowSec = $state(Math.floor(Date.now() / 1000));
 
+	// Secret masking state: salts and commit hash previews stay hidden until
+	// the user explicitly reveals them, so shoulder-surfing never exposes them.
+	const MASKED_SECRET = '••••••••••••••••••••••••••••••••';
+	let showSalt = $state(false);
+	let showCommitHash = $state(false);
+	let showSavedSalt = $state(false);
+	let showManualSalt = $state(false);
+	let copiedField = $state<'salt' | 'saved' | null>(null);
+	let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
 	$effect(() => {
 		const timer = setInterval(() => {
 			nowSec = Math.floor(Date.now() / 1000);
 		}, 1000);
 		return () => clearInterval(timer);
 	});
+
+	function clearCopiedState() {
+		if (copyTimer !== null) {
+			clearTimeout(copyTimer);
+			copyTimer = null;
+		}
+		copiedField = null;
+	}
+
+	// Re-mask everything whenever the wallet, chain, launch, or epoch changes.
+	$effect(() => {
+		// Reading these values registers the effect's reactivity dependencies.
+		const scope = `${selectedEpochId}|${wallet.address ?? ''}|${chainId}|${launch.token}`;
+		void scope;
+		showSalt = false;
+		showCommitHash = false;
+		showSavedSalt = false;
+		showManualSalt = false;
+		clearCopiedState();
+	});
+
+	onDestroy(() => {
+		clearCopiedState();
+	});
+
+	async function copySecret(value: string, field: 'salt' | 'saved') {
+		if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+		try {
+			await navigator.clipboard.writeText(value);
+			if (copyTimer !== null) clearTimeout(copyTimer);
+			copiedField = field;
+			copyTimer = setTimeout(() => {
+				copiedField = null;
+				copyTimer = null;
+			}, 1500);
+		} catch {
+			// Clipboard API unavailable or denied; never claim a failed copy succeeded.
+		}
+	}
 
 	function generateSalt(): Hex {
 		const bytes = new Uint8Array(32);
@@ -68,6 +118,15 @@
 			}
 		}
 		return toHex(bytes);
+	}
+
+	function handleRegenerateSalt() {
+		saltHex = generateSalt();
+		showSalt = false;
+		showCommitHash = false;
+		if (copiedField === 'salt') {
+			clearCopiedState();
+		}
 	}
 
 	let storageKey = $derived(
@@ -233,6 +292,10 @@
 				selectedEpochId
 			);
 			saltHex = generateSalt();
+			showSalt = false;
+			showCommitHash = false;
+			showSavedSalt = false;
+			clearCopiedState();
 			onRefresh?.();
 		} catch (err) {
 			errorMsg = decodeProtocolError(err, 'Commit transaction failed.');
@@ -274,6 +337,9 @@
 
 			persistCommit(null, selectedEpochId);
 			manualSaltInput = '';
+			showSavedSalt = false;
+			showManualSalt = false;
+			clearCopiedState();
 			onRefresh?.();
 		} catch (err) {
 			errorMsg = decodeProtocolError(err, 'Reveal transaction failed.');
@@ -439,16 +505,71 @@
 							before the 48h window closes.
 						</div>
 						{#if savedCommit}
-							<div class="mt-1 break-all text-[11px] text-base-content/70">
-								Saved salt: {savedCommit.salt}
+							<div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-base-content/70">
+								<span>Saved salt:</span>
+								<div class="flex items-center gap-1.5">
+									<button
+										type="button"
+										class="btn btn-ghost btn-xs font-mono"
+										data-testid="toggle-saved-salt"
+										aria-pressed={showSavedSalt}
+										aria-label={showSavedSalt ? 'Hide saved salt' : 'Show saved salt'}
+										onclick={() => (showSavedSalt = !showSavedSalt)}
+									>
+										{showSavedSalt ? 'Hide' : 'Show'}
+									</button>
+									<button
+										type="button"
+										class="btn btn-ghost btn-xs font-mono"
+										data-testid="copy-saved-salt"
+										aria-label="Copy saved salt"
+										onclick={() => copySecret(savedCommit.salt, 'saved')}
+									>
+										{copiedField === 'saved' ? 'Copied' : 'Copy'}
+									</button>
+								</div>
 							</div>
+							{#if showSavedSalt}
+								<div
+									data-testid="boost-saved-salt-value"
+									class="mt-1 break-all rounded bg-base-200 px-2 py-1 text-[11px] text-base-content/85"
+								>
+									{savedCommit.salt}
+								</div>
+							{:else}
+								<div
+									data-testid="boost-saved-salt-value"
+									aria-label="Saved commit salt hidden"
+									class="mt-1 break-all rounded bg-base-200 px-2 py-1 text-[11px] text-base-content/60 select-none"
+								>
+									{MASKED_SECRET}
+								</div>
+							{/if}
 						{:else}
-							<input
-								type="text"
-								class="input input-xs input-bordered mt-2 w-full bg-base-200 font-mono text-xs"
-								bind:value={manualSaltInput}
-								placeholder="Paste 32-byte commit salt (0x...)"
-							/>
+							<div class="mt-2 flex items-center gap-1.5">
+								<input
+									type={showManualSalt ? 'text' : 'password'}
+									autocomplete="off"
+									spellcheck={false}
+									class="input input-xs input-bordered w-full bg-base-200 font-mono text-xs"
+									bind:value={manualSaltInput}
+									data-testid="boost-manual-salt-input"
+									aria-label="Commit salt"
+									placeholder="Paste 32-byte commit salt (0x...)"
+								/>
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs font-mono shrink-0"
+									data-testid="toggle-manual-salt"
+									aria-pressed={showManualSalt}
+									aria-label={showManualSalt
+										? 'Hide commit salt input'
+										: 'Show commit salt input'}
+									onclick={() => (showManualSalt = !showManualSalt)}
+								>
+									{showManualSalt ? 'Hide' : 'Show'}
+								</button>
+							</div>
 						{/if}
 					</div>
 
@@ -461,22 +582,80 @@
 					</button>
 				{:else}
 					<div class="space-y-2 font-mono text-[11px] text-base-content/70">
-						<div class="flex items-center justify-between gap-2">
+						<div class="flex flex-wrap items-center justify-between gap-2">
 							<span>Salt (stored locally on commit):</span>
-							<button
-								type="button"
-								class="btn btn-ghost btn-xs font-mono"
-								disabled={busy}
-								onclick={() => (saltHex = generateSalt())}
-							>
-								Regenerate Salt
-							</button>
-						</div>
-						<div class="break-all rounded bg-base-200 px-2 py-1 text-base-content/85">{saltHex}</div>
-						{#if commitHashPreview}
-							<div class="break-all text-base-content/60">
-								keccak256(abi.encode(holder, {selectedEpochId}, salt)): {commitHashPreview}
+							<div class="flex items-center gap-1.5">
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs font-mono"
+									data-testid="toggle-boost-salt"
+									aria-pressed={showSalt}
+									aria-label={showSalt ? 'Hide commit salt' : 'Show commit salt'}
+									onclick={() => (showSalt = !showSalt)}
+								>
+									{showSalt ? 'Hide' : 'Show'}
+								</button>
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs font-mono"
+									data-testid="copy-boost-salt"
+									aria-label="Copy commit salt"
+									onclick={() => copySecret(saltHex, 'salt')}
+								>
+									{copiedField === 'salt' ? 'Copied' : 'Copy'}
+								</button>
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs font-mono"
+									disabled={busy}
+									onclick={handleRegenerateSalt}
+								>
+									Regenerate Salt
+								</button>
 							</div>
+						</div>
+						{#if showSalt}
+							<div data-testid="boost-salt-value" class="break-all rounded bg-base-200 px-2 py-1 text-base-content/85">
+								{saltHex}
+							</div>
+						{:else}
+							<div
+								data-testid="boost-salt-value"
+								aria-label="Commit salt hidden"
+								class="break-all rounded bg-base-200 px-2 py-1 text-base-content/85 select-none"
+							>
+								{MASKED_SECRET}
+							</div>
+						{/if}
+						{#if commitHashPreview}
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<span>Commit hash preview (Epoch #{selectedEpochId}):</span>
+								<button
+									type="button"
+									class="btn btn-ghost btn-xs font-mono"
+									data-testid="toggle-commit-hash"
+									aria-pressed={showCommitHash}
+									aria-label={showCommitHash
+										? 'Hide commit hash preview'
+										: 'Show commit hash preview'}
+									onclick={() => (showCommitHash = !showCommitHash)}
+								>
+									{showCommitHash ? 'Hide' : 'Show'}
+								</button>
+							</div>
+							{#if showCommitHash}
+								<div data-testid="boost-commit-hash-value" class="break-all text-base-content/60">
+									keccak256(abi.encode(holder, {selectedEpochId}, salt)): {commitHashPreview}
+								</div>
+							{:else}
+								<div
+									data-testid="boost-commit-hash-value"
+									aria-label="Commit hash preview hidden"
+									class="break-all text-base-content/60 select-none"
+								>
+									{MASKED_SECRET}
+								</div>
+							{/if}
 						{/if}
 					</div>
 
