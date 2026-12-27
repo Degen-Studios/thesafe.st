@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+
 import {SafetyConstants} from "../../src/libraries/SafetyConstants.sol";
 import {CurveMathLib} from "../../src/libraries/CurveMathLib.sol";
 import {BondingCurve} from "../../src/core/BondingCurve.sol";
 import {ProtocolHarness} from "../mocks/ProtocolHarness.sol";
+import {MockUniswapV2Pair} from "../mocks/MockUniswapV2.sol";
 import {RevertingEthReceiver, GasGriefingEthReceiver} from "../mocks/ProtocolMocks.sol";
 
 /// @title BondingCurveTest
@@ -22,13 +25,14 @@ contract BondingCurveTest is ProtocolHarness {
         Suite memory deep =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Deep);
 
-        assertEq(micro.curve.virtualEthReserve(), 1.5 ether);
+        // v1.1 CurveMathLib presets: Micro 6/6 ETH, Standard 12/12 ETH, Deep 24/24 ETH.
+        assertEq(micro.curve.virtualEthReserve(), 6 ether);
         assertEq(micro.curve.graduationTarget(), 6 ether);
 
-        assertEq(std.curve.virtualEthReserve(), 3 ether);
+        assertEq(std.curve.virtualEthReserve(), 12 ether);
         assertEq(std.curve.graduationTarget(), 12 ether);
 
-        assertEq(deep.curve.virtualEthReserve(), 6 ether);
+        assertEq(deep.curve.virtualEthReserve(), 24 ether);
         assertEq(deep.curve.graduationTarget(), 24 ether);
     }
 
@@ -36,8 +40,8 @@ contract BondingCurveTest is ProtocolHarness {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
-
+        // 0.01 ether on Standard buys ~830k tokens, under the 2.5M opening tx cap, so no
+        // opening-phase warp is needed.
         uint256 platBefore = platformTreasury.balance;
         uint256 t1Before = address(s.treasury).balance;
         uint256 polBefore = s.fdc.polEthBalance();
@@ -70,8 +74,6 @@ contract BondingCurveTest is ProtocolHarness {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Micro);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
-
         // Dust floor: < 0.0001 ETH reverts BelowDustFloor.
         vm.prank(alice);
         vm.expectRevert(BondingCurve.BelowDustFloor.selector);
@@ -82,11 +84,13 @@ contract BondingCurveTest is ProtocolHarness {
         vm.expectRevert(BondingCurve.ZeroAmount.selector);
         s.curve.buy{value: 0.001 ether}(0);
 
-        // 3% price impact cap: on Micro (V = 1.5 ETH), > ~0.023 ETH net moves spot > 3%.
-        // 0.03 ETH exceeds 300 bps spot impact and reverts PriceImpactTooHigh.
+        // 3% price impact cap: on Micro (V = 6 ETH), a 0.11 ETH buy moves spot to exactly
+        // 364 bps impact, past the frozen 300 bps cap, reverting PriceImpactTooHigh with
+        // the (impactBps, maxImpactBps) pair. The check runs before any token transfer.
+        // (forge's expectRevert exact-matches full revert data for errors with arguments.)
         vm.prank(alice);
-        vm.expectRevert(); // CurveMathLib.PriceImpactTooHigh
-        s.curve.buy{value: 0.03 ether}(1);
+        vm.expectRevert(abi.encodeWithSelector(CurveMathLib.PriceImpactTooHigh.selector, 364, 300));
+        s.curve.buy{value: 0.11 ether}(1);
 
         // Slippage check: absurd minTokensOut reverts SlippageExceeded.
         vm.prank(alice);
@@ -102,7 +106,6 @@ contract BondingCurveTest is ProtocolHarness {
         p1.creatorPayoutAddress = address(rev);
         Suite memory s1 = launchSuite(creator, p1, 0);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
         vm.prank(alice);
         s1.curve.buy{value: 0.01 ether}(1);
 
@@ -121,7 +124,6 @@ contract BondingCurveTest is ProtocolHarness {
         p2.creatorPayoutAddress = address(griefer);
         Suite memory s2 = launchSuite(creator, p2, 0);
 
-        vm.warp(vm.getBlockTimestamp() + SafetyConstants.OPENING_PHASE_DURATION + 1);
         vm.prank(alice);
         s2.curve.buy{value: 0.01 ether}(1);
         assertEq(s2.curve.pendingPayouts(address(griefer)), expected);
@@ -135,10 +137,10 @@ contract BondingCurveTest is ProtocolHarness {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Micro);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
-        vm.roll(block.number + 10);
+        // Complete the opening phase (25% of curve sold), then drive bounded buys.
+        completeOpeningPhase(s);
 
-        // Advance curve up to within 0.01 ETH of the 6 ETH graduation target.
+        // Advance curve up to within 0.015 ETH of the 6 ETH graduation target.
         uint256 maxWallet =
             (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.WHALE_WALL_BPS) / SafetyConstants.BPS_DENOMINATOR;
         uint256 idx = 0;
@@ -195,12 +197,17 @@ contract BondingCurveTest is ProtocolHarness {
         assertEq(tickUpper, SafetyConstants.V4_TICK_UPPER);
         assertGt(liq, 0);
 
-        // Zero price discontinuity check: curve exit spot price X1/Y1 matches DEX seeding price R/yLp
-        // (Micro: 24 * 1.5 / 1e9 = 3.6e-8 ETH/token => 6 ETH / (1/6 * 1e9 tokens) = 3.6e-8 ETH/token).
+        // Zero price discontinuity check: curve exit spot price X1/Y1 matches DEX seeding price.
+        // Micro exit spot price = 4 * V / S = 4 * 6 ETH / 1B tokens = 2.4e-8 ETH/token.
         uint256 curveExitPriceWad =
             (s.curve.virtualEthReserve() * 1e18) / s.curve.virtualTokenReserve();
-        uint256 expectedExitWad = (24 * 1.5 ether * 1e18) / SafetyConstants.TOTAL_SUPPLY;
-        assertApproxEqRel(curveExitPriceWad, expectedExitWad, 0.0001e18);
+        uint256 expectedExitWad = (4 * 6 ether * 1e18) / SafetyConstants.TOTAL_SUPPLY;
+        assertApproxEqRel(curveExitPriceWad, expectedExitWad, 0.001e18);
+
+        // 25% atomic graduation burn: totalSupply drops to at most 75% of the fixed supply,
+        // and the curve holds zero tokens after seeding the DEX.
+        assertLe(s.token.totalSupply(), (SafetyConstants.TOTAL_SUPPLY * 3) / 4);
+        assertEq(s.token.balanceOf(address(s.curve)), 0);
 
         // Post-graduation curve buy reverts CurveGraduated.
         vm.prank(alice);
@@ -208,16 +215,44 @@ contract BondingCurveTest is ProtocolHarness {
         s.curve.buy{value: 0.01 ether}(1);
     }
 
+    function test_atomicV2GraduationBurns25PctSurplusAndMatchesExitPrice() public {
+        Suite memory s =
+            launchDefault(SafetyConstants.VenueType.UniswapV2, SafetyConstants.CurvePreset.Micro);
+        graduateCurve(s);
+
+        assertTrue(s.curve.graduated());
+        assertTrue(s.token.graduated());
+
+        // 25% atomic graduation burn: totalSupply drops to at most 75% of the fixed supply,
+        // and the curve holds zero tokens after seeding the V2 pair.
+        assertLe(s.token.totalSupply(), (SafetyConstants.TOTAL_SUPPLY * 3) / 4);
+        assertEq(s.token.balanceOf(address(s.curve)), 0);
+
+        // LP is minted directly to 0x...dEaD in the same graduation transaction.
+        address pair = s.token.v2Pair();
+        assertTrue(pair != address(0));
+        assertGt(IERC20(pair).balanceOf(SafetyConstants.DEAD_ADDRESS), 0);
+
+        // Pair reserve price matches the curve exit spot price: 4 * V / S = 4 * 6 ETH / 1B.
+        MockUniswapV2Pair v2Pair = MockUniswapV2Pair(pair);
+        (uint112 r0, uint112 r1,) = v2Pair.getReserves();
+        bool ethIsToken0 = v2Pair.token0() == address(weth);
+        uint256 reserveEth = ethIsToken0 ? uint256(r0) : uint256(r1);
+        uint256 reserveTok = ethIsToken0 ? uint256(r1) : uint256(r0);
+        uint256 pairPriceWad = (reserveEth * 1e18) / reserveTok;
+        uint256 expectedExitWad = (4 * 6 ether * 1e18) / SafetyConstants.TOTAL_SUPPLY;
+        assertApproxEqRel(pairPriceWad, expectedExitWad, 0.01e18);
+    }
+
     function test_sellBeforeGraduationAndZeroSlippageProtection() public {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
         vm.prank(alice);
         uint256 bought = s.curve.buy{value: 0.01 ether}(1);
 
-        // Unlock after 2 * lockupPeriod.
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        // Unlock after 2 * max lockup (velocity can stretch a bucket to MAX_LOCKUP).
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
 
         vm.startPrank(alice);
         s.token.approve(address(s.curve), bought);

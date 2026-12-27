@@ -47,8 +47,14 @@ contract ProtocolFuzzTest is Test {
         CurveMathLib.Quote memory qSell = CurveMathLib.quoteSell(x1, y1, qBuy.amountOut);
         assertLe(qSell.amountOut, netEth);
 
+        // Verify v1.1 supply split (50% curve / 25% sealed LP / 25% atomic burn) and R == V.
+        assertEq(p.curveSaleTokens, SafetyConstants.TOTAL_SUPPLY / 2);
+        assertEq(p.lpMigrationTokens, SafetyConstants.TOTAL_SUPPLY / 4);
+        assertEq(p.graduationBurnTokens, SafetyConstants.TOTAL_SUPPLY / 4);
+        assertEq(p.graduationEthTarget, p.virtualEth);
+
         // Exact zero price discontinuity at graduation:
-        // Curve exit spot price = (5 * V) / (yLp + yPad) == R_target / yLp == 24 * V / S.
+        // Curve exit spot price = (2 * V) / (yLp + yPad) == R_target / yLp == 4 * V / S.
         uint256 exitEth = p.virtualEth + p.graduationEthTarget;
         uint256 exitTok = p.lpMigrationTokens + p.virtualTokenPad;
         uint256 curveExitWad = Math.mulDiv(exitEth, 1e18, exitTok);
@@ -139,7 +145,8 @@ contract ProtocolFuzzTest is Test {
     function testFuzz_lotLedgerBoundedStorageAndConservation(
         uint8 numBuysRaw,
         uint16 stepHoursRaw,
-        uint16 sellPctRaw
+        uint16 sellPctRaw,
+        uint32 lockupSeedRaw
     ) public {
         uint256 numBuys = bound(uint256(numBuysRaw), 1, 45);
         uint256 stepSec = bound(uint256(stepHoursRaw), 1, 48) * 1 hours;
@@ -147,30 +154,39 @@ contract ProtocolFuzzTest is Test {
 
         uint256 launchTs = 1_750_000_000;
         uint256 nowTs = launchTs;
-        uint256 lockup = SafetyConstants.DEFAULT_LOCKUP;
         uint256 totalBal = 0;
 
         for (uint256 i = 0; i < numBuys; i++) {
             uint256 amt = 100_000e18 + i * 1_000e18;
-            _ledger.recordBuy(nowTs, launchTs, amt);
+            uint256 effLock = bound(
+                uint256(keccak256(abi.encode(lockupSeedRaw, i))),
+                SafetyConstants.MIN_LOCKUP,
+                SafetyConstants.MAX_LOCKUP
+            );
+            _ledger.recordBuy(nowTs, launchTs, amt, effLock);
             totalBal += amt;
             assertLe(_ledger.buckets.length, SafetyConstants.MAX_DAILY_BUCKETS);
             nowTs += stepSec;
         }
 
-        // Advance well past 2 * lockup so all buckets mature.
-        uint256 matureTs = nowTs + 2 * lockup + 1 days;
-        LotLedgerLib.SellableResult memory sr =
-            _ledger.coalesceAndComputeSellable(matureTs, lockup, lockup);
+        for (uint256 i = 0; i < _ledger.buckets.length; i++) {
+            uint256 bLock = uint256(_ledger.buckets[i].lockupDuration);
+            assertGe(bLock, SafetyConstants.MIN_LOCKUP);
+            assertLe(bLock, SafetyConstants.MAX_LOCKUP);
+        }
+
+        // Advance well past 2 * MAX_LOCKUP so every bucket matures regardless of velocity lockup.
+        uint256 matureTs = nowTs + 2 * SafetyConstants.MAX_LOCKUP + 1 days;
+        LotLedgerLib.SellableResult memory sr = _ledger.coalesceAndComputeSellable(matureTs, 0);
         assertEq(sr.sellable, totalBal);
 
         // Consume a fuzzed percentage of unlocked tokens.
         uint256 wantSell = (totalBal * sellPct) / 100;
         if (wantSell > 0) {
-            _ledger.consumeForSell(wantSell, sr.sellable, matureTs, lockup, lockup, 0, 0);
+            _ledger.consumeForSell(wantSell, sr.sellable, matureTs, 0, 0, 0);
             totalBal -= wantSell;
             LotLedgerLib.SellableResult memory srAfter =
-                _ledger.coalesceAndComputeSellable(matureTs, lockup, lockup);
+                _ledger.coalesceAndComputeSellable(matureTs, 0);
             assertEq(srAfter.sellable, totalBal);
         }
 
@@ -180,5 +196,49 @@ contract ProtocolFuzzTest is Test {
             sumBuckets += uint256(_ledger.buckets[i].amount);
         }
         assertEq(sumBuckets, totalBal);
+    }
+
+    function testFuzz_velocityLockupBoundsAndMonotonicity(
+        uint32 baseLockupRaw,
+        uint128 priorVolRaw,
+        uint128 buyVolRaw,
+        uint32 elapsedRaw
+    ) public pure {
+        uint256 baseLockup =
+            bound(uint256(baseLockupRaw), SafetyConstants.MIN_LOCKUP, SafetyConstants.MAX_LOCKUP);
+        uint256 priorVol = bound(uint256(priorVolRaw), 0, SafetyConstants.VELOCITY_MAX_VOLUME * 2);
+        uint256 buyVol = bound(uint256(buyVolRaw), 1, SafetyConstants.VELOCITY_MAX_VOLUME * 2);
+        uint256 elapsed = bound(uint256(elapsedRaw), 0, SafetyConstants.VELOCITY_WINDOW * 2);
+
+        uint256 eff = _evalVelocityLockup(baseLockup, priorVol, buyVol, elapsed);
+        assertGe(eff, baseLockup);
+        assertLe(eff, SafetyConstants.MAX_LOCKUP);
+
+        uint256 effBiggerBuy =
+            _evalVelocityLockup(baseLockup, priorVol, buyVol + 1_000_000e18, elapsed);
+        assertGe(effBiggerBuy, eff);
+
+        uint256 effLater = _evalVelocityLockup(baseLockup, priorVol, buyVol, elapsed + 60);
+        assertLe(effLater, eff);
+    }
+
+    function _evalVelocityLockup(
+        uint256 baseLockup,
+        uint256 priorVol,
+        uint256 buyVol,
+        uint256 elapsed
+    ) private pure returns (uint256 effLock) {
+        uint256 decayed = 0;
+        if (elapsed < SafetyConstants.VELOCITY_WINDOW) {
+            decayed = Math.mulDiv(
+                priorVol, SafetyConstants.VELOCITY_WINDOW - elapsed, SafetyConstants.VELOCITY_WINDOW
+            );
+        }
+        uint256 newVol = decayed + buyVol;
+        uint256 span = SafetyConstants.MAX_LOCKUP - baseLockup;
+        if (span == 0) return baseLockup;
+        if (newVol >= SafetyConstants.VELOCITY_MAX_VOLUME) return SafetyConstants.MAX_LOCKUP;
+        uint256 extra = Math.mulDiv(span, newVol, SafetyConstants.VELOCITY_MAX_VOLUME);
+        return baseLockup + extra;
     }
 }

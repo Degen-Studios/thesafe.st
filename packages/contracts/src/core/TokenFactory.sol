@@ -24,8 +24,12 @@ import {
 } from "./SuiteDeployers.sol";
 
 /// @title TokenFactory
-/// @notice Immutable, zero-admin factory for launching TheSafe.st SafeSuperToken v1
+/// @notice Immutable, zero-admin factory for launching TheSafe.st SafeSuperToken v1.1
 ///         suites (Whitepaper sections 8.0, 8.2, 8.7).
+///
+///         Launch scope: single-chain launches only until an audited bridge exists.
+///         A future unbridged dual-chain model would fall back to 500M tokens per
+///         chain; v1 tokens and their deployments are untouched by v1.1.
 ///
 ///         Key invariants:
 ///         - Chain admission and DEX infrastructure resolve strictly from
@@ -90,7 +94,7 @@ contract TokenFactory is ITokenFactory, ReentrancyGuardTransient {
     // Constants
     // ------------------------------------------------------------------
 
-    bytes32 private constant REGISTRY_SALT = keccak256("safest.v1.sibling-registry");
+    bytes32 private constant REGISTRY_SALT = keccak256("safest.v1.1.sibling-registry");
     bytes32 private constant SALT_TAG_TOKEN = keccak256("TOKEN");
     bytes32 private constant SALT_TAG_CURVE = keccak256("CURVE");
     bytes32 private constant SALT_TAG_ADAPTER = keccak256("ADAPTER");

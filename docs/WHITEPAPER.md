@@ -1,7 +1,7 @@
 # TheSafe.st: SafeSuperToken Whitepaper
 
 **TheSafest Product Whitepaper**
-**Status:** Early-stage consolidated design. Brainstorm and early-draft material folded into one implementable outline for architects. Reviewed and revised 2026-11-20; revised 2026-12-03 (multi-chain targets, lock default, sealed-liquidity add path, separate per-chain supply, sibling registry, EVM V4-plus-V2 with no V3, Solana LP plan); revised 2026-12-25 (genesis platform community token for growth and governance; see §7.6, §11).
+**Status:** Early-stage consolidated design. Brainstorm and early-draft material folded into one implementable outline for architects. Reviewed and revised 2026-11-20; revised 2026-12-03 (multi-chain targets, lock default, sealed-liquidity add path, separate per-chain supply, sibling registry, EVM V4-plus-V2 with no V3, Solana LP plan); revised 2026-12-25 (genesis platform community token for growth and governance; see §7.6, §11); revised 2026-12-27 (v1.1 curve share, curve-sold opening phase, velocity lockup, single-chain launch scope, and W4 Sybil update; see §2.2, §2.3, §2.5, §2.6, §8.4, §11).
 **Sources merged:** product-spec.md · lp-adapter-spec.md · treasury-disbursement-spec.md (plus brief §5 multi-DEX / dashboard context). The 2026-11-20 revision applies the 18 approved review recommendations plus the approved audit fixes (see §11). The 2026-12-03 revision is listed in the change log.
 **Audience:** Contract architects, auditors, and product reviewers implementing the SafeSuperToken / factory design
 **Authority:** This whitepaper is the authority. brief.md is a historical brief.
@@ -34,6 +34,7 @@ A token should be launchable for **$1 or less** and still be protected against t
 
 * Multi-chain launch platform targeting **Base**, **Robinhood Chain**, and **Solana**. **Base** is the first launch chain. Robinhood Chain and Solana follow once each meets the §8.0 eligibility checklist. Solana is expected to take more work; it is a target because of the chain's popularity, not because SVM parity is already proven.
 * **Revised 2026-12-03:** for v1 and the first architecture pass, each admitted chain has a **separate supply**: its own mint, liquidity, treasury, and FDC (or Solana program equivalents), with **no bridging**. The 1% whale wall is **per chain** (§2.2, §8.4).
+* **Revised 2026-12-27 (v1.1):** new v1.1 launches are **single-chain only** (1,000,000,000 supply on one chosen chain) until an audited bridge exists, preventing split-liquidity multi-chain launches without canonical supply unification (documented fallback if dual-chain launches are ever enabled without a bridge: 500,000,000 per chain). Existing v1 tokens remain untouched on the v1 factory.
 * Tokens launchable for **$1 or less**
 * Rug-resistant liquidity; earnings via tx fees; protocol-owned liquidity grows from the 0.30% liquidity fee
 * Optimize for **dwell time over launch volume**
@@ -41,7 +42,7 @@ A token should be launchable for **$1 or less** and still be protected against t
 
 ### 1.6 Document flags
 
-Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-stage. They are **not** locked into contract immutables until promoted into final SafeSuperToken / factory design. Exact formulas, voting thresholds, vesting durations, engagement metrics, and any number marked **OPEN** remain to be decided. Items changed in the 2026-11-20 review are marked **Revised 2026-11-20**. Items changed in the 2026-12-03 revision are marked **Revised 2026-12-03**.
+Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-stage. They are **not** locked into contract immutables until promoted into final SafeSuperToken / factory design. Exact formulas, voting thresholds, vesting durations, engagement metrics, and any number marked **OPEN** remain to be decided. Items changed in the 2026-11-20 review are marked **Revised 2026-11-20**. Items changed in the 2026-12-03 revision are marked **Revised 2026-12-03**. Items changed in the 2026-12-27 v1.1 upgrade are marked **Revised 2026-12-27 (v1.1)**.
 
 ## 2. Safety Mechanisms
 
@@ -51,7 +52,7 @@ Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-sta
 
 | ID | Decision | Why |
 | :---- | :---- | :---- |
-| 1 | **Revised 2026-11-20:** the separate one-week sell block per buy is **dropped**. Each lot has **one lock clock**: the launcher-selected lockup (L1), followed by continuously decaying sell friction. **Revised 2026-12-03:** the launcher range remains **3 to 14 days** with a **3-day floor**; the **recommended default is 7 days**. | One clock per lot removes the ambiguity of two overlapping timers. Safety still attaches to the **lot**, not just the wallet. The 7-day default keeps a conservative starting point without taking the 3-day floor away from launchers who need it. |
+| 1 | **Revised 2026-11-20:** the separate one-week sell block per buy is **dropped**. Each lot has **one lock clock**: the launcher-selected lockup (L1), followed by continuously decaying sell friction. **Revised 2026-12-03:** the launcher range remains **3 to 14 days** with a **3-day floor**; the **recommended default is 7 days**. **Revised 2026-12-27 (v1.1):** **velocity-scaled lockup** lengthens each buy lot's effective lockup linearly from the launcher's base `lockupPeriod` toward the **14-day maximum** as rolling 15-minute buy volume approaches 25,000,000 tokens (2.5% of supply). Calm buying stays near the base lockup; rapid buying stays locked longer. Buys are never blocked and matured lots never relock. | One clock per lot removes the ambiguity of two overlapping timers. Safety still attaches to the **lot**, not just the wallet. Velocity scaling keeps rapid multi-wallet accumulation locked longer without blocking buys or breaking the 3-to-14-day bounds. |
 | 2 | **Proportional reset:** selling a fraction resets only that fraction of cooldown progress, not a full binary reset. | Partial trims cost something; full dumps cost everything; binary reset trains holders never to trim. |
 | 3 | **Continuous decay:** no discrete unlock cliff and no closing sale window. **Revised 2026-11-20:** after the lock ends, sell friction decays continuously (form and curve OPEN). | Hard cliffs are sniper-timeable; closing windows can trap holders. |
 | 4 | Shortened-cooldown eligibility uses **TWAB** (time-weighted average balance), not spot balance. | Stops last-minute buy-ins from looking like long-held positions. |
@@ -66,7 +67,7 @@ Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-sta
 | **W1** | **Revised 2026-11-20:** hard cap of **1% of total supply**, checked **on transfer-in only**; a transfer that would put a non-exempt recipient above the cap **reverts**. **Exemptions are an immutable list set in the constructor:** pool(s), V4 PoolManager, bonding curve, adapters, Fee Disbursement Contract, T1 treasury, burn address. **No passive push-over:** a holder whose share rises above 1% because total supply shrank (burns) is not penalized and can still sell; they just cannot receive more. **Revised 2026-12-03:** "total supply" means **that chain's total supply**. The whale wall is **per chain**. There is no v1 bridging, so supplies do not add up across chains. A later move to unified supply would reopen this decision (§10). | Exempt list fixed at deploy; never mutable. Per-chain cap. |
 | **W2** | **Mint-and-dilute backstop.** **Revised 2026-11-20:** fires only for inbound paths that must not revert (for example, a bridge receipt, where a revert could strand funds in the bridge) and that would put a wallet above 1%. Excess is minted and distributed to long-term holders (time-weighted) through a **reward-per-share accumulator** that holders claim themselves (no loop over holders). **Per-event and per-period mint caps** apply (values OPEN). **Paused during the bonding-curve phase** (§2.6). **Revised 2026-12-03:** v1 has **no bridging**, so W2 does not fire on bridge receipts in the first architecture pass. The rule is kept for any later must-not-revert inbound path, including a future LotBridge receipt (§8.4). | Makes cornering pointless, not merely impossible. |
 | **W3** | Dilution trigger cooldown: same wallet cannot trigger again for **24 hours**. | Caps drip-feed inflation attacks. |
-| **W4** | **Sybil awareness:** 1% per-wallet does not stop N wallets each at about 1%. | **OPEN risk.** Opening-phase caps (§2.5) and the price-impact cap slow Sybil buying; they do not stop it. |
+| **W4** | **Sybil awareness (Revised 2026-12-27, v1.1):** 1% per-wallet does not stop N coordinated wallets from each buying up to the cap. v1.1 adds three on-chain friction layers against Sybil bundling: (1) opening-phase caps (0.5% wallet, 0.25% tx, one buy per wallet per block, per-block aggregate cap) persist until **25% of curve sale supply (125,000,000 tokens)** is sold rather than expiring on a fixed clock, so bundles cannot wait out a quiet timer; (2) **velocity lockup** stretches lockups toward 14 days when aggregate buying accelerates across wallets; and (3) reducing the curve share to **50% (500,000,000 tokens)** with 25% sealed LP and 25% atomic graduation burn leaves less supply on the curve and raises cornering cost. Token pages also surface on-chain bundling warnings when multiple wallets buy near the cap within minutes. | **Active residual risk.** v1.1 mitigations and UI bundling warnings slow and expose Sybil accumulation, but cannot eliminate multi-wallet coordination on permissionless chains (§9.2). |
 | **W5** | Burns dynamically offset mint-and-dilute inflation (F2, §3.2). Fixed ~50% fee burn superseded. | Surgical inflation counterweight. |
 | **W6** | Hard revert + mint-and-dilute + burns run **together**. | Brand aim: even a $1 launch should be hard to corner. This is a design aim, not a promise of earnings or price. |
 
@@ -76,8 +77,8 @@ Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-sta
 
 | ID | Decision | Notes |
 | :---- | :---- | :---- |
-| **L1** | **Revised 2026-11-20:** launcher-selectable lockup of **3 to 14 days** (3-day floor), hardcoded at launch. This is the only lock clock per lot. **Revised 2026-12-03:** the **recommended default is 7 days**. | No near-zero lock that undercuts "safest." |
-| **L2** | **Per-lot** lockup: each buy is its own lot with an independent timer, stored in bounded buckets (§2.4). | Staggered unlocks; no shared cliff. |
+| **L1** | **Revised 2026-11-20:** launcher-selectable lockup of **3 to 14 days** (3-day floor), hardcoded at launch. This is the only lock clock per lot. **Revised 2026-12-03:** the **recommended default is 7 days**. **Revised 2026-12-27 (v1.1):** serves as the **base lockup** for **velocity lockup**, which scales each lot's effective lockup within `[lockupPeriod, 14 days]` based on linearly decaying rolling 15-minute buy volume (saturating at 25,000,000 tokens, or 2.5% of supply). | No near-zero lock that undercuts "safest"; rapid bursts automatically unlock later up to 14 days. |
+| **L2** | **Per-lot** lockup: each buy is its own lot with an independent timer and effective lockup duration, stored in bounded buckets (§2.4). Same-day coalescing preserves the longer lockup duration so a calm follow-up buy cannot shorten an earlier burst lockup. | Staggered unlocks; no shared cliff; burst lots stay locked. |
 | **L3** | **Revised 2026-11-20:** after a lot's lock ends, the lot stays **sellable permanently**. There is **no closing sale window and no relock** after a missed window. Sell friction may decay continuously (L4). | A holder who is offline during a crash is never trapped. |
 | **L4** | Proportional / continuous decay applies **per lot**. | Consistent with the cooldown model. |
 | **L5** | **Revised 2026-11-20:** transfers **and bridging** carry the original transaction timestamp. **Revised 2026-12-03:** v1 has **no bridging**; the bridging half of this rule applies only if a later LotBridge is added (§8.4). | Prevents lockup laundering without surprising resets. |
@@ -102,12 +103,12 @@ Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-sta
 
 | Rule | Decision | Value |
 | :---- | :---- | :---- |
-| Opening phase | Applies for the first N blocks / minutes after launch. | N OPEN |
-| Per-wallet cap | **0.5% of that chain's total supply** during the opening phase (then W1's 1% per chain). **Revised 2026-12-03:** both caps are per chain. | Decided |
-| Per-tx and per-block caps | Small caps on buy size per tx and per block. | Values OPEN |
+| Opening phase | **Revised 2026-12-27 (v1.1):** lasts until **25% of curve sale supply (125,000,000 tokens)** is sold, using a one-way on-chain latch (`openingCompleted`) that never re-enters (replaces v1's fixed 15-minute timer). | 25% of curve sold (125M tokens) |
+| Per-wallet cap | **0.5% of that chain's total supply** during the opening phase (then W1's 1% per chain). **Revised 2026-12-03:** both caps are per chain. | Decided (50 bps opening, 100 bps permanent) |
+| Per-tx and per-block caps | Small caps on buy size per tx and per block during the opening phase. **Revised 2026-12-27 (v1.1):** 0.25% per tx (25 bps); aggregate per-block cap of **50 bps** on Base and **15 bps** on Robinhood Chain. | 25 bps/tx; 50 bps Base, 15 bps Robinhood |
 | One buy per wallet per block | During the opening phase. | Decided |
-| Price-impact cap | Per-trade cap of **about 2% to 5%**, computed from the curve's or pool's **own reserves** (no external oracle). Trades above the cap revert. | Exact value OPEN (within 2% to 5%) |
-| Minimum trade size | Dust trades below a minimum revert, to stop fee-rounding bypass. Size floor only, not a closure. | Value OPEN |
+| Price-impact cap | Per-trade cap of **3% (300 bps)**, computed from the curve's or pool's **own reserves** (no external oracle). Trades above the cap revert. | 300 bps (3%) |
+| Minimum trade size | Dust trades below **0.0001 ETH** revert, to stop fee-rounding bypass. Size floor only, not a closure. | 0.0001 ETH |
 | Slippage | Every trade path requires a **minimum-output** argument; zero slippage protection is rejected. | Decided |
 
 **Buying always stays open.** These are size caps; a large buyer splits into smaller trades. Tradeoffs: slower price discovery; a single large buy is rejected and must be split.
@@ -120,9 +121,10 @@ Sections marked **Brainstorm**, **OPEN**, or **subject to change** are early-sta
 * The curve is **minimal, immutable, no admin, no proxy, audited**. It accepts buys and sells only through its own functions.
 * Fees on the curve are taken **in ETH** (§3.1). The 0.30% liquidity fee stays in the curve's real reserves (§3.4).
 * **W2 mint is paused** during the curve phase.
-* **Graduation:** at a set market-cap threshold (OPEN), the curve moves to the DEX **atomically in a single transaction**, using the curve's own price, with V2 LP burned or a V4 position sealed in the adapter (§4). **Revised 2026-12-03:** there is **no V3** path (§8.1). On Solana, graduation is from our own immutable curve into the Solana LP adapter (§4.9, §8.0).
+* **Graduation:** at a set market-cap threshold, the curve moves to the DEX **atomically in a single transaction**, using the curve's own price, with V2 LP burned or a V4 position sealed in the adapter (§4). **Revised 2026-12-03:** there is **no V3** path (§8.1). On Solana, graduation is from our own immutable curve into the Solana LP adapter (§4.9, §8.0).
+* **Revised 2026-12-27 (v1.1 curve economics):** v1.1 reduces the bonding-curve sale share from v1's 5/6 (83.33%) to **1/2 (50% = 500,000,000 tokens)** so the curve holds less supply before graduation. At graduation, **25% (250,000,000 tokens)** is paired with all accumulated real ETH into permanently sealed DEX liquidity and **25% (250,000,000 tokens)** is atomically burned in the same transaction. Setting `R = V` (virtual token pad `250M`, initial virtual tokens `1B`) preserves exact zero price discontinuity on both V4 and V2 (`exitPrice = (2 * V) / (S / 2) = R / (S / 4) = 4 * V / S`). v1.1 presets: **Micro** (`6 ETH` virtual / `6 ETH` target), **Standard** (`12 ETH` virtual / `12 ETH` target), and **Deep** (`24 ETH` virtual / `24 ETH` target). v1.1 deploys from a new factory; all existing v1 tokens remain untouched.
 * **Tradeoffs:** the curve holds all ETH until graduation, so it is a concentrated target; graduation is a risky moment (sniping, migration bugs). Mitigations: atomic migration, no external price input, audit scope covers curve plus migration. The Solana curve holds SOL (or the designated quote) until graduation, with the same concentrated-target tradeoff.
-* **OPEN:** curve shape and parameters, virtual reserve size, graduation threshold. The Solana W2 design is also OPEN (§10).
+* **OPEN:** Solana curve parameters and Solana W2 design (§10).
 
 ## 3. Tokenomics: Locked Fee Rates, Non-Fixed Supply
 
@@ -584,6 +586,7 @@ The Factory supports graduating to more than one DEX shape to capture liquidity,
 ### 8.4 Omnichain / bridge (Revised 2026-11-20, Revised 2026-12-03)
 
 * **Revised 2026-12-03:** v1 and the first architecture pass use **separate supply per chain**, with **no bridging**. Each admitted chain (Base, Robinhood Chain, and Solana once admitted) has its **own mint, liquidity, treasury, and FDC** (or the Solana program equivalents). Tokens on one chain cannot be burned and minted on another in v1.
+* **Revised 2026-12-27 (v1.1 single-chain scope):** v1.1 restricts launches to a **single chain** (1,000,000,000 supply on one chosen chain) until an audited, keyless LotBridge exists. This eliminates unbridged multi-chain supply duplication across separate markets. Documented fallback if dual-chain launches are ever enabled before an audited bridge exists: 500,000,000 supply per chain. Existing v1 tokens remain untouched on the v1 factory.
 * **Whale wall (Revised 2026-12-03):** **per chain**, as 1% of that chain's total supply (§2.2). This §10 blocker is **resolved**. A cross-chain wall would need messaging or an oracle, could revert or delay buys if that path lagged (conflicting with §1.3), and is evadable by wallet splitting; it also cannot link SVM and EVM wallets. The per-chain wall is enforced locally on every transfer-in, with no external dependency. Independent supply and liquidity mean a dump on one chain only affects that chain's pool. See the rationale in §2.2. Copycat and identity risk are handled by the sibling registry (§8.7).
 * If a holder wants the same project on another chain, they sell on the origin chain and buy on the destination chain. That buy is a **new lot** with a **new timestamp**. It does not move or inherit the origin lot (L5 applies to transfers, and to any later bridge; it does not apply to a fresh buy).
 * **Future LotBridge (deferred):** a first-party TheSafe.st LotBridge may be considered only **after the core contracts are audited and live**. If built, it must be an **immutable, keyless, rate-limited factory component** that uses **only a native verification layer that actually exists for the route**. It must carry original lot timestamps (L5). It must **never** use a TheSafe.st validator set. A custom validator set is rejected because bridges are historically the largest source of loss of funds (for example Ronin about $624M, Wormhole about $326M, Nomad about $190M).
@@ -654,7 +657,7 @@ Rules for that on-ramp:
 
 * Tokens are **not** risk-free. **Never claim risk-free.**
 * **Market risk:** a token's market value can go to zero, and buyers can lose what they paid. Thin markets can mean slow or costly exits. A creator can walk away.
-* **Sybil / multi-wallet risk (W4):** Sybil buying across many wallets can be **slowed but not stopped**.
+* **Sybil / multi-wallet risk (W4, Revised 2026-12-27):** Sybil buying across many coordinated wallets can be **slowed and surfaced, not stopped**. v1.1 raises bundling cost via a curve-sold opening phase (caps stay active until 25% of the curve, 125M tokens, is sold), velocity-scaled lockups (stretching rapid bursts up to 14 days), a smaller 50% curve supply share (with 25% sealed LP and 25% atomic graduation burn), and on-chain bundling warnings on token pages. Even with these controls, determined actors can still split capital across wallets, and tokens remain rug-resistant by verifiable on-chain design rather than risk-free.
 * **Bonding curve and migration risk:** the curve holds all ETH until graduation, and graduation is a risky moment (sniping, migration bugs).
 * **Pool risk:** impermanent loss, fee tier / tick-range underperformance, AMM insolvency or halt.
 * **Oracle / manipulation risk:** paths that use prices (circuit breaker, liquidity adds, buybacks) use the pool's own time-weighted data, which reduces but does not remove manipulation.
@@ -686,13 +689,13 @@ All user-facing docs, dashboards, and marketing **must** use §9.1 / §9.2 langu
 
 | Area | Open items |
 | :---- | :---- |
-| Bonding curve | Curve shape and parameters; virtual reserve size; graduation threshold |
-| Opening phase | Length (N blocks / minutes); per-tx and per-block cap values; per-chain block-time and ordering reviews (§8.0) |
-| Price-impact cap | Exact value within about 2% to 5% |
-| Lot records | Per-wallet lot cap; bucket granularity; minimum lot size; max buckets per sell; long-horizon Boost cohorts |
-| Minimum trade size | Value |
-| Whale wall | **Revised 2026-12-03: resolved for the first architecture pass:** the wall is **per chain** (1% of that chain's total supply), because v1 has **no bridging**. A later move to **unified supply** would **reopen** this decision. Still open: W2 per-event and per-period mint caps; Sybil (W4); the Solana W2 design |
-| Lockup | Dilution-lot timestamp (L7); sell-friction decay form |
+| Bonding curve | **Resolved in v1.1 (2026-12-27):** constant-product curve with 50% curve sale (500M), 25% sealed LP (250M), 25% atomic graduation burn (250M), `R = V` zero-discontinuity presets (Micro 6/6 ETH, Standard 12/12 ETH, Deep 24/24 ETH). Still open: Solana curve parameter parity |
+| Opening phase | **Resolved in v1.1 (2026-12-27):** lasts until 25% of curve sale (125M tokens) is sold (one-way latch); 50 bps wallet cap, 25 bps tx cap, 1 buy/wallet/block, 50 bps Base and 15 bps Robinhood per-block cap. Still open: Solana per-slot review (§8.0) |
+| Price-impact cap | **Resolved (v1/v1.1):** 300 bps (3%) per trade from curve or pool reserves |
+| Lot records | **Resolved on EVM (v1/v1.1):** 32 daily buckets per wallet, 12 monthly Boost cohorts, oldest-first bounded sell consumption, per-bucket effective lockupDuration packed in one slot. Still open: Solana PDA storage bounds |
+| Minimum trade size | **Resolved on EVM (v1/v1.1):** 0.0001 ETH dust floor |
+| Whale wall | **Revised 2026-12-27 (v1.1):** single-chain 1B launch scope (fallback 500M/chain if dual-chain without bridge); 1% per-wallet permanent wall. **Active residual risk:** Sybil / multi-wallet bundling (W4), mitigated in v1.1 by curve-sold opening phase, velocity lockup, 50% curve share, and token-page bundling warnings, but not eliminated. Still open: W2 per-event/per-period mint caps; Solana W2 design |
+| Lockup | **Resolved in v1.1 (2026-12-27):** 3 to 14 day base lockup (default 7 days), velocity-scaled up to 14 days over a 15-minute linearly decaying 25M-token buy volume window; linear unlock ramp in `[L/2, L]` shortened by TWAB tenure; no relock. Still open: dilution-lot timestamp (L7) |
 | Burn F2 | Scaling formula; rolling window length; **burn maximum** |
 | Autonomous treasury | Exact pre-coded action set (T3); **T1 floor**; circuit-breaker absolute volume floor |
 | Fee rail | V2 token-denominated fee handling; V4 hook design; buy/sell detection with routers and PoolManager; Solana token-side fee-swap details (WSOL collect and unwrap is decided, §3.1, §8.0) |
@@ -734,6 +737,7 @@ Docs reviewed and revised 2026-11-20 and 2026-12-03. **Next step is contract arc
 
 | Date | Change |
 | :---- | :---- |
+| 2026-12-27 | v1.1 protocol upgrade specification and W4 Sybil update: reduced bonding-curve sale share from 5/6 to 1/2 (500M curve sale, 250M sealed LP, 250M atomic graduation burn) with exact zero-discontinuity `R = V` presets (Micro 6/6 ETH, Standard 12/12 ETH, Deep 24/24 ETH); replaced fixed 15-minute opening timer with a one-way 25% curve-sold threshold (125M tokens) keeping 0.5% wallet, 0.25% tx, one buy per wallet per block, and chain per-block caps; added velocity-scaled per-lot lockup within `[lockupPeriod, 14 days]` over a rolling 15-minute linearly decaying 25M-token buy volume window; scoped v1.1 launches to single-chain only (1B on one chain until an audited bridge exists; fallback 500M per chain); deployed on a new v1.1 factory leaving v1 tokens untouched; updated W4 Sybil risk in §2.2, §9.2, and §10 as an active residual risk mitigated but not eliminated. |
 | 2026-12-25 | Added §7.6 Genesis Platform Community Token: commits to launching any platform community and growth-governance token as the canonical Genesis SafeSuperToken on Base under identical safety invariants (no separate looser-rule financing token, zero team pre-mint, ETH-only creator fee inflows), defines the strict boundary keeping all deployed token contracts immutable and non-governable, adds §9.2 risk disclosure, and tracks remaining Genesis launch parameters in §10. |
 | 2026-11-14 | Merged three specs into this whitepaper. |
 | 2026-12-03 | Multi-chain and safety edits (backup: archive/2026-12-03/). Applied blikmaniac's suggestion (comment on §1.5, 2026-11-20) that the product is better treated as chain-agnostic, scoped by Lane to target launch chains **Base**, **Robinhood Chain**, and **Solana**. Retitled §1.5; rewrote the §1 intro; added the §8.0 EVM and Solana eligibility checklists; limited the same-address rule to EVM chains; added chain and Solana residual risks in §9.2; flagged whale-wall scope, Solana supply, and Solana bonding-curve parity in §10, with whale-wall scope as a blocker before contract architecture. Set the recommended lock default to **7 days**, keeping the 3-to-14-day range and 3-day floor (L1, §2.1). Added the deposit-only addLiquidity path in §4.5 and §4.7 so protocol-owned liquidity can grow without adapter reinvesting (§3.4). |

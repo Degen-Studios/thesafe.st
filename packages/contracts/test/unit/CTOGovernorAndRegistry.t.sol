@@ -48,15 +48,15 @@ contract CTOGovernorAndRegistryTest is ProtocolHarness {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
+        completeOpeningPhase(s);
 
-        // Alice and Bob each accumulate ~0.8% of supply (well above 0.5% proposal threshold
-        // and together > 10% of circulating supply).
+        // Alice and Bob each accumulate ~0.88% of supply (well above 0.5% proposal threshold
+        // and together > 10% of post-opening circulating supply).
         for (uint256 i = 0; i < 4; i++) {
             vm.prank(alice);
-            s.curve.buy{value: 0.005 ether}(1);
+            s.curve.buy{value: 0.038 ether}(1);
             vm.prank(bob);
-            s.curve.buy{value: 0.005 ether}(1);
+            s.curve.buy{value: 0.038 ether}(1);
         }
 
         // Before 14 days min holding age -> proposeSuccessor reverts MinHoldingAgeNotMet!

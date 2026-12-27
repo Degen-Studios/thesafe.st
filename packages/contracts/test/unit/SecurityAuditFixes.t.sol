@@ -183,11 +183,10 @@ contract SecurityAuditFixesTest is ProtocolHarness {
         assertEq(pair, v2Factory.getPair(address(s.token), address(weth)));
 
         // Alice buys on the curve and waits for lockup to expire so her balance is unlocked.
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
         vm.prank(alice);
         s.curve.buy{value: 0.01 ether}(1);
 
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
         uint256 aliceBal = s.token.balanceOf(alice);
         assertGt(s.token.sellableBalanceOf(alice), 0);
 
@@ -263,7 +262,7 @@ contract SecurityAuditFixesTest is ProtocolHarness {
         PoolKey memory key = v4PoolKey(address(s.token));
 
         // Unlock graduated buyer balances so we can generate substantial token-denominated LP fees.
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
 
         // Perform repeated buys & sells across distinct actors to accrue > 1.5% depth in token fees.
         for (uint256 round = 0; round < 90; round++) {
@@ -314,14 +313,14 @@ contract SecurityAuditFixesTest is ProtocolHarness {
     function test_ctoGovernorRejectsExpiredAndSupersededProposals() public {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
+        completeOpeningPhase(s);
 
         // Give alice and bob eligible balances (> 0.5% each, combined > 10% circulating).
         for (uint256 i = 0; i < 4; i++) {
             vm.prank(alice);
-            s.curve.buy{value: 0.005 ether}(1);
+            s.curve.buy{value: 0.038 ether}(1);
             vm.prank(bob);
-            s.curve.buy{value: 0.005 ether}(1);
+            s.curve.buy{value: 0.038 ether}(1);
         }
 
         vm.warp(block.timestamp + SafetyConstants.CTO_MIN_HOLDING_AGE + 1);
@@ -426,7 +425,6 @@ contract SecurityAuditFixesTest is ProtocolHarness {
         v4Params.creatorPayoutAddress = address(bomb);
         Suite memory v4 = launchSuite(creator, v4Params, 0);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
         vm.prank(alice);
         v4.curve.buy{value: 0.01 ether}(1);
         assertGt(v4.curve.pendingPayouts(address(bomb)), 0);

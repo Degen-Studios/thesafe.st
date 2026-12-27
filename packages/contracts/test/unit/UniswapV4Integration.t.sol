@@ -69,8 +69,8 @@ contract UniswapV4IntegrationTest is ProtocolHarness {
         assertGt(ethSpent, 0);
         assertGt(s.token.balanceOf(bob), 0);
 
-        // 3. Advance past lockup so curveBuyers[0] can sell on V4 (exact-in & exact-out).
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        // 3. Advance past max lockup so curveBuyers[0] can sell on V4 (exact-in & exact-out).
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
         address seller = curveBuyers[0];
         uint256 sellerBal = s.token.balanceOf(seller);
         assertGt(sellerBal, 0);

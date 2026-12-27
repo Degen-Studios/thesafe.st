@@ -99,47 +99,73 @@ contract LiveRobinhoodForkTest is Test {
     }
 
     function _graduateCurve(LiveSuite memory s) internal returns (address firstBuyer) {
-        vm.warp(vm.getBlockTimestamp() + SafetyConstants.OPENING_PHASE_DURATION + 1);
-        vm.roll(vm.getBlockNumber() + 10);
-
         uint256 maxWallet = (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.WHALE_WALL_BPS)
             / SafetyConstants.BPS_DENOMINATOR;
         uint256 buyerIdx = 0;
+        bool sawOpening = false;
+        bool mockedArbSys = false;
 
         while (!s.curve.graduated()) {
+            bool inOpening = s.token.isOpeningPhase();
+            if (inOpening) {
+                sawOpening = true;
+            } else if (sawOpening) {
+                sawOpening = false;
+                buyerIdx = 0;
+            }
+
+            uint256 walletCap = inOpening ? (maxWallet * 44) / 100 : (maxWallet * 90) / 100;
+            uint256 rotateAt = inOpening ? (maxWallet * 35) / 100 : (maxWallet * 7) / 10;
+
             address buyer = address(uint160(0x70000 + buyerIdx));
             vm.deal(buyer, 10 ether);
 
             uint256 vEth = s.curve.virtualEthReserve();
+            uint256 vTok = s.curve.virtualTokenReserve();
             uint256 buyEth = (vEth * 120) / SafetyConstants.BPS_DENOMINATOR;
+            if (inOpening) {
+                // Stay safely below Robinhood's 15 bps (1.5M tokens) per-block cap.
+                uint256 openCapEth = (1_350_000e18 * vEth) / vTok;
+                if (buyEth > openCapEth) buyEth = openCapEth;
+            }
             if (buyEth < SafetyConstants.MIN_TRADE_ETH) buyEth = SafetyConstants.MIN_TRADE_ETH;
 
             uint256 currentBal = s.token.balanceOf(buyer);
-            if (currentBal >= (maxWallet * 7) / 10) {
+            if (currentBal >= rotateAt) {
                 buyerIdx++;
                 continue;
             }
 
-            uint256 estTokens = (buyEth * s.curve.virtualTokenReserve()) / (vEth + buyEth);
-            if (currentBal + estTokens > (maxWallet * 95) / 100) {
-                uint256 allowedTok = (maxWallet * 90) / 100 - currentBal;
-                buyEth = (allowedTok * vEth) / s.curve.virtualTokenReserve();
+            uint256 estTokens = (buyEth * vTok) / (vEth + buyEth);
+            if (currentBal + estTokens > walletCap) {
+                uint256 allowedTok = walletCap > currentBal ? walletCap - currentBal : 0;
+                buyEth = (allowedTok * vEth) / vTok;
                 if (buyEth < SafetyConstants.MIN_TRADE_ETH) {
                     buyerIdx++;
                     continue;
                 }
             }
 
+            uint256 prevArbBlock = s.token.currentBlock();
             vm.prank(buyer);
             s.curve.buy{value: buyEth}(1);
             if (firstBuyer == address(0)) firstBuyer = buyer;
 
-            if (s.token.balanceOf(buyer) >= (maxWallet * 7) / 10) {
+            if (s.token.balanceOf(buyer) >= rotateAt) {
                 buyerIdx++;
             }
             vm.roll(vm.getBlockNumber() + 1);
+            if (s.token.currentBlock() == prevArbBlock) {
+                vm.mockCall(
+                    ARBSYS,
+                    abi.encodeWithSelector(IArbSys.arbBlockNumber.selector),
+                    abi.encode(prevArbBlock + 1)
+                );
+                mockedArbSys = true;
+            }
             vm.warp(vm.getBlockTimestamp() + 2);
         }
+        if (mockedArbSys) vm.clearMockedCalls();
     }
 
     function testFork_robinhoodChainFullLifecycleV4() public {
@@ -204,8 +230,10 @@ contract LiveRobinhoodForkTest is Test {
         assertGt(arbBlock0, 0);
 
         // Verify Robinhood Chain 15 bps/block opening cap + 1-buy-per-block enforcement via ArbSys.
+        // On v1.1 Micro (V = 6 ETH, Y0 = 1B), 0.008 ETH buys ~1.3M tokens (~13 bps), so a second
+        // same-block 0.008 ETH buy exceeds the 15 bps (1.5M) per-block cap.
         vm.prank(openBuyer1);
-        s.curve.buy{value: 0.002 ether}(1);
+        s.curve.buy{value: 0.008 ether}(1);
 
         vm.prank(openBuyer1);
         vm.expectRevert(SafeSuperToken.OneBuyPerBlockInOpeningPhase.selector);
@@ -213,7 +241,7 @@ contract LiveRobinhoodForkTest is Test {
 
         vm.prank(openBuyer2);
         vm.expectRevert(SafeSuperToken.OpeningBlockCapExceeded.selector);
-        s.curve.buy{value: 0.002 ether}(1);
+        s.curve.buy{value: 0.008 ether}(1);
 
         // Next Arbitrum L2 block resets the 15 bps per-block bucket.
         vm.roll(vm.getBlockNumber() + 1);
@@ -226,7 +254,7 @@ contract LiveRobinhoodForkTest is Test {
         }
         assertEq(s.token.currentBlock(), arbBlock0 + 1);
         vm.prank(openBuyer2);
-        s.curve.buy{value: 0.002 ether}(1);
+        s.curve.buy{value: 0.008 ether}(1);
         vm.clearMockedCalls();
 
         // Graduate atomically into live Robinhood Chain Uniswap V4 PoolManager & PositionManager.
@@ -262,7 +290,7 @@ contract LiveRobinhoodForkTest is Test {
         assertGt(bought, 0);
         assertLt(s.token.totalSupply(), supplyBeforeBuy);
 
-        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.MAX_LOCKUP + 1);
         uint256 sellAmt = s.token.balanceOf(seller) / 4;
         vm.startPrank(seller);
         s.token.approve(address(v4Router), sellAmt);

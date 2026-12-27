@@ -50,8 +50,8 @@ contract UniswapV2IntegrationTest is ProtocolHarness {
         uint256 escrowedAfterBuy = s.token.balanceOf(address(s.lpAdapter));
         assertGt(escrowedAfterBuy, 0);
 
-        // Advance past lockup and sell via V2Router02.
-        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        // Advance past max lockup and sell via V2Router02.
+        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.MAX_LOCKUP + 1);
         address seller = curveBuyers[0];
         uint256 sellAmt = s.token.balanceOf(seller) / 3;
         address[] memory sellPath = new address[](2);

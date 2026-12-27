@@ -54,7 +54,7 @@ contract FDCAndTreasuryTest is ProtocolHarness {
         vm.prank(alice);
         v4Router.buyExactEth{value: 0.05 ether}(key2, 1, alice);
 
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
         address seller = buyers2[0];
         uint256 sellAmt = s2.token.balanceOf(seller) / 4;
         vm.startPrank(seller);
@@ -175,7 +175,7 @@ contract FDCAndTreasuryTest is ProtocolHarness {
         bytes32 pid = PoolId.unwrap(key.toId());
 
         // Unlock curve buyers so we can generate a > 1 ETH rolling 1h sell spike.
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
 
         // Drive multiple sells across distinct unlocked buyers (each <= 3% impact) summing > 1 ETH.
         uint256 totalSoldEth = 0;

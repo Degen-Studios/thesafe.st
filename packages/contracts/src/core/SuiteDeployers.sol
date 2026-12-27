@@ -33,14 +33,23 @@ abstract contract BaseSuiteDeployer {
         0x9d1c2e6b0a4d7c2c1d6b8e3f4a5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c;
 
     /// @notice Forwards the active factory's staged DeployParams to the child
-    ///         contract currently being constructed.
+    ///         contract currently being constructed without redundant ABI re-encoding.
     function getDeployParams() external view returns (SafetyConstants.DeployParams memory) {
         address activeFactory;
         assembly {
             activeFactory := tload(FACTORY_SLOT)
         }
         if (activeFactory == address(0)) revert NoActiveDeployment();
-        return ITokenFactory(activeFactory).getDeployParams();
+        bytes4 sel = ITokenFactory.getDeployParams.selector;
+        assembly {
+            mstore(0x00, sel)
+            let ok := staticcall(gas(), activeFactory, 0x00, 0x04, 0x00, 0x00)
+            returndatacopy(0x00, 0x00, returndatasize())
+            if iszero(ok) {
+                revert(0x00, returndatasize())
+            }
+            return(0x00, returndatasize())
+        }
     }
 
     /// @dev Sets the transient factory slot for the duration of one child deployment.

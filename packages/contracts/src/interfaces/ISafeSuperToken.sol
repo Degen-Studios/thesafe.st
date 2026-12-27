@@ -59,6 +59,27 @@ interface ISafeSuperToken {
     function curvePreset() external view returns (uint8);
 
     // ------------------------------------------------------------------
+    // Opening phase (volume-based, never time-based)
+    // ------------------------------------------------------------------
+
+    /// @notice Returns true while the opening phase is active: the curve has
+    ///         not yet sold openingCurveThreshold tokens and graduation has not
+    ///         completed.
+    function isOpeningPhase() external view returns (bool);
+
+    /// @notice True once the opening phase has ended (threshold reached or
+    ///         graduation notified), permanently.
+    function openingCompleted() external view returns (bool);
+
+    /// @notice Curve tokens sold that end the opening phase (25% of
+    ///         curveSaleTokens for the launch preset).
+    function openingCurveThreshold() external view returns (uint256);
+
+    /// @notice Curve tokens sold so far: TOTAL_SUPPLY minus the curve's current
+    ///         balance before graduation, curveSaleTokens once graduated.
+    function curveTokensSold() external view returns (uint256);
+
+    // ------------------------------------------------------------------
     // Graduation
     // ------------------------------------------------------------------
 
@@ -84,6 +105,24 @@ interface ISafeSuperToken {
     /// @param account The wallet to query.
     /// @return The O(1) coalesced free balance.
     function freeBalanceOf(address account) external view returns (uint256);
+
+    /// @notice Previews the velocity-scaled effective lockup that a buy of the
+    ///         given token amount would record, without mutating state.
+    /// @param buyTokens Tokens that would be bought.
+    /// @return The effective lockup in [MIN_LOCKUP, MAX_LOCKUP].
+    function previewEffectiveLockup(uint256 buyTokens) external view returns (uint256);
+
+    /// @notice Returns one raw daily lot bucket of an account without any
+    ///         coalescing or ramp math.
+    /// @param account The wallet to query.
+    /// @param index The bucket index (oldest-first, bounded by bucketCountOf).
+    /// @return startTs The bucket start timestamp.
+    /// @return lockupDuration The bucket's hard lock duration.
+    /// @return amount The bucket's locked token amount.
+    function bucketAt(address account, uint256 index)
+        external
+        view
+        returns (uint48 startTs, uint32 lockupDuration, uint176 amount);
 
     /// @notice Computes the sellable balance of an account right now,
     ///         coalescing matured lots and applying the linear ramp.

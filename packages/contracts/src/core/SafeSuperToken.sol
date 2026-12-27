@@ -13,12 +13,12 @@ import {ITokenFactory} from "../interfaces/ITokenFactory.sol";
 import {IBoostVault} from "../interfaces/IBoostVault.sol";
 
 /// @title SafeSuperToken
-/// @notice Fixed-supply, rug-resistant ERC-20 token for TheSafe.st v1 launches.
+/// @notice Fixed-supply, rug-resistant ERC-20 token for TheSafe.st v1.1 launches.
 ///         Uses a zero-argument constructor reading staged DeployParams from
 ///         TokenFactory transient storage so CREATE2 initcode stays identical
 ///         across Base and Robinhood Chain. Total supply (1,000,000,000e18) is
 ///         minted once in the constructor to the BondingCurve; there is zero
-///         post-launch mint capability in v1.
+///         post-launch mint capability in v1.1.
 contract SafeSuperToken is ERC20, ISafeSuperToken {
     using LotLedgerLib for LotLedgerLib.WalletLedger;
     using TwabLib for TwabLib.TwabState;
@@ -43,6 +43,14 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
     error OpeningBlockCapExceeded();
     /// @notice Thrown when a wallet balance would exceed the opening (0.5%) or W1 (1%) cap.
     error WalletCapExceeded();
+
+    // ------------------------------------------------------------------
+    // Events
+    // ------------------------------------------------------------------
+
+    /// @notice Emitted once when the curve has sold enough tokens to end the
+    ///         opening phase (or graduation notified it closed).
+    event OpeningPhaseCompleted(uint256 curveTokensSold);
 
     // ------------------------------------------------------------------
     // Metadata storage (loaded once in zero-arg constructor)
@@ -81,6 +89,12 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
 
     bool public graduated;
     address public v2Pair;
+    bool public openingCompleted;
+
+    /// @notice Timestamp of the last recorded buy (velocity decay anchor).
+    uint48 public lastVelocityTs;
+    /// @notice Rolling buy volume, linearly decayed over VELOCITY_WINDOW.
+    uint208 public decayedBuyVolume;
 
     uint256 private _v2EscrowTotal;
     uint256 private _v2EscrowCreator;
@@ -123,7 +137,7 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
         curvePreset = uint8(p.preset);
         openingPerBlockCapBps = p.openingPerBlockCapBps;
 
-        // Single constructor mint of fixed v1 supply. No other _mint exists.
+        // Single constructor mint of fixed v1.1 supply. No other _mint exists.
         _mint(p.curve, SafetyConstants.TOTAL_SUPPLY);
     }
 
@@ -191,6 +205,7 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
         if (msg.sender != curve) revert Unauthorized();
         if (graduated) revert AlreadyGraduated();
         graduated = true;
+        if (!openingCompleted) openingCompleted = true;
         if (venue == uint8(SafetyConstants.VenueType.UniswapV2)) {
             if (dexVenue == address(0)) revert ZeroAddress();
             v2Pair = dexVenue;
@@ -231,27 +246,45 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
     }
 
     /// @inheritdoc ISafeSuperToken
+    function isOpeningPhase() public view returns (bool) {
+        return !openingCompleted && !graduated;
+    }
+
+    /// @inheritdoc ISafeSuperToken
+    function openingCurveThreshold() external pure returns (uint256) {
+        return SafetyConstants.OPENING_CURVE_SOLD_THRESHOLD;
+    }
+
+    /// @inheritdoc ISafeSuperToken
+    function curveTokensSold() public view returns (uint256) {
+        if (graduated) {
+            return SafetyConstants.CURVE_SALE_TOKENS;
+        }
+        uint256 bal = balanceOf(curve);
+        return bal >= SafetyConstants.TOTAL_SUPPLY ? 0 : SafetyConstants.TOTAL_SUPPLY - bal;
+    }
+
+    /// @inheritdoc ISafeSuperToken
+    function previewEffectiveLockup(uint256 buyTokens) external view returns (uint256) {
+        (uint256 effLock,) = _computeVelocityLockup(buyTokens);
+        return effLock;
+    }
+
+    /// @inheritdoc ISafeSuperToken
+    function bucketAt(address account, uint256 index)
+        external
+        view
+        returns (uint48 startTs, uint32 lockupDuration, uint176 amount)
+    {
+        LotLedgerLib.LotBucket storage bucket = _ledgers[account].buckets[index];
+        return (bucket.startTs, bucket.lockupDuration, bucket.amount);
+    }
+
+    /// @inheritdoc ISafeSuperToken
     function sellableBalanceOf(address account) external view returns (uint256) {
         if (isExempt(account)) return balanceOf(account);
-
-        LotLedgerLib.WalletLedger storage ledger = _ledgers[account];
         uint256 now_ = block.timestamp;
-        uint256 tenure = _twabs[account].tenureAt(now_);
-        uint256 effectiveRamp = TwabLib.computeEffectiveRampDuration(lockupPeriod, tenure);
-
-        uint256 sellable = ledger.freeBalance;
-        uint256 len = ledger.buckets.length;
-        for (uint256 i = 0; i < len; i++) {
-            LotLedgerLib.LotBucket storage bucket = ledger.buckets[i];
-            uint256 unlockStart = uint256(bucket.startTs) + lockupPeriod;
-            uint256 unlockEnd = unlockStart + effectiveRamp;
-            if (now_ >= unlockEnd) {
-                sellable += uint256(bucket.amount);
-            } else if (now_ > unlockStart) {
-                sellable += (uint256(bucket.amount) * (now_ - unlockStart)) / effectiveRamp;
-            }
-        }
-        return sellable;
+        return _ledgers[account].previewSellable(now_, _twabs[account].tenureAt(now_));
     }
 
     /// @inheritdoc ISafeSuperToken
@@ -323,11 +356,18 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
 
         uint256 netAmount = _applyV2EscrowIfNeeded(from, to, value, isBuy, isSell);
 
-        bool inOpening = block.timestamp < launchTimestamp + SafetyConstants.OPENING_PHASE_DURATION;
+        bool inOpening = isOpeningPhase();
         if (isBuy) {
             _enforceBuyCapsAndRecord(to, netAmount, inOpening);
             super._update(from, to, netAmount);
             _twabs[to].update(block.timestamp, balanceOf(to));
+            if (!openingCompleted && !graduated) {
+                uint256 sold = curveTokensSold();
+                if (sold >= SafetyConstants.OPENING_CURVE_SOLD_THRESHOLD) {
+                    openingCompleted = true;
+                    emit OpeningPhaseCompleted(sold);
+                }
+            }
             return;
         }
 
@@ -471,25 +511,77 @@ contract SafeSuperToken is ERC20, ISafeSuperToken {
             if (balanceOf(buyer) + netAmount > maxWallet) revert WalletCapExceeded();
         }
 
-        _ledgers[buyer].recordBuy(block.timestamp, launchTimestamp, netAmount);
+        (uint256 effLock, uint256 newVol) = _computeVelocityLockup(netAmount);
+        // casting to 'uint48' is safe because block.timestamp stays far below
+        // uint48 max for the foreseeable future (year ~500,000+ AD).
+        // forge-lint: disable-next-line(unsafe-typecast)
+        lastVelocityTs = uint48(block.timestamp);
+        // Clamping to type(uint208).max is unreachable in practice (velocity
+        // volume saturates at VELOCITY_MAX_VOLUME, far below the field bound),
+        // and casting to 'uint208' is safe because of the clamp just applied.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        decayedBuyVolume = newVol > type(uint208).max ? type(uint208).max : uint208(newVol);
+
+        _ledgers[buyer].recordBuy(block.timestamp, launchTimestamp, netAmount, effLock);
     }
 
-    /// @dev Coalesces matured lots and consumes `amount` under the tenure-adjusted unlock ramp.
+    /// @dev Computes the velocity-scaled effective lockup for a buy. Buy volume
+    ///      decays linearly to zero over VELOCITY_WINDOW; the surviving volume
+    ///      plus the new buy scales the lockup linearly from the wallet's hard
+    ///      lock toward MAX_LOCKUP, saturating at VELOCITY_MAX_VOLUME.
+    /// @param buyTokens Tokens about to be bought.
+    /// @return effectiveLockup The lockup to record for this buy.
+    /// @return newVolume The post-buy rolling volume to store.
+    function _computeVelocityLockup(uint256 buyTokens)
+        private
+        view
+        returns (uint256 effectiveLockup, uint256 newVolume)
+    {
+        uint256 now_ = block.timestamp;
+        uint256 decayed = 0;
+        // Velocity decay is a soft economic nudge: validator timestamp skew of a
+        // few seconds moves the recorded lockup only marginally (the scale is
+        // spread over a 15 minute window and 25M token cap), and buys are
+        // already rate-limited by the opening and whale caps. The comparisons
+        // below are therefore safe to keep on block.timestamp.
+        // forge-lint: disable-next-line(block-timestamp)
+        if (lastVelocityTs != 0 && now_ >= uint256(lastVelocityTs)) {
+            uint256 elapsed = now_ - uint256(lastVelocityTs);
+            // forge-lint: disable-next-line(block-timestamp)
+            if (elapsed < SafetyConstants.VELOCITY_WINDOW) {
+                decayed = (uint256(decayedBuyVolume)
+                    * (SafetyConstants.VELOCITY_WINDOW - elapsed)) / SafetyConstants.VELOCITY_WINDOW;
+            }
+        }
+
+        newVolume = decayed + buyTokens;
+        uint256 headroom = SafetyConstants.MAX_LOCKUP - lockupPeriod;
+        if (headroom == 0) return (lockupPeriod, newVolume);
+
+        // newVolume inherits timestamp taint through the decay term; the cap is
+        // an economic saturation bound, not a security-critical comparison.
+        uint256 capped =
+            // forge-lint: disable-next-line(block-timestamp)
+            newVolume > SafetyConstants.VELOCITY_MAX_VOLUME ? SafetyConstants.VELOCITY_MAX_VOLUME
+                : newVolume;
+        effectiveLockup =
+            lockupPeriod + (headroom * capped) / SafetyConstants.VELOCITY_MAX_VOLUME;
+    }
+
+    /// @dev Coalesces matured lots and consumes `amount` under the per-bucket
+    ///      tenure-adjusted unlock ramps.
     function _consumeOutflow(address account, uint256 amount)
         private
         returns (LotLedgerLib.ConsumeResult memory res)
     {
         uint256 now_ = block.timestamp;
         uint256 tenure = _twabs[account].tenureAt(now_);
-        uint256 effectiveRamp = TwabLib.computeEffectiveRampDuration(lockupPeriod, tenure);
 
         LotLedgerLib.SellableResult memory sr =
-            _ledgers[account].coalesceAndComputeSellable(now_, lockupPeriod, effectiveRamp);
+            _ledgers[account].coalesceAndComputeSellable(now_, tenure);
 
         (uint256 winStart, uint256 winEnd) = _openBoostWindow(now_);
-        res = _ledgers[account].consumeForSell(
-            amount, sr.sellable, now_, lockupPeriod, effectiveRamp, winStart, winEnd
-        );
+        res = _ledgers[account].consumeForSell(amount, sr.sellable, now_, tenure, winStart, winEnd);
     }
 
     /// @dev Updates TWAB, resets tenure proportionally on trims, and notifies BoostVault forfeits.

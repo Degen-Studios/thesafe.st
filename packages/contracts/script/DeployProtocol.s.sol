@@ -18,7 +18,7 @@ import {TokenFactory} from "../src/core/TokenFactory.sol";
 import {SafeSuperHook} from "../src/dex/SafeSuperHook.sol";
 
 /// @title DeployProtocol
-/// @notice Deterministic cross-chain deployment script for TheSafe.st SafeSuperToken v1.
+/// @notice Deterministic cross-chain deployment script for TheSafe.st SafeSuperToken v1.1.
 ///         Uses the canonical Arachnid CREATE2 factory so all 5 stateless deployers,
 ///         TokenFactory, SiblingRegistry, and the mined SafeSuperHook singleton land on
 ///         identical addresses across Base (8453), Robinhood Chain (4663), and Base Sepolia.
@@ -36,12 +36,12 @@ contract DeployProtocol is Script {
             | Hooks.AFTER_SWAP_RETURNS_DELTA_FLAG
     );
 
-    bytes32 internal constant SALT_TOKEN_DEPLOYER = keccak256("safest.v1.token-deployer");
-    bytes32 internal constant SALT_CURVE_DEPLOYER = keccak256("safest.v1.curve-deployer");
-    bytes32 internal constant SALT_ADAPTER_DEPLOYER = keccak256("safest.v1.adapter-deployer");
-    bytes32 internal constant SALT_TREASURY_DEPLOYER = keccak256("safest.v1.treasury-deployer");
-    bytes32 internal constant SALT_GOVERNANCE_DEPLOYER = keccak256("safest.v1.governance-deployer");
-    bytes32 internal constant SALT_TOKEN_FACTORY = keccak256("safest.v1.token-factory");
+    bytes32 internal constant SALT_TOKEN_DEPLOYER = keccak256("safest.v1.1.token-deployer");
+    bytes32 internal constant SALT_CURVE_DEPLOYER = keccak256("safest.v1.1.curve-deployer");
+    bytes32 internal constant SALT_ADAPTER_DEPLOYER = keccak256("safest.v1.1.adapter-deployer");
+    bytes32 internal constant SALT_TREASURY_DEPLOYER = keccak256("safest.v1.1.treasury-deployer");
+    bytes32 internal constant SALT_GOVERNANCE_DEPLOYER = keccak256("safest.v1.1.governance-deployer");
+    bytes32 internal constant SALT_TOKEN_FACTORY = keccak256("safest.v1.1.token-factory");
 
     error Create2DeployFailed();
     error HookSaltNotFound();
@@ -72,7 +72,7 @@ contract DeployProtocol is Script {
 
         // Fail early if running on an unadmitted chain (zero silent misconfiguration).
         ChainConfigLib.ChainConfig memory cfg = ChainConfigLib.current();
-        console2.log("Deploying TheSafe.st v1 on chainId:", block.chainid);
+        console2.log("Deploying TheSafe.st v1.1 on chainId:", block.chainid);
         console2.log("Admitted PoolManager:", cfg.poolManager);
 
         vm.startBroadcast();
@@ -171,7 +171,8 @@ contract DeployProtocol is Script {
         if (!ok || deployed.code.length == 0) revert Create2DeployFailed();
     }
 
-    /// @dev Serializes the full deployment manifest to ./deployments/<chainId>.json.
+    /// @dev Serializes the full deployment manifest to ./deployments/v1.1-<chainId>.json
+    ///      so v1 manifests are preserved.
     function _writeManifest(
         DeploymentManifest memory m,
         ChainConfigLib.ChainConfig memory cfg,
@@ -179,7 +180,7 @@ contract DeployProtocol is Script {
         address bootstrapper
     ) internal returns (string memory path) {
         vm.createDir("./deployments", true);
-        path = string.concat("./deployments/", vm.toString(block.chainid), ".json");
+        path = string.concat("./deployments/v1.1-", vm.toString(block.chainid), ".json");
 
         vm.serializeAddress("chainConfig", "poolManager", cfg.poolManager);
         vm.serializeAddress("chainConfig", "positionManager", cfg.positionManager);

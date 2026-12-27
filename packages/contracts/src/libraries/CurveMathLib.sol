@@ -11,16 +11,18 @@ import {SafetyConstants} from "./SafetyConstants.sol";
 ///         bonding curve (Whitepaper sections 1.4, 2.6, 10).
 ///
 ///         Supply split for every preset:
-///         - ySale = 5/6 of TOTAL_SUPPLY sold on the curve.
-///         - yLp   = 1/6 of TOTAL_SUPPLY migrated to sealed LP at graduation.
-///         - yPad  = 1/4 of yLp virtual token pad, giving exact exit-price parity.
+///         - ySale = 50% of TOTAL_SUPPLY sold on the curve.
+///         - yLp   = 25% of TOTAL_SUPPLY migrated to sealed LP at graduation.
+///         - yBurn = 25% of TOTAL_SUPPLY atomically burned at graduation.
+///         - yPad  = 25% of TOTAL_SUPPLY virtual token pad (equal to yLp).
 ///
-///         With preset virtual ETH reserve V and graduation target R = 4 * V,
-///         the invariant is k = V * Y0 where Y0 = ySale + yLp + yPad. When all
-///         ySale tokens are sold the reserve is Y1 = yLp + yPad = 5/24 * S, so
-///         X1 = k / Y1 = 5 * V and the curve raises exactly R = X1 - V = 4 * V.
-///         Curve exit spot price P = X1 / Y1 = 24 * V / S equals the DEX seeding
-///         price R / yLp, producing zero price discontinuity at graduation.
+///         With preset virtual ETH reserve V and graduation target R = V,
+///         the invariant is k = V * Y0 where Y0 = ySale + yLp + yPad = S. When
+///         all ySale tokens are sold the reserve is Y1 = yLp + yPad = S / 2, so
+///         X1 = k / Y1 = 2 * V and the curve raises exactly R = X1 - V = V.
+///         Curve exit spot price P1 = (2 * V) / (S / 2) equals the DEX seeding
+///         price R / yLp = V / (S / 4) = 4 * V / S, producing exact zero price
+///         discontinuity at graduation on both the V4 and V2 venues.
 ///
 ///         All division rounding is floored, which always rounds in the
 ///         protocol's favor (fewer tokens out on buys, less ETH out on sells).
@@ -42,13 +44,15 @@ library CurveMathLib {
     struct PresetParams {
         // Virtual ETH reserve V at curve start.
         uint256 virtualEth;
-        // Graduation ETH target R = 4 * V.
+        // Graduation ETH target R = V (exact zero price discontinuity).
         uint256 graduationEthTarget;
-        // Tokens sold on the curve (5/6 of supply).
+        // Tokens sold on the curve (50% of supply).
         uint256 curveSaleTokens;
-        // Tokens migrated to sealed LP at graduation (1/6 of supply).
+        // Tokens migrated to sealed LP at graduation (25% of supply).
         uint256 lpMigrationTokens;
-        // Virtual token pad (1/4 of yLp).
+        // Tokens atomically burned at graduation (25% of supply).
+        uint256 graduationBurnTokens;
+        // Virtual token pad (25% of supply, equal to yLp).
         uint256 virtualTokenPad;
     }
 
@@ -74,33 +78,39 @@ library CurveMathLib {
     {
         uint256 virtualEth;
         if (preset == SafetyConstants.CurvePreset.Micro) {
-            virtualEth = 1.5 ether;
-        } else if (preset == SafetyConstants.CurvePreset.Standard) {
-            virtualEth = 3 ether;
-        } else if (preset == SafetyConstants.CurvePreset.Deep) {
             virtualEth = 6 ether;
+        } else if (preset == SafetyConstants.CurvePreset.Standard) {
+            virtualEth = 12 ether;
+        } else if (preset == SafetyConstants.CurvePreset.Deep) {
+            virtualEth = 24 ether;
         } else {
             revert InvalidCurveInput();
         }
 
-        uint256 curveSaleTokens = (SafetyConstants.TOTAL_SUPPLY * 5) / 6;
-        uint256 lpMigrationTokens = SafetyConstants.TOTAL_SUPPLY - curveSaleTokens;
-        uint256 virtualTokenPad = lpMigrationTokens / 4;
+        // R = V gives exact zero price discontinuity on both V4 and V2:
+        // P1 = (2 * V) / (S / 2) == R / yLp = V / (S / 4) == 4 * V / S.
+        uint256 curveSaleTokens = SafetyConstants.TOTAL_SUPPLY / 2;
+        uint256 lpMigrationTokens = SafetyConstants.TOTAL_SUPPLY / 4;
+        uint256 graduationBurnTokens =
+            SafetyConstants.TOTAL_SUPPLY - curveSaleTokens - lpMigrationTokens;
+        uint256 virtualTokenPad = lpMigrationTokens;
 
         params = PresetParams({
             virtualEth: virtualEth,
-            graduationEthTarget: virtualEth * 4,
+            graduationEthTarget: virtualEth,
             curveSaleTokens: curveSaleTokens,
             lpMigrationTokens: lpMigrationTokens,
+            graduationBurnTokens: graduationBurnTokens,
             virtualTokenPad: virtualTokenPad
         });
     }
 
-    /// @notice Returns the initial virtual token reserve Y0 = ySale + yLp + yPad.
+    /// @notice Returns the initial virtual token reserve
+    ///         Y0 = ySale + yLp + yPad (= TOTAL_SUPPLY for every preset).
     function initialVirtualTokens() internal pure returns (uint256) {
-        uint256 curveSaleTokens = (SafetyConstants.TOTAL_SUPPLY * 5) / 6;
-        uint256 lpMigrationTokens = SafetyConstants.TOTAL_SUPPLY - curveSaleTokens;
-        return curveSaleTokens + lpMigrationTokens + lpMigrationTokens / 4;
+        uint256 curveSaleTokens = SafetyConstants.TOTAL_SUPPLY / 2;
+        uint256 lpMigrationTokens = SafetyConstants.TOTAL_SUPPLY / 4;
+        return curveSaleTokens + lpMigrationTokens + lpMigrationTokens;
     }
 
     /// @notice Returns the constant product invariant k = V * Y0 for a preset.
@@ -219,8 +229,8 @@ library CurveMathLib {
     // ------------------------------------------------------------------
 
     /// @notice Computes the exact Uniswap V4 sqrtPriceX96 for seeding the DEX at
-    ///         graduation, matching P = R_target / yLp with zero discontinuity
-    ///         versus the curve exit price 24 * V / S.
+    ///         graduation, matching P = R_target / yLp with exact zero
+    ///         discontinuity versus the curve exit price 4 * V / S.
     ///
     ///         Uniswap V4 price is token1 per token0 in raw units. With native ETH
     ///         as currency0 and the SafeSuperToken as currency1:

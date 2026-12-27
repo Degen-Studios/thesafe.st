@@ -165,39 +165,123 @@ abstract contract ProtocolHarness is Test {
         return launchSuite(creator, defaultLaunchParams(venue, preset), 0);
     }
 
-    /// @notice Advances past the 15-minute opening phase and drives bounded buys across
-    ///         distinct wallets (respecting the 1% W1 whale wall and 3% impact cap) until
-    ///         atomic graduation executes.
-    function graduateCurve(Suite memory s) internal returns (address[] memory buyers) {
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
-        vm.roll(block.number + 10);
+    /// @notice Drives bounded opening-phase buys across fresh wallets (respecting the 5M
+    ///         opening wallet cap, 2.5M tx cap, and per-block cap) until the opening phase
+    ///         latches off after 25% of curve tokens are sold, then warps past the velocity
+    ///         window so callers start post-opening with zero residual velocity volume.
+    function completeOpeningPhase(Suite memory s) internal returns (address[] memory openingBuyers) {
+        uint256 maxWallet =
+            (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.OPENING_MAX_WALLET_BPS) / SafetyConstants.BPS_DENOMINATOR;
+        uint256 maxTx =
+            (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.OPENING_MAX_TX_BPS) / SafetyConstants.BPS_DENOMINATOR;
+        uint256 maxBlk =
+            (SafetyConstants.TOTAL_SUPPLY * s.token.openingPerBlockCapBps()) / SafetyConstants.BPS_DENOMINATOR;
+        uint256 maxSingleTok = maxTx < maxBlk ? maxTx : maxBlk;
 
+        uint256 idx = 0;
+        address[] memory tmp = new address[](250);
+
+        while (s.token.isOpeningPhase()) {
+            address buyer = address(uint160(0x40000 + idx));
+            vm.deal(buyer, 10 ether);
+
+            uint256 vEth = s.curve.virtualEthReserve();
+            uint256 vTok = s.curve.virtualTokenReserve();
+            uint256 currentBal = s.token.balanceOf(buyer);
+
+            // Keep each buy under the per-tx/per-block cap (88%) and under 92% of the
+            // 5M opening wallet cap, converted back to ETH at the current curve price.
+            uint256 allowedTok = (maxSingleTok * 88) / 100;
+            uint256 walletTok = (maxWallet * 92) / 100 - currentBal;
+            if (walletTok < allowedTok) allowedTok = walletTok;
+
+            uint256 buyEth = (allowedTok * vEth) / vTok;
+            uint256 capEth = (vEth * 120) / SafetyConstants.BPS_DENOMINATOR;
+            if (buyEth > capEth) buyEth = capEth;
+
+            // Rotate once the wallet is near its cap or the sized buy fell below the dust floor.
+            if (currentBal >= (maxWallet * 70) / 100 || buyEth < SafetyConstants.MIN_TRADE_ETH) {
+                idx++;
+                continue;
+            }
+
+            vm.prank(buyer);
+            s.curve.buy{value: buyEth}(1);
+
+            if (tmp[idx] == address(0)) {
+                tmp[idx] = buyer;
+            }
+
+            vm.roll(vm.getBlockNumber() + 1);
+            vm.warp(vm.getBlockTimestamp() + 2);
+        }
+
+        uint256 count = 0;
+        for (uint256 i = 0; i <= idx; i++) {
+            if (tmp[i] != address(0)) count++;
+        }
+        openingBuyers = new address[](count);
+        uint256 w = 0;
+        for (uint256 i = 0; i <= idx; i++) {
+            if (tmp[i] != address(0)) openingBuyers[w++] = tmp[i];
+        }
+
+        // Start callers post-opening with zero residual velocity volume.
+        vm.warp(vm.getBlockTimestamp() + SafetyConstants.VELOCITY_WINDOW + 1);
+        vm.roll(vm.getBlockNumber() + 1);
+    }
+
+    /// @notice Drives bounded buys across distinct wallets (respecting the permanent 1% W1
+    ///         whale wall and 3% impact cap) until atomic graduation executes. Opening-phase
+    ///         buys use the tighter 5M wallet, 2.5M tx, and per-block opening caps.
+    function graduateCurve(Suite memory s) internal returns (address[] memory buyers) {
         uint256 maxWallet =
             (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.WHALE_WALL_BPS) / SafetyConstants.BPS_DENOMINATOR;
         uint256 buyerIdx = 0;
-        address[] memory tmp = new address[](200);
+        address[] memory tmp = new address[](250);
 
         while (!s.curve.graduated()) {
+            bool inOpen = s.token.isOpeningPhase();
+            uint256 wall = inOpen
+                ? (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.OPENING_MAX_WALLET_BPS)
+                    / SafetyConstants.BPS_DENOMINATOR
+                : maxWallet;
+
             address buyer = address(uint160(0x50000 + buyerIdx));
             vm.deal(buyer, 10 ether);
 
-            // Size each buy so impact stays <= ~2% and wallet stays under 1% W1 cap.
+            // Size each buy so impact stays <= ~2.4% and wallet stays under the wall cap.
             uint256 vEth = s.curve.virtualEthReserve();
+            uint256 vTok = s.curve.virtualTokenReserve();
             uint256 buyEth = (vEth * 120) / SafetyConstants.BPS_DENOMINATOR; // ~1.2% of virtual ETH -> ~2.4% impact
             if (buyEth < SafetyConstants.MIN_TRADE_ETH) buyEth = SafetyConstants.MIN_TRADE_ETH;
 
-            // Check remaining headroom on current buyer; rotate to fresh buyer if close to 1% cap.
+            if (inOpen) {
+                // Opening: stay cleanly under min(2.5M tx cap, per-block cap) * 88%.
+                uint256 maxTx =
+                    (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.OPENING_MAX_TX_BPS)
+                        / SafetyConstants.BPS_DENOMINATOR;
+                uint256 maxBlk =
+                    (SafetyConstants.TOTAL_SUPPLY * s.token.openingPerBlockCapBps())
+                        / SafetyConstants.BPS_DENOMINATOR;
+                uint256 maxSingleTok = maxTx < maxBlk ? maxTx : maxBlk;
+                uint256 tokCap = (maxSingleTok * 88) / 100;
+                uint256 tokCapEth = (tokCap * vEth) / vTok;
+                if (tokCapEth < buyEth) buyEth = tokCapEth;
+            }
+
+            // Check remaining headroom on current buyer; rotate to a fresh buyer near the cap.
             uint256 currentBal = s.token.balanceOf(buyer);
-            if (currentBal >= (maxWallet * 7) / 10) {
+            if (currentBal >= (wall * 70) / 100) {
                 buyerIdx++;
                 continue;
             }
 
-            // Cap buyEth so buyer never crosses 1% whale wall even at early low prices.
-            uint256 estTokens = (buyEth * s.curve.virtualTokenReserve()) / (vEth + buyEth);
-            if (currentBal + estTokens > (maxWallet * 95) / 100) {
-                uint256 allowedTok = (maxWallet * 90) / 100 - currentBal;
-                buyEth = (allowedTok * vEth) / s.curve.virtualTokenReserve();
+            // Cap buyEth so buyer never crosses the wall even at early low prices.
+            uint256 estTokens = (buyEth * vTok) / (vEth + buyEth);
+            if (currentBal + estTokens > (wall * 95) / 100) {
+                uint256 allowedTok = (wall * 90) / 100 - currentBal;
+                buyEth = (allowedTok * vEth) / vTok;
                 if (buyEth < SafetyConstants.MIN_TRADE_ETH) {
                     buyerIdx++;
                     continue;
@@ -210,11 +294,11 @@ abstract contract ProtocolHarness is Test {
             if (tmp[buyerIdx] == address(0)) {
                 tmp[buyerIdx] = buyer;
             }
-            if (s.token.balanceOf(buyer) >= (maxWallet * 7) / 10) {
+            if (s.token.balanceOf(buyer) >= (wall * 70) / 100) {
                 buyerIdx++;
             }
-            vm.roll(block.number + 1);
-            vm.warp(block.timestamp + 2);
+            vm.roll(vm.getBlockNumber() + 1);
+            vm.warp(vm.getBlockTimestamp() + 2);
         }
 
         uint256 count = buyerIdx + 1;

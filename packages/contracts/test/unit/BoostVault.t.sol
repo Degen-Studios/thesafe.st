@@ -19,8 +19,6 @@ contract BoostVaultTest is ProtocolHarness {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
-
         // Alice and Bob buy in Cohort 0 (month 0).
         vm.prank(alice);
         s.curve.buy{value: 0.01 ether}(1);
@@ -91,8 +89,6 @@ contract BoostVaultTest is ProtocolHarness {
         Suite memory s =
             launchDefault(SafetyConstants.VenueType.UniswapV4, SafetyConstants.CurvePreset.Standard);
 
-        vm.warp(block.timestamp + SafetyConstants.OPENING_PHASE_DURATION + 1);
-
         // Alice buys Cohort 0 tokens.
         vm.prank(alice);
         uint256 aliceCohort0 = s.curve.buy{value: 0.005 ether}(1);
@@ -101,7 +97,7 @@ contract BoostVaultTest is ProtocolHarness {
         vm.prank(charlie);
         uint256 charlieBought = s.curve.buy{value: 0.005 ether}(1);
 
-        vm.warp(block.timestamp + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(block.timestamp + 2 * SafetyConstants.MAX_LOCKUP + 1);
         uint256 p2pAmt = charlieBought / 2;
         vm.prank(charlie);
         assertTrue(s.token.transfer(alice, p2pAmt));

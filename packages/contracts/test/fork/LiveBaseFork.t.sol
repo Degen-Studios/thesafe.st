@@ -97,31 +97,53 @@ contract LiveBaseForkTest is Test {
     }
 
     function _graduateCurve(LiveSuite memory s) internal returns (address firstBuyer) {
-        vm.warp(vm.getBlockTimestamp() + SafetyConstants.OPENING_PHASE_DURATION + 1);
+        // Keep +15m warp so legacy deployed v1 Base Sepolia fork test exits v1 opening phase.
+        vm.warp(vm.getBlockTimestamp() + 15 minutes + 1);
         vm.roll(vm.getBlockNumber() + 10);
 
         uint256 maxWallet =
             (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.WHALE_WALL_BPS) / SafetyConstants.BPS_DENOMINATOR;
         uint256 buyerIdx = 0;
+        bool sawOpening = false;
 
         while (!s.curve.graduated()) {
+            bool inOpening = false;
+            try s.token.isOpeningPhase() returns (bool open) {
+                inOpening = open;
+            } catch {}
+
+            if (inOpening) {
+                sawOpening = true;
+            } else if (sawOpening) {
+                sawOpening = false;
+                buyerIdx = 0;
+            }
+
+            uint256 walletCap = inOpening ? (maxWallet * 44) / 100 : (maxWallet * 90) / 100;
+            uint256 rotateAt = inOpening ? (maxWallet * 35) / 100 : (maxWallet * 7) / 10;
+
             address buyer = address(uint160(0x60000 + buyerIdx));
             vm.deal(buyer, 10 ether);
 
             uint256 vEth = s.curve.virtualEthReserve();
+            uint256 vTok = s.curve.virtualTokenReserve();
             uint256 buyEth = (vEth * 120) / SafetyConstants.BPS_DENOMINATOR;
+            if (inOpening) {
+                uint256 openCapEth = (2_200_000e18 * vEth) / vTok;
+                if (buyEth > openCapEth) buyEth = openCapEth;
+            }
             if (buyEth < SafetyConstants.MIN_TRADE_ETH) buyEth = SafetyConstants.MIN_TRADE_ETH;
 
             uint256 currentBal = s.token.balanceOf(buyer);
-            if (currentBal >= (maxWallet * 7) / 10) {
+            if (currentBal >= rotateAt) {
                 buyerIdx++;
                 continue;
             }
 
-            uint256 estTokens = (buyEth * s.curve.virtualTokenReserve()) / (vEth + buyEth);
-            if (currentBal + estTokens > (maxWallet * 95) / 100) {
-                uint256 allowedTok = (maxWallet * 90) / 100 - currentBal;
-                buyEth = (allowedTok * vEth) / s.curve.virtualTokenReserve();
+            uint256 estTokens = (buyEth * vTok) / (vEth + buyEth);
+            if (currentBal + estTokens > walletCap) {
+                uint256 allowedTok = walletCap > currentBal ? walletCap - currentBal : 0;
+                buyEth = (allowedTok * vEth) / vTok;
                 if (buyEth < SafetyConstants.MIN_TRADE_ETH) {
                     buyerIdx++;
                     continue;
@@ -132,7 +154,7 @@ contract LiveBaseForkTest is Test {
             s.curve.buy{value: buyEth}(1);
             if (firstBuyer == address(0)) firstBuyer = buyer;
 
-            if (s.token.balanceOf(buyer) >= (maxWallet * 7) / 10) {
+            if (s.token.balanceOf(buyer) >= rotateAt) {
                 buyerIdx++;
             }
             vm.roll(vm.getBlockNumber() + 1);
@@ -198,7 +220,7 @@ contract LiveBaseForkTest is Test {
         assertGt(bought, 0);
         assertLt(s.token.totalSupply(), supplyBeforeBuy);
 
-        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.MAX_LOCKUP + 1);
         uint256 sellAmt = s.token.balanceOf(seller) / 4;
         vm.startPrank(seller);
         s.token.approve(address(v4Router), sellAmt);
@@ -270,7 +292,7 @@ contract LiveBaseForkTest is Test {
         assertGt(s.token.balanceOf(trader), 0);
         assertGt(s.token.balanceOf(address(s.lpAdapter)), 0);
 
-        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.DEFAULT_LOCKUP + 1);
+        vm.warp(vm.getBlockTimestamp() + 2 * SafetyConstants.MAX_LOCKUP + 1);
         address[] memory sellPath = new address[](2);
         sellPath[0] = address(s.token);
         sellPath[1] = cfg.weth;

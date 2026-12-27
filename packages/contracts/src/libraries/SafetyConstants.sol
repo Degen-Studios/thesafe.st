@@ -4,14 +4,15 @@ pragma solidity ^0.8.26;
 
 /// @title SafetyConstants
 /// @notice Frozen protocol constants and shared launch/deployment structs for
-///         TheSafe.st SafeSuperToken v1. Launches are rug-resistant by design;
+///         TheSafe.st SafeSuperToken v1.1. Launches are rug-resistant by design;
 ///         this file never claims tokens are risk-free or rug-proof.
 library SafetyConstants {
     // ------------------------------------------------------------------
     // Supply & fixed-point
     // ------------------------------------------------------------------
 
-    /// @notice Total fixed supply: 1,000,000,000 tokens with 18 decimals.
+    /// @notice Total fixed supply for a single-chain v1.1 launch: 1,000,000,000
+    ///         tokens with 18 decimals.
     uint256 internal constant TOTAL_SUPPLY = 1_000_000_000e18;
     /// @notice Basis-point denominator used for all fee and cap math.
     uint256 internal constant BPS_DENOMINATOR = 10_000;
@@ -54,8 +55,19 @@ library SafetyConstants {
     // Opening phase & caps (Whitepaper section 2.2, 2.5, 8.0)
     // ------------------------------------------------------------------
 
-    /// @notice Duration of the opening phase after launch.
-    uint256 internal constant OPENING_PHASE_DURATION = 15 minutes;
+    /// @notice Share of curveSaleTokens (in bps) that ends the opening phase (25%):
+    ///         the opening phase lasts until 25% of curveSaleTokens is sold.
+    uint256 internal constant OPENING_CURVE_SHARE_BPS = 2500;
+    /// @notice Tokens sold on the bonding curve (50% of supply) across all presets.
+    uint256 internal constant CURVE_SALE_TOKENS = TOTAL_SUPPLY / 2;
+    /// @notice Net curve tokens sold that end the opening phase (25% of CURVE_SALE_TOKENS).
+    uint256 internal constant OPENING_CURVE_SOLD_THRESHOLD =
+        (CURVE_SALE_TOKENS * OPENING_CURVE_SHARE_BPS) / BPS_DENOMINATOR;
+    /// @notice Rolling linear-decay velocity window for buy-volume lockup scaling.
+    uint256 internal constant VELOCITY_WINDOW = 15 minutes;
+    /// @notice Buy volume saturating velocity lockup to MAX_LOCKUP: 5% of
+    ///         curveSaleTokens (25,000,000e18, i.e. 2.5% of total supply).
+    uint256 internal constant VELOCITY_MAX_VOLUME = 25_000_000e18;
     /// @notice Per-wallet buy cap during opening phase (0.5% of supply).
     uint256 internal constant OPENING_MAX_WALLET_BPS = 50;
     /// @notice Per-transaction buy cap during opening phase (0.25% of supply).
@@ -168,7 +180,8 @@ library SafetyConstants {
     // ------------------------------------------------------------------
 
     /// @notice Bonding curve preset: (virtualEth, graduationEthTarget) pairs.
-    ///         Micro = 1.5/6 ETH, Standard = 3/12 ETH (default), Deep = 6/24 ETH.
+    ///         Micro = 6/6 ETH, Standard = 12/12 ETH (default), Deep = 24/24 ETH
+    ///         (50% curve sale, 25% sealed LP, 25% atomic graduation burn).
     enum CurvePreset {
         Micro,
         Standard,

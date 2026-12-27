@@ -33,11 +33,12 @@ import {
 } from "../interfaces/IUniswapV2Minimal.sol";
 
 /// @title BondingCurve
-/// @notice Immutable constant-product virtual AMM bonding curve for TheSafe.st v1
+/// @notice Immutable constant-product virtual AMM bonding curve for TheSafe.st v1.1
 ///         (Whitepaper sections 1.4, 2.6, 10). Supports Micro, Standard, and Deep
 ///         presets with exact zero-discontinuity atomic graduation into either
 ///         Uniswap V4 (sealed NFT in UniswapV4Adapter) or Uniswap V2 (same-tx LP
-///         burn to 0x...dEaD). Buys are never paused or closed prior to graduation.
+///         burn to 0x...dEaD), with the surplus curve balance atomically burned
+///         at graduation. Buys are never paused or closed prior to graduation.
 contract BondingCurve is IBondingCurve, ReentrancyGuardTransient {
     using PoolIdLibrary for PoolKey;
 
@@ -400,12 +401,20 @@ contract BondingCurve is IBondingCurve, ReentrancyGuardTransient {
     // Atomic graduation
     // ------------------------------------------------------------------
 
-    /// @dev Atomically graduates curve reserves into sealed V4 or burned V2 liquidity.
+    /// @dev Atomically graduates curve reserves into sealed V4 or burned V2
+    ///      liquidity: at most lpMigrationTokens seed the DEX, and any excess
+    ///      curve balance is atomically burned at graduation.
     function _graduate() private {
         graduated = true;
 
+        CurveMathLib.PresetParams memory cp = CurveMathLib.getPresetParams(preset);
         uint256 ethForLp = ethRaised;
-        uint256 tokensForLp = ISafeSuperToken(token).balanceOf(address(this));
+        uint256 curveBal = ISafeSuperToken(token).balanceOf(address(this));
+        uint256 tokensForLp = curveBal > cp.lpMigrationTokens ? cp.lpMigrationTokens : curveBal;
+        uint256 gradBurn = curveBal - tokensForLp;
+        if (gradBurn > 0) {
+            ISafeSuperToken(token).burnFromProtocol(gradBurn);
+        }
         uint160 sqrtPriceX96 = CurveMathLib.computeGraduationSqrtPriceX96(ethForLp, tokensForLp);
 
         if (venue == SafetyConstants.VenueType.UniswapV4) {

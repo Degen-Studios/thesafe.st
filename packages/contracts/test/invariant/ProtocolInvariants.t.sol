@@ -38,6 +38,7 @@ contract ProtocolInvariantHandler is ProtocolHarness {
     uint256 public ghostCreatorFunded;
     uint256 public maxTouchedEpoch;
     uint256 public ctoProposalSeq;
+    bool public preGradOpeningEverCompleted;
     mapping(uint256 => mapping(address => bytes32)) public commitSalts;
 
     function initSuites() external {
@@ -107,6 +108,9 @@ contract ProtocolInvariantHandler is ProtocolHarness {
         uint256 ethIn = bound(ethRaw, SafetyConstants.MIN_TRADE_ETH, 0.05 ether);
         vm.prank(actor);
         try preGradSuite.curve.buy{value: ethIn}(1) {} catch {}
+        if (preGradSuite.token.openingCompleted()) {
+            preGradOpeningEverCompleted = true;
+        }
     }
 
     function curveSell(uint256 actorSeed, uint256 pctRaw) external {
@@ -314,7 +318,7 @@ contract ProtocolInvariantHandler is ProtocolHarness {
 }
 
 /// @title ProtocolInvariantsTest
-/// @notice Stateful invariant test suite verifying all 8 protocol invariants across
+/// @notice Stateful invariant test suite verifying all 9 protocol invariants across
 ///         randomized adversarial call sequences on pre-grad, V4, V2, BoostVault, and CTO.
 contract ProtocolInvariantsTest is Test {
     ProtocolInvariantHandler internal handler;
@@ -344,12 +348,17 @@ contract ProtocolInvariantsTest is Test {
         targetContract(address(handler));
     }
 
-    /// @notice Invariant 1: Total supply is <= 1,000,000,000e18 and monotonically non-increasing.
+    /// @notice Invariant 1: Total supply is <= 1,000,000,000e18, monotonically non-increasing,
+    ///         and graduated v1.1 suites never exceed 75% of TOTAL_SUPPLY (25% atomic burn).
     function invariant_supplyBoundedAndMonotonic() public view {
         ProtocolHarness.Suite memory v4 = handler.getV4Suite();
+        ProtocolHarness.Suite memory v2 = handler.getV2Suite();
+        uint256 maxPostGradSupply = (SafetyConstants.TOTAL_SUPPLY * 3) / 4;
         uint256 supply = v4.token.totalSupply();
         assertLe(supply, SafetyConstants.TOTAL_SUPPLY);
         assertLe(supply, handler.minObservedSupply());
+        assertLe(supply, maxPostGradSupply);
+        assertLe(v2.token.totalSupply(), maxPostGradSupply);
     }
 
     /// @notice Invariant 2: Sealed V4 LP liquidity & burned V2 LP are monotonically non-decreasing,
@@ -368,10 +377,12 @@ contract ProtocolInvariantsTest is Test {
         assertEq(IERC20(v2.token.v2Pair()).balanceOf(address(v2.lpAdapter)), 0);
     }
 
-    /// @notice Invariant 3: Per-wallet bucket count <= 32, W1 1% whale wall never violated,
-    ///         freeBalance <= balance, sellableBalance <= balance, and cohort sum <= balance.
+    /// @notice Invariant 3: Per-wallet bucket count <= 32, every bucket lockup is within
+    ///         [MIN_LOCKUP, MAX_LOCKUP], W1 1% whale wall never violated, freeBalance <= balance,
+    ///         sellableBalance <= balance, and cohort sum <= balance.
     function invariant_lotBucketsBoundedWhaleWallAndCohortConservation() public view {
         ProtocolHarness.Suite memory v4 = handler.getV4Suite();
+        ProtocolHarness.Suite memory pre = handler.getPreGradSuite();
         uint256 maxWallet = (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.WHALE_WALL_BPS)
             / SafetyConstants.BPS_DENOMINATOR;
 
@@ -380,7 +391,20 @@ contract ProtocolInvariantsTest is Test {
             address a = handler.actors(i);
             uint256 bal = v4.token.balanceOf(a);
             assertLe(bal, maxWallet);
-            assertLe(v4.token.bucketCountOf(a), SafetyConstants.MAX_DAILY_BUCKETS);
+            uint256 bCount = v4.token.bucketCountOf(a);
+            assertLe(bCount, SafetyConstants.MAX_DAILY_BUCKETS);
+            for (uint256 b = 0; b < bCount; b++) {
+                (, uint32 bLock,) = v4.token.bucketAt(a, b);
+                assertGe(uint256(bLock), SafetyConstants.MIN_LOCKUP);
+                assertLe(uint256(bLock), SafetyConstants.MAX_LOCKUP);
+            }
+            uint256 preCount = pre.token.bucketCountOf(a);
+            assertLe(preCount, SafetyConstants.MAX_DAILY_BUCKETS);
+            for (uint256 b = 0; b < preCount; b++) {
+                (, uint32 preLock,) = pre.token.bucketAt(a, b);
+                assertGe(uint256(preLock), SafetyConstants.MIN_LOCKUP);
+                assertLe(uint256(preLock), SafetyConstants.MAX_LOCKUP);
+            }
             assertLe(v4.token.freeBalanceOf(a), bal);
             assertLe(v4.token.sellableBalanceOf(a), bal);
 
@@ -453,5 +477,21 @@ contract ProtocolInvariantsTest is Test {
         ProtocolHarness.Suite memory v4 = handler.getV4Suite();
         assertTrue(v4.governor.currentOwner() != address(0));
         assertTrue(v4.governor.creatorPayoutAddress() != address(0));
+    }
+
+    /// @notice Invariant 9: v1.1 opening-phase latch is one-way and aligns with the 25% curve threshold.
+    function invariant_openingLatchMonotonicAndThresholdSound() public view {
+        ProtocolHarness.Suite memory pre = handler.getPreGradSuite();
+        if (handler.preGradOpeningEverCompleted()) {
+            assertTrue(pre.token.openingCompleted());
+            assertFalse(pre.token.isOpeningPhase());
+        }
+        if (pre.token.isOpeningPhase()) {
+            assertFalse(pre.token.openingCompleted());
+            assertFalse(pre.token.graduated());
+        }
+        if (pre.token.curveTokensSold() >= SafetyConstants.OPENING_CURVE_SOLD_THRESHOLD) {
+            assertTrue(pre.token.openingCompleted());
+        }
     }
 }

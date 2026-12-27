@@ -3,6 +3,7 @@
 pragma solidity ^0.8.26;
 
 import {SafetyConstants} from "./SafetyConstants.sol";
+import {TwabLib} from "./TwabLib.sol";
 
 /// @title LotLedgerLib
 /// @notice Bounded lot and Boost cohort accounting for SafeSuperToken wallets
@@ -35,17 +36,22 @@ library LotLedgerLib {
     error CohortAmountOverflow();
     /// @notice Thrown when now_ precedes launchTs while recording a cohort.
     error InvalidCohortTimestamp();
+    /// @notice Thrown when an effective lockup falls outside [MIN_LOCKUP, MAX_LOCKUP].
+    error InvalidLockupDuration();
 
     // ------------------------------------------------------------------
     // Types
     // ------------------------------------------------------------------
 
-    /// @notice One daily lot bucket, packed into a single storage slot.
+    /// @notice One daily lot bucket, packed into a single 256-bit storage slot
+    ///         (48 + 32 + 176 = 256 bits).
     struct LotBucket {
         // Bucket start timestamp (seconds since epoch).
         uint48 startTs;
+        // Per-bucket hard lock duration selected for this buy.
+        uint32 lockupDuration;
         // Token amount locked in this bucket.
-        uint208 amount;
+        uint176 amount;
     }
 
     /// @notice One 30-day Boost purchase cohort, packed into a single 256-bit
@@ -102,37 +108,51 @@ library LotLedgerLib {
     ///         if the newest bucket started within the same 24h window its amount
     ///         grows; otherwise a fresh bucket is appended. At the 32-bucket cap
     ///         the buy merges into the newest bucket and takes the newer start
-    ///         timestamp, so buys never revert. The 30-day Boost cohort is
-    ///         updated in lockstep, keyed by the monotonic epoch derived from
-    ///         the token launch timestamp.
+    ///         timestamp (and the longer effective lockup), so buys never revert.
+    ///         The 30-day Boost cohort is updated in lockstep, keyed by the
+    ///         monotonic epoch derived from the token launch timestamp.
     /// @param ledger The wallet ledger (storage).
     /// @param now_ Current timestamp.
     /// @param launchTs The token launch timestamp anchoring Boost epochs.
     /// @param amount Tokens bought (must be > 0).
+    /// @param effectiveLockup Velocity-scaled hard lock for this buy, in
+    ///        [MIN_LOCKUP, MAX_LOCKUP].
     function recordBuy(
         WalletLedger storage ledger,
         uint256 now_,
         uint256 launchTs,
-        uint256 amount
+        uint256 amount,
+        uint256 effectiveLockup
     ) internal {
         if (amount == 0) revert ZeroAmount();
         if (now_ < launchTs) revert InvalidCohortTimestamp();
         uint48 ts = _toTime(now_);
+        uint32 lock32 = _toLockup(effectiveLockup);
 
         uint256 len = ledger.buckets.length;
         if (len == 0) {
-            ledger.buckets.push(LotBucket({startTs: ts, amount: _toAmount(amount)}));
+            ledger.buckets.push(LotBucket({
+                startTs: ts,
+                lockupDuration: lock32,
+                amount: _toAmount(amount)
+            }));
         } else {
             LotBucket storage newest = ledger.buckets[len - 1];
             bool sameDay = ts >= newest.startTs
                 && uint256(ts) - uint256(newest.startTs) < SafetyConstants.BUCKET_DURATION;
             if (sameDay || len >= SafetyConstants.MAX_DAILY_BUCKETS) {
                 // Coalesce into the newest bucket. At the cap this keeps buys
-                // non-reverting; the newest timestamp wins for lock accounting.
+                // non-reverting; the newest timestamp and the longer effective
+                // lockup win for lock accounting.
                 newest.amount += _toAmount(amount);
                 if (ts > newest.startTs) newest.startTs = ts;
+                if (lock32 > newest.lockupDuration) newest.lockupDuration = lock32;
             } else {
-                ledger.buckets.push(LotBucket({startTs: ts, amount: _toAmount(amount)}));
+                ledger.buckets.push(LotBucket({
+                    startTs: ts,
+                    lockupDuration: lock32,
+                    amount: _toAmount(amount)
+                }));
             }
         }
 
@@ -152,33 +172,61 @@ library LotLedgerLib {
     // Sell path
     // ------------------------------------------------------------------
 
-    /// @notice Coalesces fully matured buckets into freeBalance and computes the
-    ///         sellable balance under the linear unlock ramp.
-    ///
-    ///         A bucket unlocks linearly from 0% to 100% over
-    ///         [startTs + lockupPeriod, startTs + lockupPeriod + effectiveRampDuration).
-    ///         Before the lockup ends nothing is sellable; once the full window
-    ///         elapses the bucket matures into freeBalance (bounded loop <= 32).
+    /// @notice View-only computation of the sellable balance matching
+    ///         coalesceAndComputeSellable without mutating storage.
     /// @param ledger The wallet ledger (storage).
     /// @param now_ Current timestamp.
-    /// @param lockupPeriod The wallet's hard lock duration.
-    /// @param effectiveRampDuration The tenure-shortened ramp duration (> 0).
+    /// @param tenure The wallet's passive TWAB tenure (seconds).
+    /// @return sellable Currently sellable token amount.
+    function previewSellable(
+        WalletLedger storage ledger,
+        uint256 now_,
+        uint256 tenure
+    ) internal view returns (uint256 sellable) {
+        sellable = ledger.freeBalance;
+        uint256 len = ledger.buckets.length;
+        for (uint256 i = 0; i < len; i++) {
+            LotBucket storage bucket = ledger.buckets[i];
+            uint256 bLock = uint256(bucket.lockupDuration);
+            uint256 bRamp = TwabLib.computeEffectiveRampDuration(bLock, tenure);
+            uint256 unlockStart = uint256(bucket.startTs) + bLock;
+            uint256 unlockEnd = unlockStart + bRamp;
+            if (now_ >= unlockEnd) {
+                sellable += uint256(bucket.amount);
+            } else if (now_ > unlockStart) {
+                sellable += (uint256(bucket.amount) * (now_ - unlockStart)) / bRamp;
+            }
+        }
+    }
+
+    /// @notice Coalesces fully matured buckets into freeBalance and computes the
+    ///         sellable balance under the per-bucket linear unlock ramp.
+    ///
+    ///         Each bucket unlocks linearly from 0% to 100% over
+    ///         [startTs + bLock, startTs + bLock + bRamp), where bLock is the
+    ///         bucket's own hard lock and bRamp is the tenure-shortened ramp for
+    ///         that lock. Before the lockup ends nothing is sellable; once the
+    ///         full window elapses the bucket matures into freeBalance (bounded
+    ///         loop <= 32).
+    /// @param ledger The wallet ledger (storage).
+    /// @param now_ Current timestamp.
+    /// @param tenure The wallet's passive TWAB tenure (seconds).
     /// @return result Sellable balance and bucket count considered.
     function coalesceAndComputeSellable(
         WalletLedger storage ledger,
         uint256 now_,
-        uint256 lockupPeriod,
-        uint256 effectiveRampDuration
+        uint256 tenure
     ) internal returns (SellableResult memory result) {
-        if (effectiveRampDuration == 0) revert ZeroAmount();
-
         uint256 matured = 0;
         uint256 sellable = ledger.freeBalance;
         uint256 len = ledger.buckets.length;
 
         for (uint256 i = 0; i < len; ) {
             LotBucket storage bucket = ledger.buckets[i];
-            uint256 unlockEnd = uint256(bucket.startTs) + lockupPeriod + effectiveRampDuration;
+            uint256 bLock = uint256(bucket.lockupDuration);
+            uint256 bRamp = TwabLib.computeEffectiveRampDuration(bLock, tenure);
+            uint256 unlockStart = uint256(bucket.startTs) + bLock;
+            uint256 unlockEnd = unlockStart + bRamp;
 
             if (now_ >= unlockEnd) {
                 // Matured: coalesce into freeBalance, then shift out the bucket.
@@ -189,10 +237,9 @@ library LotLedgerLib {
             }
 
             result.bucketsConsidered++;
-            uint256 unlockStart = uint256(bucket.startTs) + lockupPeriod;
             if (now_ > unlockStart) {
                 uint256 elapsed = now_ - unlockStart;
-                sellable += (uint256(bucket.amount) * elapsed) / effectiveRampDuration;
+                sellable += (uint256(bucket.amount) * elapsed) / bRamp;
             }
             // Else: still hard-locked, contributes nothing.
             i++;
@@ -220,8 +267,7 @@ library LotLedgerLib {
     /// @param amount Tokens to consume (must be <= sellable).
     /// @param sellable Sellable balance from coalesceAndComputeSellable.
     /// @param now_ Current timestamp.
-    /// @param lockupPeriod The wallet's hard lock duration.
-    /// @param effectiveRampDuration The wallet's ramp duration (> 0).
+    /// @param tenure The wallet's passive TWAB tenure (seconds).
     /// @param boostWindowOpenStart Start of the currently open Boost claim window.
     /// @param boostWindowOpenEnd End of the currently open Boost claim window.
     /// @return result Consumption breakdown and forfeited cohort epoch ids.
@@ -230,13 +276,11 @@ library LotLedgerLib {
         uint256 amount,
         uint256 sellable,
         uint256 now_,
-        uint256 lockupPeriod,
-        uint256 effectiveRampDuration,
+        uint256 tenure,
         uint256 boostWindowOpenStart,
         uint256 boostWindowOpenEnd
     ) internal returns (ConsumeResult memory result) {
         if (amount > sellable) revert InsufficientSellable();
-        if (effectiveRampDuration == 0) revert ZeroAmount();
 
         uint256 remaining = amount;
 
@@ -252,7 +296,7 @@ library LotLedgerLib {
 
         // Pass 2: oldest-first non-window ramped buckets, bounded to 16.
         (uint256 left, uint256 used, uint256 bucketsUsed) = _consumeBuckets(
-            ledger, remaining, now_, lockupPeriod, effectiveRampDuration,
+            ledger, remaining, now_, tenure,
             boostWindowOpenStart, boostWindowOpenEnd, true, bucketBudget
         );
         result.consumed += used;
@@ -263,7 +307,7 @@ library LotLedgerLib {
         // insufficient, bounded by the budget Pass 2 did not use.
         if (remaining > 0 && bucketBudget > 0) {
             (left, used, bucketsUsed) = _consumeBuckets(
-                ledger, remaining, now_, lockupPeriod, effectiveRampDuration,
+                ledger, remaining, now_, tenure,
                 boostWindowOpenStart, boostWindowOpenEnd, false, bucketBudget
             );
             result.consumed += used;
@@ -344,8 +388,7 @@ library LotLedgerLib {
         WalletLedger storage ledger,
         uint256 remaining,
         uint256 now_,
-        uint256 lockupPeriod,
-        uint256 effectiveRampDuration,
+        uint256 tenure,
         uint256 boostWindowOpenStart,
         uint256 boostWindowOpenEnd,
         bool skipWindow,
@@ -361,7 +404,10 @@ library LotLedgerLib {
         {
             LotBucket storage bucket = ledger.buckets[i];
             uint256 start = uint256(bucket.startTs);
-            uint256 unlockEnd = start + lockupPeriod + effectiveRampDuration;
+            uint256 bLock = uint256(bucket.lockupDuration);
+            uint256 bRamp = TwabLib.computeEffectiveRampDuration(bLock, tenure);
+            uint256 unlockStart = start + bLock;
+            uint256 unlockEnd = unlockStart + bRamp;
             if (now_ >= unlockEnd) {
                 // Matured leftovers (coalesced above) should not exist here.
                 i++;
@@ -377,9 +423,8 @@ library LotLedgerLib {
                 continue;
             }
 
-            uint256 unlockStart = start + lockupPeriod;
             uint256 elapsed = now_ > unlockStart ? now_ - unlockStart : 0;
-            uint256 ramped = elapsed == 0 ? 0 : (uint256(bucket.amount) * elapsed) / effectiveRampDuration;
+            uint256 ramped = elapsed == 0 ? 0 : (uint256(bucket.amount) * elapsed) / bRamp;
             uint256 take = ramped > left ? left : ramped;
             if (take == 0) {
                 i++;
@@ -553,16 +598,31 @@ library LotLedgerLib {
         buckets.pop();
     }
 
-    /// @dev Narrows a token amount into the 208-bit bucket field.
-    function _toAmount(uint256 amount) private pure returns (uint208) {
+    /// @dev Narrows a token amount into the 176-bit bucket field.
+    function _toAmount(uint256 amount) private pure returns (uint176) {
         // The revert below is a field-capacity guard, not a loop check: it
         // rejects amounts that cannot fit the bucket field at all.
         // forge-lint: disable-next-line(require-revert-in-loop)
-        if (amount > type(uint208).max) revert ZeroAmount();
-        // casting to 'uint208' is safe because amount is bounded by the check
+        if (amount > type(uint176).max) revert ZeroAmount();
+        // casting to 'uint176' is safe because amount is bounded by the check
         // above.
         // forge-lint: disable-next-line(unsafe-typecast)
-        return uint208(amount);
+        return uint176(amount);
+    }
+
+    /// @dev Narrows an effective lockup into the 32-bit bucket field, reverting
+    ///      InvalidLockupDuration when outside [MIN_LOCKUP, MAX_LOCKUP].
+    function _toLockup(uint256 lockup) private pure returns (uint32) {
+        // The revert below is a field-capacity guard, not a loop check: it
+        // rejects lockups outside the protocol's frozen bounds.
+        // forge-lint: disable-next-line(require-revert-in-loop)
+        if (lockup < SafetyConstants.MIN_LOCKUP || lockup > SafetyConstants.MAX_LOCKUP) {
+            revert InvalidLockupDuration();
+        }
+        // casting to 'uint32' is safe because lockup is bounded by MAX_LOCKUP
+        // (14 days) checked above.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        return uint32(lockup);
     }
 
     /// @dev Narrows a token amount into the 168-bit cohort field.

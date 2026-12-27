@@ -232,9 +232,9 @@ contract SeedAnvilE2E is DeployProtocol {
         console2.log("E2E_GOVERNOR=", rec.governor);
     }
 
-    /// @notice Stage 2 (after +1000s warp past opening phase): Graduates the Micro curve via
-    ///         bounded buys respecting the 1% whale wall and 3% impact cap, executes a real
-    ///         post-graduation V4 swap, and triggers permissionless FDC fee collection.
+    /// @notice Stage 2: Graduates the Micro curve via bounded buys respecting v1.1 opening caps
+    ///         (until 25% of curve sold), the 1% whale wall, and the 3% impact cap, executes a
+    ///         real post-graduation V4 swap, and triggers permissionless FDC fee collection.
     function graduateAndSwap() external {
         if (block.chainid != ChainConfigLib.ANVIL_LOCAL) revert AnvilOnly();
 
@@ -247,14 +247,27 @@ contract SeedAnvilE2E is DeployProtocol {
         uint256 maxWallet = (SafetyConstants.TOTAL_SUPPLY * SafetyConstants.WHALE_WALL_BPS)
             / SafetyConstants.BPS_DENOMINATOR;
         uint256 buyerIdx = 0;
+        bool sawOpening = false;
 
         while (!curve.graduated()) {
+            bool inOpening = token.isOpeningPhase();
+            if (inOpening) {
+                sawOpening = true;
+            } else if (sawOpening) {
+                // Reset to buyer #0 once opening latches off so buyer #0 tops up past 0.5% for proposeCto.
+                sawOpening = false;
+                buyerIdx = 0;
+            }
+
             require(buyerIdx < FUNDED_BUYERS - 5, "OUT_OF_BUYERS");
             uint256 pk = _buyerKey(buyerIdx);
             address buyer = vm.addr(pk);
 
+            uint256 walletCap = inOpening ? (maxWallet * 44) / 100 : (maxWallet * 88) / 100;
+            uint256 rotateAt = inOpening ? (maxWallet * 35) / 100 : (maxWallet * 7) / 10;
+
             uint256 currentBal = token.balanceOf(buyer);
-            if (currentBal >= (maxWallet * 7) / 10) {
+            if (currentBal >= rotateAt) {
                 buyerIdx++;
                 continue;
             }
@@ -262,11 +275,15 @@ contract SeedAnvilE2E is DeployProtocol {
             uint256 vEth = curve.virtualEthReserve();
             uint256 vTok = curve.virtualTokenReserve();
             uint256 buyEth = (vEth * 120) / SafetyConstants.BPS_DENOMINATOR;
+            if (inOpening) {
+                uint256 openCapEth = (2_200_000e18 * vEth) / vTok;
+                if (buyEth > openCapEth) buyEth = openCapEth;
+            }
             if (buyEth < SafetyConstants.MIN_TRADE_ETH) buyEth = SafetyConstants.MIN_TRADE_ETH;
 
             uint256 estTokens = (buyEth * vTok) / (vEth + buyEth);
-            if (currentBal + estTokens > (maxWallet * 92) / 100) {
-                uint256 allowedTok = (maxWallet * 88) / 100 - currentBal;
+            if (currentBal + estTokens > walletCap) {
+                uint256 allowedTok = walletCap > currentBal ? walletCap - currentBal : 0;
                 buyEth = (allowedTok * vEth) / vTok;
                 if (buyEth < SafetyConstants.MIN_TRADE_ETH) {
                     buyerIdx++;
@@ -278,7 +295,7 @@ contract SeedAnvilE2E is DeployProtocol {
             curve.buy{value: buyEth}(1);
             vm.stopBroadcast();
 
-            if (token.balanceOf(buyer) >= (maxWallet * 7) / 10) {
+            if (token.balanceOf(buyer) >= rotateAt) {
                 buyerIdx++;
             }
         }
