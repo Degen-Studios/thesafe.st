@@ -23,6 +23,7 @@
 		parseBigIntSafe,
 		presetLabel,
 		resolveInitialExplorerChainFilter,
+		SELECTABLE_CHAINS,
 		shortenAddress,
 		venueLabel
 	} from '#lib/protocol/chains.ts';
@@ -62,6 +63,13 @@
 	);
 	let hookExplorerUrl = $derived(
 		explorerAddressUrl(activeManifest.chainId, activeManifest.contracts.safeSuperHook)
+	);
+
+	const selectableChainIds = new Set(SELECTABLE_CHAINS.map((c) => c.id));
+	let visibleLaunches = $derived(
+		filterChainId === 'all'
+			? launches.filter((l) => selectableChainIds.has(l.chain_id))
+			: launches
 	);
 
 	async function loadProtocolData() {
@@ -329,9 +337,9 @@
 				onchange={() => void loadFilteredLaunches()}
 			>
 				<option value="all">All Chains</option>
-				<option value="8453">Base (8453)</option>
-				<option value="4663">Robinhood Chain (4663)</option>
-				<option value="84532">Base Sepolia (84532)</option>
+				{#each SELECTABLE_CHAINS as chain (chain.id)}
+					<option value={String(chain.id)}>{chain.name} ({chain.id})</option>
+				{/each}
 			</select>
 
 			<select
@@ -379,7 +387,7 @@
 			<span class="loading loading-spinner loading-sm text-primary"></span>
 			<span>Querying indexed SafeSuperToken launches...</span>
 		</div>
-	{:else if launches.length === 0}
+	{:else if visibleLaunches.length === 0}
 		<div class="mt-6 rounded-xl border border-dashed border-base-300 bg-base-200/60 p-10 text-center">
 			<h3 class="text-base font-semibold text-base-content">No Indexed Launches Yet</h3>
 			<p class="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-base-content/70">
@@ -393,7 +401,7 @@
 		</div>
 	{:else}
 		<div class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-			{#each launches as row (`${row.chain_id}-${row.token}`)}
+			{#each visibleLaunches as row (`${row.chain_id}-${row.token}`)}
 				<a
 					href={`/token/${row.chain_id}/${row.token}`}
 					class="group flex flex-col justify-between rounded-xl border border-base-300 bg-base-200 p-5 transition hover:border-primary/60 hover:bg-base-200/90"

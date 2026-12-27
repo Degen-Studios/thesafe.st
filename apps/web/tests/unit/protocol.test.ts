@@ -12,11 +12,14 @@ import {
 	estimateCurveSell,
 	explorerAddressUrl,
 	formatChartPrice,
+	getSelectableChains,
 	INITIAL_VIRTUAL_TOKENS_MILLIONS,
+	MAINNET_CHAINS,
 	PROTOCOL_CONSTANTS,
 	resolveDefaultChainId,
 	resolveInitialExplorerChainFilter,
-	robinhoodChain
+	robinhoodChain,
+	SELECTABLE_CHAINS
 } from '../../src/lib/protocol/chains.ts';
 import {
 	buildCanonicalCreatorUpdate,
@@ -238,6 +241,26 @@ describe('DEX deep links and explorer helpers', () => {
 		assert.equal(resolveInitialExplorerChainFilter(84532), 'all');
 		assert.equal(resolveInitialExplorerChainFilter(8453), '8453');
 		assert.equal(resolveInitialExplorerChainFilter(4663), '4663');
+		assert.deepEqual(
+			MAINNET_CHAINS.map((c) => c.id),
+			[8453, 4663]
+		);
+		assert.deepEqual(
+			getSelectableChains(8453).map((c) => c.id),
+			[8453, 4663]
+		);
+		assert.deepEqual(
+			getSelectableChains(4663).map((c) => c.id),
+			[8453, 4663]
+		);
+		assert.deepEqual(
+			getSelectableChains(31337).map((c) => c.id),
+			[8453, 4663, 31337]
+		);
+		assert.deepEqual(
+			SELECTABLE_CHAINS.map((c) => c.id),
+			[8453, 4663]
+		);
 		assert.equal(
 			robinhoodChain.blockExplorers?.default.url,
 			'https://robinhoodchain.blockscout.com'

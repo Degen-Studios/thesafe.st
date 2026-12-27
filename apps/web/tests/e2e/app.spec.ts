@@ -517,16 +517,16 @@ async function installMockApiAndWallet(
 		verified: true,
 		classification: 'verified_sibling',
 		source: 'on_chain_rpc_only',
-		chainId: 84532,
-		chainName: 'Base Sepolia',
-		explorerUrl: 'https://sepolia.basescan.org',
+		chainId: 8453,
+		chainName: 'Base',
+		explorerUrl: 'https://basescan.org',
 		address: GRAD_TOKEN,
-		blockNumber: 76_495_512,
+		blockNumber: 75_717_204,
 		chainTimestamp: NOW_SEC,
 		verifiedAtUnix: NOW_SEC,
 		registry: {
-			siblingRegistry: '0xcdf4ea2c5e1de034c07c2a0af60c7411f4c79151',
-			tokenFactory: '0x5a01d9602f6387f870d19af430e1cb9faa013048',
+			siblingRegistry: '0x936ef18c1b983689503d39d009cbd50f2b040c8a',
+			tokenFactory: '0x26bcc26c65e62abade2b582d6dc03df43e096ea1',
 			hookBound: true,
 			zeroAdminFactory: true,
 			appendOnly: true
@@ -575,7 +575,7 @@ async function installMockApiAndWallet(
 			'Rug-resistant by verifiable on-chain design, never risk-free. Market, liquidity, and smart-contract risks remain.'
 	};
 
-	await page.route(`**/api/v1/verify/84532/${GRAD_TOKEN}`, (route) =>
+	await page.route(`**/api/v1/verify/8453/${GRAD_TOKEN}`, (route) =>
 		route.fulfill({
 			status: 200,
 			contentType: 'application/json',
@@ -587,7 +587,7 @@ async function installMockApiAndWallet(
 		})
 	);
 
-	await page.route('**/api/v1/verify/84532/0x000000000000000000000000000000000000dEaD', (route) =>
+	await page.route('**/api/v1/verify/8453/0x000000000000000000000000000000000000dEaD', (route) =>
 		route.fulfill({
 			status: 200,
 			contentType: 'application/json',
@@ -599,11 +599,11 @@ async function installMockApiAndWallet(
 				verified: false,
 				classification: 'unofficial',
 				source: 'on_chain_rpc_only',
-				chainId: 84532,
-				chainName: 'Base Sepolia',
-				explorerUrl: 'https://sepolia.basescan.org',
+				chainId: 8453,
+				chainName: 'Base',
+				explorerUrl: 'https://basescan.org',
 				address: '0x000000000000000000000000000000000000dead',
-				blockNumber: 76_495_513,
+				blockNumber: 75_717_205,
 				verifiedAtUnix: NOW_SEC,
 				siblings: [],
 				message:
@@ -624,25 +624,17 @@ async function installMockApiAndWallet(
 			body: JSON.stringify({
 				address: GRAD_TOKEN,
 				verifiedOnAnyChain: true,
-				verifiedChains: [84532],
+				verifiedChains: [8453, 4663],
 				source: 'on_chain_rpc_only',
 				verifiedAtUnix: NOW_SEC,
 				compliance: verifiedChainPayload.compliance,
 				results: [
 					verifiedChainPayload,
 					{
-						verified: false,
-						classification: 'chain_not_deployed',
-						source: 'on_chain_rpc_only',
-						chainId: 8453,
-						chainName: 'Base',
-						explorerUrl: 'https://basescan.org',
-						address: GRAD_TOKEN,
-						verifiedAtUnix: NOW_SEC,
-						siblings: [],
-						message:
-							'TheSafe.st factory is not yet deployed on this chain (v1 Open Beta pending).',
-						compliance: verifiedChainPayload.compliance
+						...verifiedChainPayload,
+						chainId: 4663,
+						chainName: 'Robinhood Chain',
+						explorerUrl: 'https://robinhoodchain.blockscout.com'
 					}
 				]
 			})
@@ -672,22 +664,26 @@ test('explorer renders launches, dynamic chain footer, verifier validation, and 
 		'summary_large_image'
 	);
 
-	// Dynamic chain footer reacts to chain selector changes
+	// Dynamic chain footer reacts to mainnet-only chain selector (zero testnets in dropdown)
 	const footer = page.getByTestId('protocol-footer');
 	await expect(footer).toContainText('Base');
 	await expect(footer).toContainText('Factory 0x26bc');
 
 	const chainSelect = page.getByLabel('Select EVM network');
+	const navOptionValues = await chainSelect.locator('option').evaluateAll((els) =>
+		els.map((el) => (el as HTMLOptionElement).value)
+	);
+	expect(navOptionValues).toEqual(['8453', '4663']);
+
+	const filterSelect = page.getByLabel('Filter by chain');
+	const filterOptionValues = await filterSelect.locator('option').evaluateAll((els) =>
+		els.map((el) => (el as HTMLOptionElement).value)
+	);
+	expect(filterOptionValues).toEqual(['all', '8453', '4663']);
+
 	await chainSelect.selectOption('4663');
 	await expect(footer).toContainText('Robinhood Chain');
 	await expect(footer).toContainText('Factory 0x26bc');
-
-	await chainSelect.selectOption('84532');
-	await expect(footer).toContainText('Base Sepolia');
-	await expect(footer).toContainText('Factory 0x5a01');
-
-	await chainSelect.selectOption('31337');
-	await expect(footer).toContainText('Anvil Local (31337): Pre-Launch (v1 Open Beta Pending)');
 
 	await chainSelect.selectOption('8453');
 	await expect(footer).toContainText('Factory 0x26bc');
@@ -700,7 +696,7 @@ test('explorer renders launches, dynamic chain footer, verifier validation, and 
 	expect(pageErrors).toEqual([]);
 });
 
-test('launch wizard validates inputs, switches presets, enables V2 on Base, and disables V2 on Robinhood & Base Sepolia', async ({
+test('launch wizard validates inputs, switches presets, enables V2 on Base, and disables V2 on Robinhood', async ({
 	page
 }) => {
 	await installMockApiAndWallet(page);
@@ -715,10 +711,6 @@ test('launch wizard validates inputs, switches presets, enables V2 on Base, and 
 
 	const chainSelect = page.getByLabel('Select EVM network');
 	await chainSelect.selectOption('4663');
-	await expect(v2Button).toBeDisabled();
-	await expect(v2Button).toContainText('DISABLED ON CHAIN');
-
-	await chainSelect.selectOption('84532');
 	await expect(v2Button).toBeDisabled();
 	await expect(v2Button).toContainText('DISABLED ON CHAIN');
 
@@ -851,14 +843,19 @@ test('public /verify portal displays verified sibling proofs, unofficial warning
 	page.on('pageerror', (err) => pageErrors.push(err));
 	await installMockApiAndWallet(page);
 
-	await page.goto(`/verify?address=${GRAD_TOKEN}&chain=84532`);
+	await page.goto(`/verify?address=${GRAD_TOKEN}&chain=8453`);
+	const verifyChainOptions = await page
+		.locator('#verifier-chain-select option')
+		.evaluateAll((els) => els.map((el) => (el as HTMLOptionElement).value));
+	expect(verifyChainOptions).toEqual(['all', '8453', '4663']);
+
 	const verdict = page.getByTestId('verify-verdict-card');
 	await expect(verdict).toContainText('VERIFIED OFFICIAL SIBLING');
 	await expect(verdict).toContainText('Sealed Aegis / $AEGS');
 	await expect(verdict).toContainText('on_chain_rpc_only');
 	await expect(page.getByText('Sealed NFT Position #98765')).toBeVisible();
 	await expect(page.getByTestId('scanner-integration-card')).toContainText(
-		`/api/v1/verify/84532/${GRAD_TOKEN}`
+		`/api/v1/verify/8453/${GRAD_TOKEN}`
 	);
 
 	// Test unofficial address check
@@ -866,11 +863,11 @@ test('public /verify portal displays verified sibling proofs, unofficial warning
 	await expect(verdict).toContainText('UNOFFICIAL / NOT REGISTERED');
 	await expect(verdict).toContainText('NOT in SiblingRegistry'.toUpperCase());
 
-	// Test cross-chain scan
+	// Test cross-chain scan across both Base (8453) and Robinhood Chain (4663)
 	await page.locator('#verifier-address-input').fill(GRAD_TOKEN);
 	await page.locator('#verifier-chain-select').selectOption('all');
 	await page.getByRole('button', { name: 'Verify On-Chain' }).click();
-	await expect(page.getByTestId('cross-chain-summary')).toContainText('VERIFIED ON 1 CHAIN(S)');
+	await expect(page.getByTestId('cross-chain-summary')).toContainText('VERIFIED ON 2 CHAIN(S)');
 	expect(pageErrors).toEqual([]);
 });
 
@@ -928,7 +925,7 @@ test('mobile viewport has zero horizontal overflow, keyboard focus works, and 40
 		'/',
 		'/launch',
 		'/verify',
-		`/verify?address=${GRAD_TOKEN}&chain=84532`,
+		`/verify?address=${GRAD_TOKEN}&chain=8453`,
 		'/audit',
 		'/whitepaper',
 		'/genesis',

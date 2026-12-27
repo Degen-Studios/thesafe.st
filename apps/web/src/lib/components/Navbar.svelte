@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 
-	import { getChainById, shortenAddress, SUPPORTED_CHAINS } from '#lib/protocol/chains.ts';
+	import { getChainById, SELECTABLE_CHAINS, shortenAddress } from '#lib/protocol/chains.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let currentPath = $derived(page.url.pathname);
@@ -87,7 +87,7 @@
 				value={wallet.selectedChainId}
 				onchange={handleChainSelect}
 			>
-				{#each SUPPORTED_CHAINS as chain}
+				{#each SELECTABLE_CHAINS as chain}
 					<option value={chain.id}>
 						{chain.name} ({chain.id})
 					</option>

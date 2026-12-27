@@ -72,11 +72,11 @@ When `verified === true` and `classification === "verified_sibling"`, scanners c
 # Single-chain on-chain proof (Base Mainnet Genesis Token #1: $SAFEST)
 curl -fsS "https://api.thesafe.st/api/v1/verify/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D" | jq .
 
-# Multi-chain scan across all configured networks
-curl -fsS "https://api.thesafe.st/api/v1/verify/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D" | jq '{verifiedOnAnyChain, verifiedChains}'
+# Single-chain on-chain proof (Robinhood Chain identical-address sibling: $SAFEST)
+curl -fsS "https://api.thesafe.st/api/v1/verify/4663/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D" | jq .
 
-# Staging reference check (Base Sepolia $SSLD)
-curl -fsS "https://api.thesafe.st/api/v1/verify/84532/0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE" | jq .
+# Multi-chain scan across all configured networks (returns verifiedChains: [4663, 8453])
+curl -fsS "https://api.thesafe.st/api/v1/verify/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D" | jq '{verifiedOnAnyChain, verifiedChains}'
 
 # Fetch OpenAPI 3.1.0 schema
 curl -fsS "https://api.thesafe.st/api/v1/verify/openapi.json" | jq '.info'
@@ -181,7 +181,7 @@ pub async fn verify_token(chain_id: u64, address: &str) -> Result<VerifySummary,
 
 Immediately after `packages/contracts/deployments/8453.json` and `packages/contracts/deployments/4663.json` are committed and verified on BaseScan v2, Blockscout, and Sourcify, submit the canonical factory/registry details below:
 
-- [ ] **BaseScan (`8453`) & Blockscout (`4663`):** Confirm all 8 singleton contracts plus the 7 Genesis `$SAFEST` child contracts (`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` suite) show verified source and submit public name tags for `TokenFactory`, `SiblingRegistry`, and `SafeSuperHook` (`0x30CC`).
-- [ ] **DexScreener:** Submit `TokenFactory` / `SiblingRegistry` protocol metadata, `https://thesafe.st/verify` deep-link pattern, and Genesis `$SAFEST` (`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`, Base `8453`) token profile.
+- [ ] **BaseScan (`8453`) & Blockscout (`4663`):** Confirm all 8 singleton contracts plus all 7 Genesis `$SAFEST` child contracts (`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` suite on both `8453` and `4663`) show verified source and submit public name tags for `TokenFactory`, `SiblingRegistry`, and `SafeSuperHook` (`0x30CC`).
+- [ ] **DexScreener:** Submit `TokenFactory` / `SiblingRegistry` protocol metadata, `https://thesafe.st/verify` deep-link pattern, and Genesis `$SAFEST` (`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`, identical address on Base `8453` and Robinhood Chain `4663`) token profiles.
 - [ ] **GoPlus Security & TokenSniffer:** Share `https://api.thesafe.st/api/v1/verify/openapi.json`, direct `SiblingRegistry.getLaunchByToken(address)` ABI snippet (Section 4.3), and the `v1.0.0-rc1` public review package (`https://thesafe.st/audit`) so automated scanners recognize immutable `SafeSuperToken` suites and zero-withdrawal V4 LP NFT custody.
 - [ ] **Wallet Simulators (MetaMask / Blockaid / Blowfish / Rabby):** Register `thesafe.st` domain, `TokenFactory` address, and `SafeSuperHook` (`0x30CC`) address along with `https://thesafe.st/.well-known/security.txt`.

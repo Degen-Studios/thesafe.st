@@ -7,6 +7,7 @@ set -euo pipefail
 WEB_BASE="${WEB_BASE:-https://thesafe.st}"
 API_BASE="${API_BASE:-https://api.thesafe.st}"
 MAINNET_REFERENCE_CHAIN_ID="${MAINNET_REFERENCE_CHAIN_ID:-8453}"
+ROBINHOOD_REFERENCE_CHAIN_ID="${ROBINHOOD_REFERENCE_CHAIN_ID:-4663}"
 MAINNET_REFERENCE_TOKEN="${MAINNET_REFERENCE_TOKEN:-0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D}"
 REFERENCE_CHAIN_ID="${REFERENCE_CHAIN_ID:-84532}"
 REFERENCE_TOKEN="${REFERENCE_TOKEN:-0xAb2b04B4528b6A32035ed6fa2e4b59929436ddbE}"
@@ -51,7 +52,8 @@ check_http_200 "${WEB_BASE}/downloads/thesafest-audit-v1.0.0-rc1.tar.gz" "web-au
 check_http_200 "${WEB_BASE}/.well-known/security.txt" "web-security-txt"
 check_http_200 "${WEB_BASE}/sitemap.xml" "web-sitemap"
 check_http_200 "${WEB_BASE}/verify" "web-verify"
-check_http_200 "${WEB_BASE}/token/${MAINNET_REFERENCE_CHAIN_ID}/${MAINNET_REFERENCE_TOKEN}" "web-genesis-token"
+check_http_200 "${WEB_BASE}/token/${MAINNET_REFERENCE_CHAIN_ID}/${MAINNET_REFERENCE_TOKEN}" "web-genesis-base"
+check_http_200 "${WEB_BASE}/token/${ROBINHOOD_REFERENCE_CHAIN_ID}/${MAINNET_REFERENCE_TOKEN}" "web-genesis-robinhood"
 
 # 3. Public Read-Only On-Chain Verifier API (§8.7): Mainnet Genesis ($SAFEST) + Staging ($SSLD)
 check_onchain_verify() {
@@ -76,8 +78,21 @@ check_onchain_verify() {
   echo "OK   [${label}]: HTTP 200 verified=true on-chain RPC (${url})"
 }
 
-check_onchain_verify "${MAINNET_REFERENCE_CHAIN_ID}" "${MAINNET_REFERENCE_TOKEN}" "onchain-verify-mainnet"
+check_onchain_verify "${MAINNET_REFERENCE_CHAIN_ID}" "${MAINNET_REFERENCE_TOKEN}" "onchain-verify-base"
+check_onchain_verify "${ROBINHOOD_REFERENCE_CHAIN_ID}" "${MAINNET_REFERENCE_TOKEN}" "onchain-verify-robinhood"
 check_onchain_verify "${REFERENCE_CHAIN_ID}" "${REFERENCE_TOKEN}" "onchain-verify-staging"
+
+# 3b. Cross-Chain Sibling Scan (confirm identical Genesis address verified on both 8453 and 4663)
+CROSS_URL="${API_BASE}/api/v1/verify/${MAINNET_REFERENCE_TOKEN}"
+CROSS_BODY=$(curl -sS --max-time 20 -w "\n%{http_code}" "${CROSS_URL}")
+CROSS_CODE=$(printf '%s\n' "${CROSS_BODY}" | tail -n 1)
+CROSS_JSON=$(printf '%s\n' "${CROSS_BODY}" | sed '$d')
+if [ "${CROSS_CODE}" != "200" ] || ! printf '%s' "${CROSS_JSON}" | grep -q '"verifiedOnAnyChain":true' || ! printf '%s' "${CROSS_JSON}" | grep -q '8453' || ! printf '%s' "${CROSS_JSON}" | grep -q '4663'; then
+  echo "FAIL [onchain-verify-crosschain]: expected verifiedOnAnyChain=true across 8453 and 4663 (${CROSS_URL})" >&2
+  echo "${CROSS_JSON}" >&2
+  exit 1
+fi
+echo "OK   [onchain-verify-crosschain]: HTTP 200 verified across 8453 & 4663 (${CROSS_URL})"
 
 # 4. Public OpenAPI 3.1 Specification for Scanners & Wallets
 SPEC_URL="${API_BASE}/api/v1/verify/openapi.json"
