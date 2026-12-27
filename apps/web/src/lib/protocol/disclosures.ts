@@ -11,13 +11,17 @@ export interface TldrBullet {
 const SECONDS_PER_DAY = 86_400;
 
 /**
- * The eight protocol TLDR bullets in display order. When lockupDays is a finite
- * number, the first bullet substitutes the actual lockup length for the generic
- * "this token's lockup period" wording. All other bullets are fixed.
+ * The nine protocol TLDR bullets in display order. When lockupDays is a finite
+ * number, the lockup and gradual unlock bullets substitute the actual lockup
+ * length for the generic "this token's lockup period" wording. All other
+ * bullets are fixed.
  */
 export function tldrBullets(lockupDays: number | null): TldrBullet[] {
 	const hasDays = typeof lockupDays === 'number' && Number.isFinite(lockupDays);
 	const lockupPhrase = hasDays ? `${lockupDays} days` : "this token's lockup period (3 to 14 days, chosen by the launcher)";
+	const rampRange = hasDays
+		? (formatUnlockRampRange(lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period')
+		: 'half to the full lockup period';
 
 	return [
 		{
@@ -26,7 +30,12 @@ export function tldrBullets(lockupDays: number | null): TldrBullet[] {
 				'This is a hard lock: tokens you buy cannot be sold during the lockup period. After it ends they unlock gradually on a linear ramp lasting between half and the full lockup period, depending on how long you held them.'
 		},
 		{
-			text: 'Buys made on the same day share one timer. After the lockup ends, tokens unlock gradually, and once unlocked they stay sellable, with no relock.',
+			text: `Unlocking is gradual. When a buy's lockup ends, its tokens unlock steadily over the next ${rampRange}, so nothing unlocks all at once. Longer-term holders get the shorter end.`,
+			detail:
+				"Tokens unlock at a steady rate from start to finish. The unlock takes the full lockup period for a new holder and shrinks as you hold longer, down to half the lockup once you've held for twice the lockup period. Once tokens unlock they stay sellable, with no relock."
+		},
+		{
+			text: 'Buys made on the same day share one timer, which counts from your latest buy that day.',
 			detail:
 				'Buys made within the same 24-hour window are merged into one shared timer, and that timer follows the latest buy in the window. A later buy in the same window can extend the lock for the earlier ones.'
 		},
@@ -69,6 +78,31 @@ export function lockupDaysFromSeconds(seconds: number): number {
 	return Math.round(seconds / SECONDS_PER_DAY);
 }
 
+/**
+ * Formats a non-negative duration number, keeping ".5" style fractions and
+ * dropping a trailing ".0". Example: 3.5 -> "3.5", 7 -> "7".
+ */
+function formatDurationNumber(value: number): string {
+	const rounded = Math.round(value * 100) / 100;
+	return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+}
+
+/**
+ * Range of the gradual unlock ramp after a buy's hard lockup ends: from half
+ * the lockup (long-term holders) to the full lockup (new holders). Uses hours
+ * when the lockup is under 2 days. Examples: 7 days -> "3.5 to 7 days",
+ * 1 day -> "12 to 24 hours". Returns null for non-positive or invalid input.
+ */
+export function formatUnlockRampRange(lockupSeconds: number): string | null {
+	if (!Number.isFinite(lockupSeconds) || lockupSeconds <= 0) return null;
+	if (lockupSeconds < 2 * SECONDS_PER_DAY) {
+		const hours = lockupSeconds / 3_600;
+		return `${formatDurationNumber(hours / 2)} to ${formatDurationNumber(hours)} hours`;
+	}
+	const days = lockupSeconds / SECONDS_PER_DAY;
+	return `${formatDurationNumber(days / 2)} to ${formatDurationNumber(days)} days`;
+}
+
 const UNLOCK_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
 	month: 'short',
 	day: 'numeric',
@@ -86,6 +120,16 @@ export function formatUnlockDate(nowMs: number, lockupSeconds: number): string {
 	const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
 	const safeSeconds = Number.isFinite(lockupSeconds) && lockupSeconds > 0 ? lockupSeconds : 0;
 	return new Date(safeNow + safeSeconds * 1000).toLocaleString('en-US', UNLOCK_DATE_OPTIONS);
+}
+
+/**
+ * Formats the latest moment a purchase is fully unlocked: the lockup end plus
+ * the longest ramp, which equals the lockup period itself (a new holder).
+ * Longer-term holders finish sooner. Same output style as formatUnlockDate.
+ */
+export function formatFullyUnlockedDate(nowMs: number, lockupSeconds: number): string {
+	const safeSeconds = Number.isFinite(lockupSeconds) && lockupSeconds > 0 ? lockupSeconds : 0;
+	return formatUnlockDate(nowMs, safeSeconds * 2);
 }
 
 const FIRST_BUY_ACK_PREFIX = 'safest:firstBuyAck';
@@ -158,7 +202,7 @@ export function buildLaunchReview(params: LaunchReviewParams): string[] {
 
 	return [
 		`Token: ${cleanName} ($${cleanSymbol}).`,
-		`${params.lockupDays}-day lockup: buyers can't sell for ${params.lockupDays} days after each buy, then unlock gradually.`,
+		`${params.lockupDays}-day lockup: buyers can't sell for ${params.lockupDays} days after each buy, then unlock gradually over ${formatUnlockRampRange(params.lockupDays * SECONDS_PER_DAY) ?? 'half to the full lockup period'}.`,
 		`Buy fee ${buyFeePct}% and sell fee ${sellFeePct}%, fixed forever.`,
 		`${params.presetLabel} curve: the price rises along a fixed bonding curve as ETH is raised toward graduation.`,
 		params.venue === 0

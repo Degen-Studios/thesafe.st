@@ -6,7 +6,9 @@ import {
 	buildLaunchReview,
 	canLaunch,
 	firstBuyAckKey,
+	formatFullyUnlockedDate,
 	formatUnlockDate,
+	formatUnlockRampRange,
 	lockupDaysFromSeconds,
 	TLDR_TITLE,
 	tldrBullets
@@ -19,9 +21,9 @@ describe('TLDR_TITLE', () => {
 });
 
 describe('tldrBullets', () => {
-	it('returns 8 bullets with generic lockup wording when lockupDays is null', () => {
+	it('returns 9 bullets with generic lockup wording when lockupDays is null', () => {
 		const bullets = tldrBullets(null);
-		assert.equal(bullets.length, 8);
+		assert.equal(bullets.length, 9);
 		assert.match(bullets[0].text, /this token's lockup period/);
 		for (const bullet of bullets) {
 			assert.ok(bullet.text.length > 0);
@@ -54,12 +56,36 @@ describe('tldrBullets', () => {
 		assert.doesNotMatch(all, /\baudited\b/i);
 	});
 
-	it('keeps bullets 2 through 8 identical regardless of lockup days', () => {
+	it('keeps bullets 3 through 9 identical regardless of lockup days', () => {
 		const withNull = tldrBullets(null);
 		const withDays = tldrBullets(10);
-		for (let i = 1; i < 8; i += 1) {
+		for (let i = 2; i < 9; i += 1) {
 			assert.equal(withDays[i].text, withNull[i].text);
 			assert.equal(withDays[i].detail, withNull[i].detail);
+		}
+	});
+
+	it('adds the gradual unlock bullet directly after the lockup bullet', () => {
+		const seven = tldrBullets(7);
+		assert.equal(
+			seven[1].text,
+			"Unlocking is gradual. When a buy's lockup ends, its tokens unlock steadily over the next 3.5 to 7 days, so nothing unlocks all at once. Longer-term holders get the shorter end."
+		);
+		assert.equal(
+			seven[1].detail,
+			"Tokens unlock at a steady rate from start to finish. The unlock takes the full lockup period for a new holder and shrinks as you hold longer, down to half the lockup once you've held for twice the lockup period. Once tokens unlock they stay sellable, with no relock."
+		);
+		assert.match(tldrBullets(14)[1].text, /over the next 7 to 14 days,/);
+		assert.match(tldrBullets(3)[1].text, /over the next 1\.5 to 3 days,/);
+		assert.match(tldrBullets(9)[1].text, /over the next 4\.5 to 9 days,/);
+		assert.match(tldrBullets(null)[1].text, /over the next half to the full lockup period,/);
+	});
+
+	it('trims bullet 3 to the same-day timer wording', () => {
+		for (const lockup of [null, 7]) {
+			const bullets = tldrBullets(lockup);
+			assert.equal(bullets[2].text, 'Buys made on the same day share one timer, which counts from your latest buy that day.');
+			assert.doesNotMatch(bullets[2].detail, /relock|ramp/i);
 		}
 	});
 
@@ -113,6 +139,55 @@ describe('formatUnlockDate', () => {
 	});
 });
 
+describe('formatUnlockRampRange', () => {
+	const day = 86_400;
+
+	it('formats a 7-day lockup as 3.5 to 7 days', () => {
+		assert.equal(formatUnlockRampRange(7 * day), '3.5 to 7 days');
+	});
+
+	it('formats a 14-day lockup as 7 to 14 days', () => {
+		assert.equal(formatUnlockRampRange(14 * day), '7 to 14 days');
+	});
+
+	it('formats odd-day lockups with a .5 half', () => {
+		assert.equal(formatUnlockRampRange(3 * day), '1.5 to 3 days');
+		assert.equal(formatUnlockRampRange(5 * day), '2.5 to 5 days');
+		assert.equal(formatUnlockRampRange(9 * day), '4.5 to 9 days');
+		assert.equal(formatUnlockRampRange(13 * day), '6.5 to 13 days');
+	});
+
+	it('uses hours when the lockup is under 2 days', () => {
+		assert.equal(formatUnlockRampRange(1 * day), '12 to 24 hours');
+		assert.equal(formatUnlockRampRange(1.5 * day), '18 to 36 hours');
+	});
+
+	it('uses days from a 2-day lockup up', () => {
+		assert.equal(formatUnlockRampRange(2 * day), '1 to 2 days');
+	});
+
+	it('returns null for non-positive or invalid input', () => {
+		assert.equal(formatUnlockRampRange(0), null);
+		assert.equal(formatUnlockRampRange(-day), null);
+		assert.equal(formatUnlockRampRange(Number.NaN), null);
+	});
+});
+
+describe('formatFullyUnlockedDate', () => {
+	it('is one lockup period after the unlock start', () => {
+		const base = Date.UTC(2027, 0, 2, 12, 0, 0);
+		const start = formatUnlockDate(base, 7 * 86_400);
+		const full = formatFullyUnlockedDate(base, 7 * 86_400);
+		assert.equal(start, formatUnlockDate(base + 7 * 86_400_000, 0));
+		assert.equal(full, formatUnlockDate(base + 14 * 86_400_000, 0));
+		assert.notEqual(start, full);
+	});
+
+	it('tolerates non-finite inputs without throwing', () => {
+		assert.doesNotThrow(() => formatFullyUnlockedDate(Number.NaN, Number.NaN));
+	});
+});
+
 describe('firstBuyAckKey', () => {
 	it('builds the documented key format', () => {
 		assert.equal(
@@ -154,7 +229,7 @@ describe('buildLaunchReview', () => {
 		const lines = buildLaunchReview(baseParams);
 		const all = lines.join('\n');
 		assert.match(all, /Degen Coin \(\$DGN\)/);
-		assert.match(all, /7-day lockup: buyers can't sell for 7 days after each buy, then unlock gradually\./);
+		assert.match(all, /7-day lockup: buyers can't sell for 7 days after each buy, then unlock gradually over 3\.5 to 7 days\./);
 		assert.match(all, /Buy fee 1\.00% and sell fee 1\.00%, fixed forever\./);
 		assert.match(all, /Standard curve:/);
 		assert.match(all, /Creator payout address: 0x1234567890abcdef1234567890abcdef12345678\./);
@@ -168,6 +243,11 @@ describe('buildLaunchReview', () => {
 		assert.match(v4, /Graduates to Uniswap V4/);
 		const v2 = buildLaunchReview({ ...baseParams, venue: 1 }).join('\n');
 		assert.match(v2, /Graduates to Uniswap V2/);
+	});
+
+	it('states the gradual unlock range for other lockups', () => {
+		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 14 }).includes("14-day lockup: buyers can't sell for 14 days after each buy, then unlock gradually over 7 to 14 days."));
+		assert.ok(buildLaunchReview({ ...baseParams, lockupDays: 5 }).includes("5-day lockup: buyers can't sell for 5 days after each buy, then unlock gradually over 2.5 to 5 days."));
 	});
 
 	it('uses only template sentences with no em or en dashes', () => {

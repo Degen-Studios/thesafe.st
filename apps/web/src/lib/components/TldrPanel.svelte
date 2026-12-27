@@ -13,7 +13,8 @@
 	// Short labels for each bullet's disclosure button, kept in bullet order.
 	const SHORT_LABELS = [
 		'lockup period',
-		'unlock ramp',
+		'gradual unlock',
+		'same-day timer',
 		'buying never stops',
 		'wallet caps',
 		'price impact cap',

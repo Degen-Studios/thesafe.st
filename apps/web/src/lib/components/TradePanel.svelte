@@ -26,7 +26,9 @@
 	} from '#lib/protocol/chains.ts';
 	import {
 		firstBuyAckKey,
+		formatFullyUnlockedDate,
 		formatUnlockDate,
+		formatUnlockRampRange,
 		hasFirstBuyAck,
 		lockupDaysFromSeconds,
 		setFirstBuyAck
@@ -191,6 +193,10 @@
 			? formatUnlockDate(nowSec * 1000, launch.lockup_period)
 			: null
 	);
+	let fullyUnlockedDateLabel = $derived(
+		unlockDateLabel ? formatFullyUnlockedDate(nowSec * 1000, launch.lockup_period) : null
+	);
+	let unlockRampRange = $derived(formatUnlockRampRange(launch.lockup_period));
 
 	// Non-blocking cap hint: warn (never block) when a token-mode request asks for
 	// more tokens than the wallet's remaining phase allowance.
@@ -665,7 +671,10 @@
 
 			{#if unlockDateLabel}
 				<p class="text-xs text-base-content/70">
-					Tokens you buy start unlocking on {unlockDateLabel}.
+					Tokens you buy start unlocking on {unlockDateLabel} and are fully unlocked by {fullyUnlockedDateLabel} at the latest.
+					{#if unlockRampRange}
+						After the {lockupDays}-day lockup, your tokens unlock gradually over {unlockRampRange}.
+					{/if}
 				</p>
 			{/if}
 
@@ -679,7 +688,7 @@
 						class="checkbox checkbox-warning checkbox-xs mt-0.5 shrink-0"
 						bind:checked={firstBuyAckChecked}
 					/>
-					<span>I understand tokens I buy are locked for {lockupDays} days.</span>
+					<span>I understand tokens I buy are locked for {lockupDays} days.{#if unlockRampRange}{' '}After that, they unlock gradually over {unlockRampRange}.{/if}</span>
 				</label>
 			{/if}
 
