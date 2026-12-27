@@ -161,6 +161,13 @@
 				<span class="badge badge-outline border-primary/40 font-mono text-xs text-primary">
 					8/8 VERIFIED ON {activeExplorerLabel.toUpperCase()} & SOURCIFY
 				</span>
+				<a
+					href="/audit"
+					class="badge badge-warning badge-outline font-mono text-xs hover:bg-warning/15"
+					data-testid="open-beta-badge"
+				>
+					V1 OPEN BETA · EXTERNAL AUDIT PENDING
+				</a>
 			</div>
 
 			<h1 class="mt-3 text-3xl font-bold tracking-tight text-base-content sm:text-4xl">

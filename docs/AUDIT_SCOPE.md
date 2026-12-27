@@ -9,7 +9,7 @@
 - **Audit-Freeze Release Tag:** `v1.0.0-rc1` (annotated tag on commit `7b2cb80`; zero changes to `packages/contracts/src/` or `packages/contracts/deployments/` after freeze)
 - **Verified Staging Reference Deployment:** Base Sepolia (`84532`), block `76494946` (`packages/contracts/deployments/84532.json`, all 8 contracts `Pass - Verified` on BaseScan and Sourcify)
 - **Live Staging & Public Verification Surfaces:** [https://thesafe.st](https://thesafe.st), [https://thesafe.st/audit](https://thesafe.st/audit) (Open Security Review Portal & Public Bundle), [https://thesafe.st/verify](https://thesafe.st/verify), [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper), and [https://thesafe.st/genesis](https://thesafe.st/genesis)
-- **Audit Status & Responsible Disclosure:** Currently **self-audited and open for independent community or third-party security review** (no paid external firm has signed off yet). Download the privacy-scrubbed `v1.0.0-rc1` review archive at [https://thesafe.st/audit](https://thesafe.st/audit) or rebuild it locally via `bash scripts/build-audit-bundle.sh --public`. Report security findings confidentially via GitLab confidential issues at [https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new](https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new). Independent audit and bug-bounty grants are prioritized under Article II of [docs/GENESIS_TOKEN_CHARTER.md](GENESIS_TOKEN_CHARTER.md).
+- **Audit Status & Responsible Disclosure:** Currently **v1 Open Beta (self-audited, Slither + `forge lint` + deep Foundry fuzz/invariant tested; independent external audit pending)**. No paid external third-party firm has signed off yet; funding an independent external audit is Priority #1 for `PLATFORM_TREASURY` Safe (`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`) inflows. Download the privacy-scrubbed `v1.0.0-rc1` review archive at [https://thesafe.st/audit](https://thesafe.st/audit) or rebuild it locally via `bash scripts/build-audit-bundle.sh --public`. Report security findings confidentially via GitLab confidential issues at [https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new](https://gitlab.com/degen-studios/thesafe.st/safe.st/-/issues/new). Independent audit and bug-bounty grants are prioritized under Article II of [docs/GENESIS_TOKEN_CHARTER.md](GENESIS_TOKEN_CHARTER.md).
 - **Scope Directory:** `packages/contracts/src/` (12 contract files / 16 concrete contracts, 7 libraries, 11 interfaces; `7,720` total lines including comments and NatSpec)
 - **Deployment Script:** `packages/contracts/script/DeployProtocol.s.sol` (Arachnid CREATE2 `0x4e59b44847b379578588920cA78FbF26c0B4956C`)
 - **Compiler & EVM Settings (`packages/contracts/foundry.toml`):**
@@ -115,8 +115,9 @@ forge lint src/
 uvx --from slither-analyzer slither . --exclude-dependencies --filter-paths "lib/|test/|script/" --checklist
 ```
 
-- **`forge lint src/`:** 0 warnings, 0 errors (remaining intentional low-level casts documented inline).
-- **Slither Post-Fix Summary:** `return-bomb` (`0`), `redundant-statements` (`0`). Every remaining detector item was manually reviewed and confirmed benign or intentional:
+- **Deep Foundry Fuzz & Invariant Verification (`forge 1.10.1`):** `FOUNDRY_FUZZ_RUNS=5000 FOUNDRY_INVARIANT_RUNS=512 FOUNDRY_INVARIANT_DEPTH=100 forge test --no-match-path "test/fork/*"` passed 49/49 tests with 0 failures and 0 invariant breaks across `~44,000+` stateful actions.
+- **`forge lint src/` (`forge 1.10.1`):** 0 errors; 85 informational/security warnings across 11 rules (timestamps, bounded loops, `nonReentrant`-guarded balance deltas, V4 `Actions` enum casts, and sign-guarded signed-to-unsigned widens), all manually triaged benign.
+- **Slither Post-Fix Summary:** `return-bomb` (`0`), `redundant-statements` (`0`), 139 raw detector items across `src/`, 0 confirmed exploitable vulnerabilities. Every detector class was manually reviewed and confirmed benign or intentional:
 
 | Detector | Count | Triage Verdict & Justification |
 | --- | ---: | --- |
@@ -138,7 +139,7 @@ Auditors and integrators should note the following explicitly accepted protocol 
 2. **Pre-Graduation Concentration & Sybil:** The W1 `1.00%` wallet cap and opening-phase caps enforce per-address limits on-chain; they cannot prevent a single entity from coordinating multiple distinct EOAs off-chain.
 3. **Creator Abandonment & CTO Latency:** A creator who stops maintaining a project cannot rug LP or mint supply, and holders can transition `currentOwner` via `CTOGovernor`, but takeover requires a 14-day holding age plus 7-day vote window.
 4. **L2 Sequencer & Precompile Assumptions:** Robinhood Chain (`4663`) relies on Arbitrum Nitro's `ArbSys(0x64).arbBlockNumber()` precompile; Base relies on `block.number` and Base's canonical Uniswap V4/V2 deployments.
-5. **Base Sepolia Staging Deployment Bytecode Parity:** Base Sepolia (`84532`, block `76494946`, recorded in `packages/contracts/deployments/84532.json`) runs the exact audited v1 bytecode verified on BaseScan and Sourcify, matching the 5 stateless deployer CREATE2 addresses projected for Base Mainnet (`8453`) and Robinhood Chain (`4663`).
+5. **Base Sepolia Staging Deployment Bytecode Parity:** Base Sepolia (`84532`, block `76494946`, recorded in `packages/contracts/deployments/84532.json`) runs the exact `v1.0.0-rc1` bytecode verified on BaseScan and Sourcify, matching the 5 stateless deployer CREATE2 addresses projected for Base Mainnet (`8453`) and Robinhood Chain (`4663`).
 
 ---
 

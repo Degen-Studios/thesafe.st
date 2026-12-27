@@ -48,11 +48,12 @@
 		>
 			<div class="space-y-1">
 				<div class="font-semibold text-base-content">
-					TheSafe.st v1 (SafeSuperToken Protocol)
+					TheSafe.st v1 Open Beta (SafeSuperToken Protocol)
 				</div>
 				<p class="max-w-2xl leading-relaxed">
 					Tokens launched via TheSafe.st are rug-resistant by verifiable on-chain design and are
-					never risk-free. Verify immutable contract bytecode and on-chain proofs before trading.
+					never risk-free. Currently self-audited (Slither, forge lint, and deep invariant fuzzed);
+					independent external audit is pending (<a href="/audit" class="text-primary hover:underline">open review portal</a>).
 				</p>
 			</div>
 
@@ -92,7 +93,7 @@
 					{/if}
 				{:else}
 					<span class="badge badge-warning badge-outline badge-xs font-mono">
-						{activeChain.name} ({activeChainId}): Pre-Launch (Audited Mainnet Gated)
+						{activeChain.name} ({activeChainId}): Pre-Launch (v1 Open Beta Pending)
 					</span>
 				{/if}
 			</div>

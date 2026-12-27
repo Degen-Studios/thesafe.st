@@ -265,6 +265,22 @@
 	</a>
 </div>
 
+<div
+	class="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/8 px-4 py-3 text-xs leading-relaxed text-base-content/85"
+	data-testid="launch-open-beta-notice"
+>
+	<p>
+		<strong class="font-semibold text-base-content">v1 Open Beta (External Audit Pending):</strong>
+		Frozen <span class="font-mono">v1.0.0-rc1</span> contracts are self-audited (Slither,
+		<span class="font-mono">forge lint</span>, 5,000-run fuzz &amp; 512x100 stateful invariants clean),
+		not yet signed off by a commercial third-party firm. Launches are rug-resistant by on-chain design,
+		never risk-free.
+	</p>
+	<a href="/audit" class="font-mono font-semibold text-primary underline underline-offset-2">
+		Open Security Review &rarr;
+	</a>
+</div>
+
 {#if !manifest}
 	<div class="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning">
 		No v1 TokenFactory manifest is active for {activeChain.name} ({chainId}) yet. Switch your

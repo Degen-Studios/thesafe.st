@@ -641,7 +641,7 @@ async function installMockApiAndWallet(
 						verifiedAtUnix: NOW_SEC,
 						siblings: [],
 						message:
-							'TheSafe.st factory is not yet deployed on this chain (audited mainnet gated).',
+							'TheSafe.st factory is not yet deployed on this chain (v1 Open Beta pending).',
 						compliance: verifiedChainPayload.compliance
 					}
 				]
@@ -679,10 +679,10 @@ test('explorer renders launches, dynamic chain footer, verifier validation, and 
 
 	const chainSelect = page.getByLabel('Select EVM network');
 	await chainSelect.selectOption('8453');
-	await expect(footer).toContainText('Base (8453): Pre-Launch (Audited Mainnet Gated)');
+	await expect(footer).toContainText('Base (8453): Pre-Launch (v1 Open Beta Pending)');
 
 	await chainSelect.selectOption('4663');
-	await expect(footer).toContainText('Robinhood Chain (4663): Pre-Launch (Audited Mainnet Gated)');
+	await expect(footer).toContainText('Robinhood Chain (4663): Pre-Launch (v1 Open Beta Pending)');
 
 	await chainSelect.selectOption('84532');
 	await expect(footer).toContainText('Factory 0x5a01');
@@ -891,7 +891,7 @@ test('standalone /audit security review portal renders scope, honest status, dow
 	await page.goto('/audit');
 	await expect(page.getByTestId('audit-hero')).toContainText('OPEN SECURITY REVIEW');
 	await expect(page.getByTestId('audit-hero')).toContainText(
-		'SELF-AUDITED · SEEKING INDEPENDENT REVIEW'
+		'V1 OPEN BETA · SELF-AUDITED · EXTERNAL AUDIT PENDING'
 	);
 	await expect(page.getByTestId('audit-download-cta')).toHaveAttribute(
 		'href',

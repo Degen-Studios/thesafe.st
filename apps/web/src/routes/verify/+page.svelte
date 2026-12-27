@@ -184,7 +184,7 @@
 		if (res.classification === 'chain_not_deployed') {
 			return {
 				title: 'CHAIN PRE-LAUNCH (NOT DEPLOYED)',
-				badge: 'AUDITED MAINNET GATED',
+				badge: 'V1 OPEN BETA PENDING',
 				borderClass: 'border-warning/50',
 				bgClass: 'bg-warning/10',
 				badgeClass: 'badge-warning'

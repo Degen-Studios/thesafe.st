@@ -240,7 +240,7 @@ async fn verify_single_chain(
             launch: None,
             invariants: None,
             siblings: Vec::new(),
-            message: "TheSafe.st factory is not yet deployed on this chain (audited mainnet gated)."
+            message: "TheSafe.st factory is not yet deployed on this chain (v1 Open Beta pending)."
                 .into(),
             compliance: COMPLIANCE_NOTICE.into(),
         };
