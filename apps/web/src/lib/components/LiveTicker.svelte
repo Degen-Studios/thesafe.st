@@ -80,6 +80,13 @@
 	.ticker-track {
 		animation: ticker-scroll 45s linear infinite;
 	}
+	/* Left padding keeps the first item clear of the LIVE/RECENT label, and the
+	   fade mask softens items as they scroll out instead of clipping them hard. */
+	.ticker-viewport {
+		padding-left: 0.75rem;
+		mask-image: linear-gradient(to right, transparent 0.5rem, black 2.25rem, black calc(100% - 1.5rem), transparent 100%);
+		-webkit-mask-image: linear-gradient(to right, transparent 0.5rem, black 2.25rem, black calc(100% - 1.5rem), transparent 100%);
+	}
 	.ticker-viewport:hover .ticker-track,
 	.ticker-viewport:focus-within .ticker-track {
 		animation-play-state: paused;

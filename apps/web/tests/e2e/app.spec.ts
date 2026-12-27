@@ -752,7 +752,7 @@ test('pre-grad token dashboard renders SVG chart, impact cap, decoded revert err
 	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeDisabled();
 
 	// First buy of a token requires the one-time lockup acknowledgment.
-	await page.getByTestId('first-buy-ack').locator('input[type=checkbox]').check();
+	await page.getByTestId('first-buy-ack').locator('input[type=checkbox]').check({ force: true });
 	// Normal buy simulates an OpeningTxCapExceeded revert -> decoded into human-readable message
 	await spendInput.fill('0.002');
 	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeEnabled();

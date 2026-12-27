@@ -11,6 +11,7 @@
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
 	import GraduatedVenuePanel from '#lib/components/GraduatedVenuePanel.svelte';
+	import AckCheckbox from '#lib/components/AckCheckbox.svelte';
 	import TradePresets from '#lib/components/TradePresets.svelte';
 	import {
 		buildBuyPresetButtons,
@@ -658,22 +659,14 @@
 
 			{#if unlockDateLabel}
 				<p class="text-xs text-base-content/70">
-						Locked for {lockupDays} days.{#if unlockRampRange} After that, your tokens unlock steadily until they are fully unlocked, {unlockRampRange} later (faster the longer you have held).{/if} A buy now starts unlocking {unlockDateLabel} and is fully unlocked by {fullyUnlockedDateLabel} at the latest. Nothing unlocks all at once.
+						Locked for {lockupDays} days.{' '}{#if unlockRampRange}After that, your tokens unlock steadily until they are fully unlocked, {unlockRampRange} later (faster the longer you have held).{/if} A buy now starts unlocking {unlockDateLabel} and is fully unlocked by {fullyUnlockedDateLabel} at the latest. Nothing unlocks all at once.
 				</p>
 			{/if}
 
 			{#if showFirstBuyAck}
-				<label
-					class="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-base-content/90"
-					data-testid="first-buy-ack"
-				>
-					<input
-						type="checkbox"
-						class="checkbox checkbox-warning checkbox-xs mt-0.5 shrink-0"
-						bind:checked={firstBuyAckChecked}
-					/>
-					<span>I understand tokens I buy are locked for {lockupDays} days{#if unlockRampRange}, then unlock steadily over {unlockRampRange}{/if}.</span>
-				</label>
+				<AckCheckbox bind:checked={firstBuyAckChecked} testid="first-buy-ack">
+					I understand tokens I buy are locked for {lockupDays} days{#if unlockRampRange}, then unlock steadily over {unlockRampRange}{/if}.
+				</AckCheckbox>
 			{/if}
 
 			{#if walletMismatch}
