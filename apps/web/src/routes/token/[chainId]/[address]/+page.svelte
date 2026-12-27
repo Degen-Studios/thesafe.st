@@ -32,14 +32,18 @@
 	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		DEFAULT_CHAIN_ID,
+		PROTOCOL_CONSTANTS,
 		SELECTABLE_CHAINS,
 		explorerAddressUrl,
 		explorerTxUrl,
 		formatEth,
 		formatToken,
 		getPublicClient,
+		parseBigIntSafe,
 		shortenAddress,
 	} from '#lib/protocol/chains.ts';
+	import BundlingWarningBanner from '#lib/components/BundlingWarningBanner.svelte';
+	import { detectBundledBuys } from '#lib/protocol/bundlingCheck.ts';
 	import { lockupDaysFromSeconds } from '#lib/protocol/disclosures.ts';
 	import {
 		checkTokenPresence,
@@ -69,6 +73,17 @@
 	let loadingPos = $state(false);
 	let errorMsg = $state<string | null>(null);
 	let activeTab = $state<'trades' | 'liquidity' | 'boost' | 'governance'>('trades');
+
+	// Informational bundling heads-up. Scans already-loaded trades only and
+	// never affects trading.
+	let bundlingResult = $derived(
+		detectBundledBuys(
+			trades,
+			parseBigIntSafe(detail?.safety?.totalSupply) > 0n
+				? parseBigIntSafe(detail?.safety?.totalSupply)
+				: PROTOCOL_CONSTANTS.totalSupply
+		)
+	);
 
 	async function fallbackLoadOnChain(targetChain: number, tokenAddr: Address): Promise<LaunchDetailResponse | null> {
 		const manifest = DEPLOYED_MANIFESTS[targetChain];
@@ -381,7 +396,7 @@
 	);
 	let pageDescription = $derived(
 		detail
-			? `On-chain SafeSuperToken v1 verification for ${detail.launch.name} ($${detail.launch.symbol}) on ${chainName(chainId)}: immutable supply, sealed LP, 1% whale wall, and 3% impact cap.`
+			? `On-chain SafeSuperToken v1 verification for ${detail.launch.name} ($${detail.launch.symbol}) on ${chainName(chainId)}: 1B per chain, separate markets, no bridge in v1, immutable supply, sealed LP, 1% whale wall, and 3% impact cap.`
 			: `Verify SafeSuperToken v1 on-chain proofs on ${chainName(chainId)}.`
 	);
 </script>
@@ -431,6 +446,12 @@
 	<TokenPresenceNotice {presence} {chainId} address={tokenParam} {officialChains} onRetry={() => void loadAll()} />
 {:else if detail}
 	<TokenPageHeader {chainId} launch={detail.launch} />
+
+	{#if bundlingResult.flagged}
+		<div class="mt-4">
+			<BundlingWarningBanner {chainId} result={bundlingResult} />
+		</div>
+	{/if}
 
 	<div class="mt-4">
 		<TldrPanel lockupDays={lockupDaysFromSeconds(detail.launch.lockup_period)} {chainId} />

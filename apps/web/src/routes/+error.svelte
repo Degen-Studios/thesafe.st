@@ -2,6 +2,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
+	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
+
 	let status = $derived(page.status || 500);
 	let heading = $derived(status === 404 ? 'Page Not Found' : 'Unexpected Protocol View Error');
 	let message = $derived(
@@ -30,8 +32,20 @@
 
 	<div class="mt-6 flex flex-wrap items-center justify-center gap-3">
 		<a href="/" class="btn btn-primary btn-sm font-semibold">Return to Explorer</a>
-		<a href="/launch" class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs">
-			Launch a Token Suite
-		</a>
+		{#if LAUNCHES_PAUSED}
+			<button
+				type="button"
+				class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
+				disabled
+				title={LAUNCH_PAUSE_BUTTON_TITLE}
+				data-testid="error-launch-btn"
+			>
+				Launch a Token Suite
+			</button>
+		{:else}
+			<a href="/launch" class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs">
+				Launch a Token Suite
+			</a>
+		{/if}
 	</div>
 </section>

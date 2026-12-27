@@ -49,6 +49,7 @@
 		pinPlatformToken,
 		PLATFORM_TOKEN_LABEL
 	} from '#lib/protocol/explorePin.ts';
+	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let health = $state<HealthResponse | null>(null);
@@ -282,9 +283,21 @@
 			</p>
 
 			<div class="mt-5 flex flex-wrap items-center gap-3">
-				<a href="/launch" class="btn btn-primary btn-sm sm:btn-md font-semibold">
-					Launch a Token Suite
-				</a>
+				{#if LAUNCHES_PAUSED}
+					<button
+						type="button"
+						class="btn btn-primary btn-sm sm:btn-md font-semibold"
+						disabled
+						title={LAUNCH_PAUSE_BUTTON_TITLE}
+						data-testid="home-launch-btn"
+					>
+						Launch a Token Suite
+					</button>
+				{:else}
+					<a href="/launch" class="btn btn-primary btn-sm sm:btn-md font-semibold">
+						Launch a Token Suite
+					</a>
+				{/if}
 				{#if factoryExplorerUrl}
 					<a
 						href={`${factoryExplorerUrl}#code`}
@@ -414,9 +427,21 @@
 				indexer is listening for live <span class="font-mono text-primary">TokenLaunched</span>
 				events. Deploy the first rug-resistant suite to see it appear here automatically.
 			</p>
-			<a href="/launch" class="btn btn-primary btn-sm mt-5 font-semibold">
-				Deploy First {activeChain.name} Suite
-			</a>
+			{#if LAUNCHES_PAUSED}
+				<button
+					type="button"
+					class="btn btn-primary btn-sm mt-5 font-semibold"
+					disabled
+					title={LAUNCH_PAUSE_BUTTON_TITLE}
+					data-testid="home-empty-launch-btn"
+				>
+					Deploy First {activeChain.name} Suite
+				</button>
+			{:else}
+				<a href="/launch" class="btn btn-primary btn-sm mt-5 font-semibold">
+					Deploy First {activeChain.name} Suite
+				</a>
+			{/if}
 		</div>
 	{:else}
 		<div class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">

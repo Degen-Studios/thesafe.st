@@ -14,6 +14,7 @@
 	} from '#lib/protocol/chainRouting.ts';
 	import ChainIcon from '#lib/components/ChainIcon.svelte';
 	import { walletNeedsChainSwitch } from '#lib/protocol/walletChain.ts';
+	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let currentPath = $derived(page.url.pathname);
@@ -89,14 +90,27 @@
 				>
 					Explore
 				</a>
-				<a
-					href="/launch"
-					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/launch')
-						? 'bg-base-300 text-primary'
-						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
-				>
-					Launch Token
-				</a>
+				{#if LAUNCHES_PAUSED}
+					<!-- Launch entry disabled while new launches are paused. Trading is unaffected. -->
+					<button
+						type="button"
+						class="cursor-not-allowed rounded-lg px-3 py-1.5 text-base-content/40"
+						disabled
+						title={LAUNCH_PAUSE_BUTTON_TITLE}
+						data-testid="nav-launch-btn"
+					>
+						Launch Token
+					</button>
+				{:else}
+					<a
+						href="/launch"
+						class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/launch')
+							? 'bg-base-300 text-primary'
+							: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
+					>
+						Launch Token
+					</a>
+				{/if}
 				<a
 					href="/verify"
 					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/verify')

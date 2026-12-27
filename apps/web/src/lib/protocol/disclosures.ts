@@ -69,9 +69,9 @@ export function tldrBullets(
 
 	return [
 		{
-			text: `Fixed supply of ${TOTAL_SUPPLY_TOKENS} tokens. No one can mint more.`,
+			text: 'Fixed supply: 1B per chain, separate markets, no bridge in v1. No one can mint more.',
 			detail:
-				`Supply is fixed at launch: the contracts contain no mint function, and the ${BURN_PCT} burn only reduces supply.`
+				`Each chain has its own fixed supply of ${TOTAL_SUPPLY_TOKENS} tokens with separate markets and no bridge in v1. The contracts contain no mint function, and the ${BURN_PCT} burn only reduces supply.`
 		},
 		{
 			text: `Every buy is locked for ${lockupPhrase}. You can't sell those tokens until the lockup ends.`,

@@ -1,6 +1,7 @@
 <!-- apps/web/src/lib/components/LaunchReviewPanel.svelte -->
 <script lang="ts">
 	import { canLaunch, LAUNCH_ACK_STATEMENTS } from '#lib/protocol/disclosures.ts';
+	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import AckCheckbox from '#lib/components/AckCheckbox.svelte';
 
@@ -53,7 +54,8 @@
 			<button
 				type="button"
 				class="btn btn-primary flex-1 font-semibold"
-				disabled={!canLaunch(true, acks) || submitting}
+				disabled={LAUNCHES_PAUSED || !canLaunch(true, acks) || submitting}
+				title={LAUNCHES_PAUSED ? LAUNCH_PAUSE_BUTTON_TITLE : undefined}
 				onclick={onConfirm}
 			>
 				{#if submitting}

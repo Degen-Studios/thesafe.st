@@ -94,7 +94,7 @@
 			},
 			{
 				id: 'fixed-supply',
-				title: '1,000,000,000 Fixed Supply & Zero Mint Path',
+				title: '1B Fixed Supply Per Chain & Zero Mint Path',
 				status: fixedSupplyOk === true ? 'verified' : fixedSupplyOk === false ? 'warning' : 'unverified',
 				statusLabel:
 					fixedSupplyOk === true
@@ -102,7 +102,7 @@
 						: fixedSupplyOk === false
 							? 'Supply mismatch'
 							: 'Awaiting RPC read',
-				detail: `Current supply reads ${totalSupplyFormatted} ${launch.symbol} (<= 1B cap with direct 0.30% deflationary burns). No mint function exists in SafeSuperToken bytecode.`,
+				detail: `Current supply reads ${totalSupplyFormatted} ${launch.symbol} (<= 1B cap with direct 0.30% deflationary burns). No mint function exists in SafeSuperToken bytecode. 1B per chain, separate markets, no bridge in v1.`,
 				proofLabel: `Token ${shortenAddress(launch.token)}`,
 				proofUrl: explorerAddressUrl(chainId, launch.token)
 			},

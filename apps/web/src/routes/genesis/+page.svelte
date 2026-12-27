@@ -2,6 +2,7 @@
 <script lang="ts">
 	import WhitepaperInline from '#lib/components/WhitepaperInline.svelte';
 	import WhitepaperList from '#lib/components/WhitepaperList.svelte';
+	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { GENESIS_CHARTER_DOC } from '#lib/whitepaper/genesis.ts';
 	import type { CellAlign } from '#lib/whitepaper/markdown.ts';
 
@@ -224,7 +225,16 @@
 					<span class="text-base-content/30">|</span>
 					<a href="/verify" class="text-primary hover:underline">Verify</a>
 					<span class="text-base-content/30">|</span>
-					<a href="/launch" class="text-primary hover:underline">Launch &rarr;</a>
+					{#if LAUNCHES_PAUSED}
+						<span
+							class="cursor-not-allowed text-base-content/40"
+							title={LAUNCH_PAUSE_BUTTON_TITLE}
+						>
+							Launch &rarr;
+						</span>
+					{:else}
+						<a href="/launch" class="text-primary hover:underline">Launch &rarr;</a>
+					{/if}
 				</div>
 			</div>
 		</article>

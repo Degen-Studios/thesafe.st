@@ -524,7 +524,7 @@
 						{inv.fixedSupplyVerified ? formatToken(inv.currentTotalSupply) : 'MISMATCH'}
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Current supply &le; 1,000,000,000 cap
+						Current supply &le; 1B per chain, separate markets, no bridge in v1
 					</div>
 				</div>
 

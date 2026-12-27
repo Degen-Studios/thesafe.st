@@ -16,6 +16,7 @@
 	import { buildLaunchReview } from '#lib/protocol/disclosures.ts';
 	import LaunchReviewPanel from '#lib/components/LaunchReviewPanel.svelte';
 	import TldrPanel from '#lib/components/TldrPanel.svelte';
+	import { LAUNCH_PAUSE_BANNER, LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -242,6 +243,10 @@
 
 	async function handleLaunch(event: Event) {
 		event.preventDefault();
+		if (LAUNCHES_PAUSED) {
+			errorMsg = LAUNCH_PAUSE_BANNER;
+			return;
+		}
 		errorMsg = null;
 		txHash = null;
 		deployedToken = null;
@@ -255,6 +260,10 @@
 	}
 
 	async function confirmLaunch() {
+		if (LAUNCHES_PAUSED) {
+			errorMsg = LAUNCH_PAUSE_BANNER;
+			return;
+		}
 		errorMsg = null;
 		txHash = null;
 		deployedToken = null;
@@ -363,6 +372,18 @@
 		Open Security Review &rarr;
 	</a>
 </div>
+
+{#if LAUNCHES_PAUSED}
+	<!-- In-page pause notice for the launch wizard. Trading is never affected. -->
+	<div
+		class="mb-6 rounded-xl border border-info/35 bg-info/10 px-4 py-3 text-xs leading-relaxed text-base-content/85"
+		role="status"
+		data-testid="launch-page-pause-notice"
+	>
+		{LAUNCH_PAUSE_BANNER}
+		<a href="/" class="ml-2 font-semibold text-primary hover:underline">Browse existing tokens &rarr;</a>
+	</div>
+{/if}
 
 {#if !manifest}
 	<div class="mb-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning">
@@ -564,7 +585,7 @@
 					0 to launch only, or &ge; 0.0001 ETH (capped by 0.25% opening tx limit).
 				</span>
 				<span class="mt-1 block text-[11px] text-base-content/55">
-					Your own first buy, made in the same transaction as the launch, so no bot can buy before you. It is a normal curve buy with normal fees, capped at 0.25% of supply.
+					Your own first buy, made in the same transaction as the launch, so no bot can buy before you. It is a normal curve buy with normal fees, capped at 0.25% of supply. Fixed at 1B per chain, separate markets, no bridge in v1.
 				</span>
 			</label>
 		</div>
@@ -610,9 +631,13 @@
 			<button
 				type="submit"
 				class="btn btn-primary w-full font-semibold"
-				disabled={submitting || !manifest}
+				disabled={LAUNCHES_PAUSED || submitting || !manifest}
+				title={LAUNCHES_PAUSED ? LAUNCH_PAUSE_BUTTON_TITLE : undefined}
+				data-testid="launch-submit-btn"
 			>
-				{#if submitting}
+				{#if LAUNCHES_PAUSED}
+					New Launches Paused for v1.1
+				{:else if submitting}
 					Simulating & Deploying 7-Contract Suite...
 				{:else if !wallet.isConnected}
 					Connect Wallet to Launch
@@ -674,7 +699,7 @@
 				<div class="mt-4 rounded-lg border border-dashed border-base-300 bg-base-100/60 p-4 text-xs text-base-content/65">
 					Enter a Token Name and Symbol to preview all 7 deterministic CREATE2 addresses before
 					signing. Identical deployer, nonce, name, and symbol yield identical addresses across
-					admitted EVM chains.
+					admitted EVM chains. 1B per chain, separate markets, no bridge in v1.
 				</div>
 			{/if}
 		</section>

@@ -4,6 +4,7 @@
 
 	import WhitepaperInline from '#lib/components/WhitepaperInline.svelte';
 	import WhitepaperList from '#lib/components/WhitepaperList.svelte';
+	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { WHITEPAPER_DOC } from '#lib/whitepaper/content.ts';
 	import type { BlockNode, CellAlign, InlineToken } from '#lib/whitepaper/markdown.ts';
 
@@ -179,7 +180,19 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2.5 print:hidden">
-				<a href="/launch" class="btn btn-primary btn-sm font-semibold">Launch Token</a>
+				{#if LAUNCHES_PAUSED}
+					<button
+						type="button"
+						class="btn btn-primary btn-sm font-semibold"
+						disabled
+						title={LAUNCH_PAUSE_BUTTON_TITLE}
+						data-testid="whitepaper-launch-btn"
+					>
+						Launch Token
+					</button>
+				{:else}
+					<a href="/launch" class="btn btn-primary btn-sm font-semibold">Launch Token</a>
+				{/if}
 				<a href="/audit" class="btn btn-outline btn-sm border-primary/40 text-primary">
 					Security Review
 				</a>
@@ -462,7 +475,16 @@
 					<span class="text-base-content/30">|</span>
 					<a href="/audit" class="font-mono text-primary hover:underline">Audit Package</a>
 					<span class="text-base-content/30">|</span>
-					<a href="/launch" class="font-mono text-primary hover:underline">Launch Token →</a>
+					{#if LAUNCHES_PAUSED}
+						<span
+							class="cursor-not-allowed font-mono text-base-content/40"
+							title={LAUNCH_PAUSE_BUTTON_TITLE}
+						>
+							Launch Token &rarr;
+						</span>
+					{:else}
+						<a href="/launch" class="font-mono text-primary hover:underline">Launch Token &rarr;</a>
+					{/if}
 				</div>
 			</div>
 		</article>

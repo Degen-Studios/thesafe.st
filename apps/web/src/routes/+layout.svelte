@@ -6,6 +6,7 @@
 	import Navbar from '#lib/components/Navbar.svelte';
 	import { DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { explorerAddressUrl, getChainById, shortenAddress } from '#lib/protocol/chains.ts';
+	import { LAUNCH_PAUSE_BANNER, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let { children }: { children: Snippet } = $props();
@@ -50,6 +51,19 @@
 			<a href="/audit" class="font-semibold text-primary hover:underline">Review package</a>
 		</span>
 	</div>
+
+	<!-- Site-wide launch pause notice. Informational only; trading is never paused. -->
+	{#if LAUNCHES_PAUSED}
+		<div
+			class="flex justify-center border-b border-info/35 bg-info/10 px-4 py-1.5 text-center text-xs leading-5 text-base-content/90"
+			role="status"
+			data-testid="launch-pause-banner"
+		>
+			<span class="inline-block max-w-3xl text-center font-medium">
+				{LAUNCH_PAUSE_BANNER}
+			</span>
+		</div>
+	{/if}
 
 	<main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:py-8">
 		{@render children()}

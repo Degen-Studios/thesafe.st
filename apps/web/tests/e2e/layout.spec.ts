@@ -1,6 +1,8 @@
 // apps/web/tests/e2e/layout.spec.ts
 import { expect, test, type Page } from '@playwright/test';
 
+import { LAUNCHES_PAUSED } from '../../src/lib/protocol/launchPause.ts';
+
 const MOCK_WALLET = '0x1111111111111111111111111111111111111111';
 const SAFEST_TOKEN = '0xa31080524c3e4ac4b8b063cdb7fe2ace60efad4d';
 
@@ -125,6 +127,7 @@ test('TLDR detail text lines up with the row title and opening one row closes th
 test('launch review requires all three acknowledgements and resets them after an edit', async ({
 	page
 }) => {
+	test.skip(LAUNCHES_PAUSED, 'New launches are paused while v1.1 curve upgrades are finalized');
 	await installMockWallet(page);
 	await page.goto('/launch?chain=8453');
 	await page.getByRole('button', { name: 'Connect Wallet' }).first().click();

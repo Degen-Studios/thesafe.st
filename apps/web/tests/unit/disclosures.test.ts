@@ -27,7 +27,10 @@ describe('tldrBullets', () => {
 	it('returns 13 bullets in the documented order', () => {
 		const bullets = tldrBullets(null);
 		assert.equal(bullets.length, 13);
-		assert.match(bullets[0].text, /Fixed supply of 1,000,000,000 tokens\. No one can mint more\./);
+		assert.match(
+			bullets[0].text,
+			/Fixed supply: 1B per chain, separate markets, no bridge in v1\. No one can mint more\./
+		);
 		assert.match(bullets[1].text, /this token's lockup period/);
 		assert.match(bullets[2].text, /Unlocking is gradual/);
 		assert.match(bullets[3].text, /same day share one timer/);
@@ -123,7 +126,8 @@ describe('tldrBullets', () => {
 
 		// Total supply comes from PROTOCOL_CONSTANTS.totalSupply (wei).
 		const supply = Number(PROTOCOL_CONSTANTS.totalSupply / 10n ** 18n).toLocaleString('en-US');
-		assert.ok(texts.includes(`Fixed supply of ${supply} tokens.`));
+		assert.ok(details.includes(`fixed supply of ${supply} tokens`));
+		assert.ok(texts.includes('1B per chain, separate markets, no bridge in v1.'));
 
 		// Burn percent from burnFeeBps, formatted with two decimals like "0.30%".
 		const burnPct = `${(Number(PROTOCOL_CONSTANTS.burnFeeBps) / 100).toFixed(2)}%`;
