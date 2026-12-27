@@ -64,7 +64,7 @@
 		<div class="flex flex-wrap items-center gap-2 font-mono text-[11px] sm:text-xs">
 			<span class="badge badge-primary h-auto py-1 font-semibold">OPEN SECURITY REVIEW</span>
 			<span class="badge badge-warning badge-outline h-auto whitespace-normal py-1 font-semibold leading-tight">
-				SELF-AUDITED · SEEKING INDEPENDENT REVIEW
+				V1 OPEN BETA · SELF-AUDITED · EXTERNAL AUDIT PENDING
 			</span>
 			<span class="badge badge-outline h-auto border-primary/40 py-1 text-primary">
 				FREEZE {meta.freezeTag} ({meta.shortCommit})
@@ -234,8 +234,11 @@
 			<span class="mt-0.5 inline-block h-2 w-2 shrink-0 rounded-full bg-warning"></span>
 			<p>
 				<strong class="font-semibold text-base-content">Transparent Review &amp; Disclosure:</strong>
-				This package reflects an internal self-audit plus automated static and invariant testing, not a
-				completed third-party firm audit. Report vulnerabilities confidentially via
+				This package reflects an internal self-audit plus Slither, <span class="font-mono">forge lint</span>,
+				and deep Foundry fuzz/invariant verification (5,000 fuzz runs, 512x100 stateful invariants, 0
+				confirmed exploitable findings), not a completed third-party firm audit. Funding an independent
+				external audit is Priority #1 for <span class="font-mono">PLATFORM_TREASURY</span> Safe inflows.
+				Report vulnerabilities confidentially via
 				<a
 					href={meta.disclosureUrl}
 					target="_blank"

@@ -35,7 +35,7 @@ All verifier routes under `/api/v1/verify/*` are:
 | --- | --- | --- |
 | `verified_sibling` | `true` | Address is registered in the canonical append-only `SiblingRegistry` deployed by the zero-admin `TokenFactory` on this chain, with live on-chain invariants attached. |
 | `unofficial` | `false` | Address is **not** registered in `SiblingRegistry` on this chain. Do **not** render an official TheSafe.st badge. |
-| `chain_not_deployed` | `false` | Chain is configured for launch (`8453` Base or `4663` Robinhood Chain) but the audited v1 factory is not yet deployed there. |
+| `chain_not_deployed` | `false` | Chain is configured for launch (`8453` Base or `4663` Robinhood Chain) but the v1 factory is not yet deployed there. |
 | `unsupported_chain` | `false` | Chain ID is not part of TheSafe.st v1 deployment registry. |
 
 ---
@@ -44,9 +44,9 @@ All verifier routes under `/api/v1/verify/*` are:
 
 | Network | Chain ID | Status | `TokenFactory` | `SiblingRegistry` | `SafeSuperHook` |
 | --- | ---: | --- | --- | --- | --- |
-| **Base Sepolia** | `84532` | Live Staging (Audited `v1.0.0-rc1`) | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` |
-| **Base Mainnet** | `8453` | Audited Mainnet Gated | Pending `deployments/8453.json` | Pending `deployments/8453.json` | Pending `deployments/8453.json` |
-| **Robinhood Chain** | `4663` | Audited Mainnet Gated | Pending `deployments/4663.json` | Pending `deployments/4663.json` | Pending `deployments/4663.json` |
+| **Base Sepolia** | `84532` | Live Staging (`v1.0.0-rc1`, Self-Audited) | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` |
+| **Base Mainnet** | `8453` | Pre-Launch (v1 Open Beta) | Pending `deployments/8453.json` | Pending `deployments/8453.json` | Pending `deployments/8453.json` |
+| **Robinhood Chain** | `4663` | Pre-Launch (v1 Open Beta) | Pending `deployments/4663.json` | Pending `deployments/4663.json` | Pending `deployments/4663.json` |
 
 ---
 

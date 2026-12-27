@@ -1,13 +1,13 @@
 # TheSafe.st Genesis Platform Community Token Charter
 
-> **Status:** Core launch parameters and deterministic `PLATFORM_TREASURY` Safe (`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`, 2-of-3 cross-wallet Safe v1.4.1) ratified (`2026-12-26`); pending independent external audit sign-off on `v1.0.0-rc1`. Implements [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
+> **Status:** All launch parameters and deterministic `PLATFORM_TREASURY` Safe (`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`, 2-of-3 cross-wallet Safe v1.4.1) ratified (`2026-12-26`). Launching as **v1 Open Beta** (self-audited, Slither + `forge lint` + 5,000-run fuzz / 512x100 stateful invariants clean; independent external audit pending and designated Priority #1 for early Safe inflows). Implements [WHITEPAPER.md](WHITEPAPER.md) §7.6 and [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md) Section 1 & Section 7.
 > **Compliance Disclosure:** The Genesis SafeSuperToken is **rug-resistant** by verifiable on-chain design and is **never risk-free**. It is designed strictly for community governance, ecosystem growth, and platform utility, never as a risk-free asset or a passive profit-sharing or dividend instrument.
 
 ---
 
 ## Article I: "Eat Your Own Cooking" Protocol Invariants
 
-TheSafe.st will not issue a separate, looser-rule team financing or utility token with pre-minted allocations, weakened lockups, or bypassed whale walls. The platform's native community and governance token launches as **Token #1 (Genesis SafeSuperToken)** on audited **Base Mainnet (`8453`)** directly through the canonical, zero-admin `TokenFactory` under the exact same immutable safety invariants as every third-party launch:
+TheSafe.st will not issue a separate, looser-rule team financing or utility token with pre-minted allocations, weakened lockups, or bypassed whale walls. The platform's native community and governance token launches as **Token #1 (Genesis SafeSuperToken)** on **Base Mainnet (`8453`)** (v1 Open Beta; external audit pending) directly through the canonical, zero-admin `TokenFactory` under the exact same immutable safety invariants as every third-party launch:
 
 1. **Zero Pre-Mint & Fixed 1B Supply:** `1,000,000,000` tokens minted once into the immutable `BondingCurve` with zero team allocation and zero mint authority.
 2. **Per-Chain W1 Whale Wall & Opening Caps:** Permanent `1.00%` wallet cap, `0.50%` opening wallet cap, `0.25%` opening tx cap, `50 bps` per-block Base opening cap, and `3.00%` max single-trade spot price impact.
@@ -24,7 +24,7 @@ Long-term Genesis token holders (weighted by **14-day TWAB** with a **14-day min
 
 | Surface | Allowed Governance Actions | Funding / Execution Boundary |
 | --- | --- | --- |
-| **Ecosystem Growth & Grants** | Allocate ecosystem ETH budgets to independent security audits, bug bounties, creator grants, community growth campaigns, and scanner/wallet integrations. | Drawn exclusively from Genesis creator/ecosystem ETH inflows held in the public Safe multisig; **never** from any user token's T1 treasury, FDC, or LP. |
+| **Ecosystem Growth & Grants** | Allocate ecosystem ETH budgets to independent security audits (Priority #1 for early Safe inflows), bug bounties, creator grants, community growth campaigns, and scanner/wallet integrations. | Drawn exclusively from Genesis creator/ecosystem ETH inflows held in the public Safe multisig; **never** from any user token's T1 treasury, FDC, or LP. |
 | **Chain Admission & Roadmap Prioritization** | Signal priority order for candidate chain `§8.0` eligibility reviews (e.g., Robinhood Chain expansion, Solana SVM milestones, future EVM L2s) and opt-in future factory versions (such as a deferred `LotBridge`, §8.4). | New chain admission still requires a passing technical `§8.0` eligibility review; existing deployed factories remain immutable. |
 | **Creator SaaS Utility & Holder Perks** | Prioritize `§7.5` social attestation and marketing dashboard features; define TWAB-gated access tiers, attestation credits, or creator dashboard perks. | Off-chain SaaS utility only; never alters on-chain token fees or trading rules. |
 | **Genesis Creator Payout & Accountability** | Exercise standard `CTOGovernor` 14-day TWAB governance on the Genesis suite's `currentOwner` and timelocked (48h) `creatorPayoutAddress`. | Identical to every other SafeSuperToken launch. |
@@ -65,7 +65,7 @@ Because v1 enforces separate per-chain supply with no bridging (§8.4), Genesis 
 
 ## Article VI: Pre-Launch Parameter Ratification Checklist
 
-All launch parameters below are ratified; only independent external audit sign-off remains before executing Step 7.2 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md):
+All launch parameters below are ratified for **v1 Open Beta** (self-audited, static analysis & deep invariant fuzzing clean; independent external audit pending as Priority #1 for Safe inflows):
 
 | Parameter | Recommended Default | Final Ratified Value |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ All launch parameters below are ratified; only independent external audit sign-o
 | **Buy / Sell Creator Fee (`F1`)** | `100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH) | **`100 bps` (`1.00%` ETH) / `100 bps` (`1.00%` ETH)** (Ratified) |
 | **Creator Payout Address** | Deterministic `PLATFORM_TREASURY` Safe v1.4.1 (2-of-3, `saltNonce = 8453466301`) | **`0xB789835b1346554b9704BB82a1AeB013FA67AAE7`** (Verified identical across Base `8453` & Robinhood `4663`) |
 | **Initial Atomic Launch Buy** | Optional small buy (`<= 0.25%` opening tx cap) disclosed publicly | **`0 ETH` (Pure fair launch; zero initial team buy)** (Ratified) |
-| **External Audit Sign-Off** | Completed on `v1.0.0-rc1` (`7b2cb80`) | `[PENDING EXTERNAL AUDIT]` |
+| **External Audit Status** | Independent third-party review on `v1.0.0-rc1` (`7b2cb80`) | **v1 Open Beta (External Audit Pending; Priority #1 for Safe ETH inflows; open review live at `/audit`)** |
 
 ---
 

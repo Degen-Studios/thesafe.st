@@ -7,7 +7,7 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 ## Repository Layout
 
 - [packages/contracts/](packages/contracts/) : Solidity 0.8.26 / Foundry v1 smart contracts, deployment scripts, deterministic CREATE2 manifests (`deployments/84532.json`), gas baseline (`.gas-snapshot`), and canonical exported ABIs (`abi/*.json`).
-- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and `v1.0.0-rc1` freeze handoff ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)), Genesis Community Token governance charter ([docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), external scanner and wallet verifier guide ([docs/SCANNER_INTEGRATION.md](docs/SCANNER_INTEGRATION.md)), Solana SVM architecture blueprint ([docs/SOLANA_ARCHITECTURE.md](docs/SOLANA_ARCHITECTURE.md)), and Creator Social Attestation spec ([docs/SOCIAL_ATTESTATION_SPEC.md](docs/SOCIAL_ATTESTATION_SPEC.md)).
+- [docs/](docs/) : Canonical SafeSuperToken whitepaper ([docs/WHITEPAPER.md](docs/WHITEPAPER.md)), external audit scope and `v1.0.0-rc1` freeze handoff ([docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md)), security researcher outreach kit ([docs/AUDIT_OUTREACH_TEMPLATE.md](docs/AUDIT_OUTREACH_TEMPLATE.md)), Base Mainnet (`8453`) / Robinhood Chain (`4663`) launch runbook ([docs/MAINNET_RUNBOOK.md](docs/MAINNET_RUNBOOK.md)), Genesis Community Token governance charter ([docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), external scanner and wallet verifier guide ([docs/SCANNER_INTEGRATION.md](docs/SCANNER_INTEGRATION.md)), Solana SVM architecture blueprint ([docs/SOLANA_ARCHITECTURE.md](docs/SOLANA_ARCHITECTURE.md)), and Creator Social Attestation spec ([docs/SOCIAL_ATTESTATION_SPEC.md](docs/SOCIAL_ATTESTATION_SPEC.md)).
 - [apps/api/](apps/api/) : Rust 2024 multi-chain event indexer and HTTP/SSE API built with Axum 0.8, Alloy 2.9, SeaORM 2.0 (PostgreSQL 16), and Valkey 7.2 pub/sub.
 - [apps/web/](apps/web/) : Launchpad and Safety Verification Dashboard built with SvelteKit 3, Svelte 5 runes, TailwindCSS v4, DaisyUI v5, and Viem 2, configured for Cloudflare Workers with Static Assets via `cf` CLI (`cloudflare.config.ts`).
 - [infrastructure/](infrastructure/) : Idempotent PostgreSQL 16 schema (`init-db.sql`) and multi-stage API container (`Dockerfile.api`).
@@ -24,16 +24,16 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 ## Live Public Staging Environment
 
 - **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (and [https://www.thesafe.st](https://www.thesafe.st))
-- **Launch Wizard (Audited Base Sepolia v1):** [https://thesafe.st/launch](https://thesafe.st/launch)
+- **Launch Wizard (`v1.0.0-rc1` Open Beta, Base Sepolia staging):** [https://thesafe.st/launch](https://thesafe.st/launch)
 - **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...` and OpenAPI 3.1 spec at `https://api.thesafe.st/api/v1/verify/openapi.json`)
 - **Standalone Protocol Whitepaper, Genesis Charter & Open Security Review:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered from [docs/WHITEPAPER.md](docs/WHITEPAPER.md)), [https://thesafe.st/genesis](https://thesafe.st/genesis) (rendered from [docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), and [https://thesafe.st/audit](https://thesafe.st/audit) (rendered from [docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md) with a privacy-scrubbed public `v1.0.0-rc1` review bundle download and SHA-256 checksum)
 - **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st` and `www.thesafe.st`)
 - **Managed Database:** Neon PostgreSQL 16 (`aws-us-east-1`, TLS `sslmode=require`)
 - **Single-Instance SSE Mode:** `safest-api` automatically uses in-process Tokio broadcast channels when Valkey is omitted, keeping staging footprint to a single 256MB Fly Machine with zero external Redis cost.
 
-## Live Verified Deployment: Base Sepolia (`84532`, Audited v1)
+## Live Verified Deployment: Base Sepolia (`84532`, `v1.0.0-rc1` Self-Audited Staging)
 
-All 8 audited v1 protocol singleton contracts are deployed at block `76494946` and verified (`Pass - Verified`) on both **BaseScan** and **Sourcify** (see [packages/contracts/deployments/84532.json](packages/contracts/deployments/84532.json)). The 5 stateless suite deployers share exact Arachnid CREATE2 addresses with Base Mainnet (`8453`) and Robinhood Chain (`4663`):
+All 8 frozen `v1.0.0-rc1` protocol singleton contracts are deployed at block `76494946` and verified (`Pass - Verified`) on both **BaseScan** and **Sourcify** (see [packages/contracts/deployments/84532.json](packages/contracts/deployments/84532.json)). The 5 stateless suite deployers share exact Arachnid CREATE2 addresses with Base Mainnet (`8453`) and Robinhood Chain (`4663`):
 
 | Contract | Address | Explorer |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ All 8 audited v1 protocol singleton contracts are deployed at block `76494946` a
 | `TreasuryDeployer` | `0xe35e55283005a49A709623C0b1888CDb17642BB2` | [BaseScan](https://sepolia.basescan.org/address/0xe35e55283005a49A709623C0b1888CDb17642BB2#code) |
 | `GovernanceDeployer` | `0xB842D7441063799bCA60B84D19bbdAF031E7EeE2` | [BaseScan](https://sepolia.basescan.org/address/0xB842D7441063799bCA60B84D19bbdAF031E7EeE2#code) |
 
-Staging Neon PostgreSQL and the `thesafest-api` indexer have been cleanly reset to block `76494946` so pre-mainnet testing exercises only the audited v1 bytecode (superseding the earlier pre-audit Base Sepolia deployment at block `76276149`).
+Staging Neon PostgreSQL and the `thesafest-api` indexer have been cleanly reset to block `76494946` so pre-mainnet testing exercises only the frozen `v1.0.0-rc1` bytecode (superseding the earlier pre-freeze Base Sepolia deployment at block `76276149`).
 
 ## Core Protocol Invariants
 

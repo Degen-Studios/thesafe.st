@@ -35,6 +35,12 @@
 			</span>
 			<span class="badge badge-outline border-base-content/25">ZERO PRE-MINT</span>
 			<span class="badge badge-outline border-base-content/25">14-DAY TWAB GOVERNANCE</span>
+			<a
+				href="/audit"
+				class="badge badge-warning badge-outline hover:bg-warning/15"
+			>
+				V1 OPEN BETA · EXTERNAL AUDIT PENDING
+			</a>
 		</div>
 
 		<div class="mt-4 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
