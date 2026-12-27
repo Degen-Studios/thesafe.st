@@ -151,7 +151,8 @@ export interface LaunchReviewParams {
 export function buildLaunchReview(params: LaunchReviewParams): string[] {
 	const cleanName = params.name.trim();
 	const cleanSymbol = params.symbol.trim();
-	const initialBuy = params.initialBuyEth.trim() || '0';
+	const initialBuy = params.initialBuyEth.trim();
+	const hasFirstBuy = initialBuy !== '' && !/^0*(\.0*)?$/.test(initialBuy);
 	const buyFeePct = (params.buyCreatorFeeBps / 100).toFixed(2);
 	const sellFeePct = (params.sellCreatorFeeBps / 100).toFixed(2);
 
@@ -164,7 +165,7 @@ export function buildLaunchReview(params: LaunchReviewParams): string[] {
 			? 'Graduates to Uniswap V4: the LP position is sealed permanently and can never be withdrawn.'
 			: 'Graduates to Uniswap V2: LP tokens are permanently burned at graduation.',
 		`Creator payout address: ${params.payoutAddress.trim()}.`,
-		`Initial buy: ${initialBuy} ETH.`,
+		hasFirstBuy ? `First buy: ${initialBuy} ETH.` : 'First buy: None.',
 		`Chain: ${params.chainName}.`,
 		'These choices are permanent and can never be changed.'
 	];

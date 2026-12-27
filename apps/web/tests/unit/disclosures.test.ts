@@ -158,7 +158,7 @@ describe('buildLaunchReview', () => {
 		assert.match(all, /Buy fee 1\.00% and sell fee 1\.00%, fixed forever\./);
 		assert.match(all, /Standard curve:/);
 		assert.match(all, /Creator payout address: 0x1234567890abcdef1234567890abcdef12345678\./);
-		assert.match(all, /Initial buy: 0\.05 ETH\./);
+		assert.match(all, /First buy: 0\.05 ETH\./);
 		assert.match(all, /Chain: Base\./);
 		assert.equal(lines[lines.length - 1], 'These choices are permanent and can never be changed.');
 	});
@@ -175,8 +175,16 @@ describe('buildLaunchReview', () => {
 		assert.doesNotMatch(all, /[\u2013\u2014]/);
 	});
 
-	it('falls back to 0 when initial buy is empty', () => {
-		const lines = buildLaunchReview({ ...baseParams, initialBuyEth: '' });
-		assert.ok(lines.some((line) => /Initial buy: 0 ETH\./.test(line)));
+	it('shows None when the first buy is empty or zero', () => {
+		for (const value of ['', '  ', '0', '0.0', '0.00']) {
+			const lines = buildLaunchReview({ ...baseParams, initialBuyEth: value });
+			assert.ok(lines.includes('First buy: None.'), value);
+		}
+	});
+
+	it('shows the first buy amount when one is set', () => {
+		const lines = buildLaunchReview({ ...baseParams, initialBuyEth: '0.01' });
+		assert.ok(lines.includes('First buy: 0.01 ETH.'));
+		assert.ok(!lines.some((line) => /Initial buy/.test(line)));
 	});
 });

@@ -185,11 +185,11 @@
 			return null;
 		}
 		if (initialBuyWei < 0n) {
-			errorMsg = 'Enter a valid ETH amount for optional initial buy (or 0).';
+			errorMsg = 'Enter a valid ETH amount for the optional first buy (or 0).';
 			return null;
 		}
 		if (initialBuyWei > 0n && initialBuyWei < PROTOCOL_CONSTANTS.minTradeWei) {
-			errorMsg = 'Optional initial buy must be 0 or at least 0.0001 ETH (dust floor).';
+			errorMsg = 'Optional first buy must be 0 or at least 0.0001 ETH (dust floor).';
 			return null;
 		}
 		return { cleanName, cleanSymbol, effectivePayout, walletAddress: wallet.address };
@@ -546,9 +546,9 @@
 				/>
 			</label>
 
-			<label class="block">
+			<label class="block" title="Your own first buy, made in the same transaction as the launch, so no bot can buy before you. It is a normal curve buy with normal fees, capped at 0.25% of supply.">
 				<span class="mb-1.5 block text-xs font-semibold text-base-content">
-					Optional Atomic Initial Buy (ETH)
+					Optional first buy (ETH)
 				</span>
 				<input
 					type="text"
@@ -559,6 +559,9 @@
 				/>
 				<span class="mt-1 block text-[11px] text-base-content/55">
 					0 to launch only, or &ge; 0.0001 ETH (capped by 0.25% opening tx limit).
+				</span>
+				<span class="mt-1 block text-[11px] text-base-content/55">
+					Your own first buy, made in the same transaction as the launch, so no bot can buy before you. It is a normal curve buy with normal fees, capped at 0.25% of supply.
 				</span>
 			</label>
 		</div>
