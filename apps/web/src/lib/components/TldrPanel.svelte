@@ -47,7 +47,7 @@
 				<span aria-hidden="true" class="select-none">&bull;</span>
 				<button
 					type="button"
-					class="mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-primary/50 font-mono text-[9px] font-bold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+					class="mt-px inline-flex cursor-pointer h-4 w-4 shrink-0 items-center justify-center rounded-full border border-primary/50 font-mono text-[9px] font-bold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
 					aria-label="More about: {SHORT_LABELS[i] ?? `point ${i + 1}`}"
 					aria-expanded={openIndex === i}
 					aria-controls={`tldr-detail-${uid}-${i}`}
