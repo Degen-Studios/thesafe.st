@@ -77,6 +77,13 @@
 				<span class="text-base-content/30">|</span>
 				<a href="/whitepaper" class="link-hover font-semibold text-primary">Whitepaper</a>
 				<span class="text-base-content/30">|</span>
+				<a
+					href="https://x.com/TheSafe_st"
+					target="_blank"
+					rel="me noopener noreferrer"
+					aria-label="TheSafe.st on X"
+					class="link-hover font-semibold text-primary">X (@TheSafe_st)</a>
+				<span class="text-base-content/30">|</span>
 				{#if activeManifest}
 					<span class="badge badge-primary badge-outline badge-xs">{activeChain.name}</span>
 					{#if factoryUrl}
