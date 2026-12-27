@@ -10,6 +10,7 @@ import {
 } from 'viem';
 
 import { DEFAULT_CHAIN_ID, getChainById } from './protocol/chains';
+import { parseWalletChainId } from './protocol/walletChain';
 
 const LAST_WALLET_RDNS_KEY = 'safest:lastWalletRdns';
 
@@ -59,6 +60,8 @@ class WalletStore {
 	constructor() {
 		if (browser) {
 			this.startDiscovery();
+			window.addEventListener('focus', () => void this.refreshChainId());
+			document.addEventListener('visibilitychange', this.handleVisibilityChange);
 		}
 	}
 
@@ -98,10 +101,27 @@ class WalletStore {
 		this.address = list[0] ?? null;
 	};
 
-	private handleChainChanged = (hexChainId: unknown) => {
-		if (typeof hexChainId === 'string') {
-			this.chainId = Number.parseInt(hexChainId, 16);
+	private handleChainChanged = (chainId: unknown) => {
+		const parsed = parseWalletChainId(chainId);
+		if (parsed !== null) {
+			this.chainId = parsed;
 		}
+	};
+
+	/** Re-reads eth_chainId from the active wallet, for example when the tab regains focus. */
+	private refreshChainId = async () => {
+		const provider = this.activeProvider;
+		if (!browser || !provider || !this.address) return;
+		try {
+			const parsed = parseWalletChainId(await provider.request({ method: 'eth_chainId' }));
+			if (parsed !== null) this.chainId = parsed;
+		} catch {
+			// Keep the last known chain if the wallet does not answer.
+		}
+	};
+
+	private handleVisibilityChange = () => {
+		if (document.visibilityState === 'visible') void this.refreshChainId();
 	};
 
 	private bindListeners(provider: InjectedProvider) {
@@ -204,7 +224,7 @@ class WalletStore {
 					const hexId = (await candidate.provider.request({
 						method: 'eth_chainId'
 					})) as string;
-					this.chainId = Number.parseInt(hexId, 16);
+					this.chainId = parseWalletChainId(hexId);
 					return;
 				}
 			} catch {
@@ -241,7 +261,7 @@ class WalletStore {
 			const hexId = (await target.provider.request({
 				method: 'eth_chainId'
 			})) as string;
-			this.chainId = Number.parseInt(hexId, 16);
+			this.chainId = parseWalletChainId(hexId);
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : 'Wallet connection rejected.';
 		} finally {
@@ -345,7 +365,7 @@ class WalletStore {
 		const hexId = (await provider.request({
 			method: 'eth_chainId'
 		})) as string;
-		this.chainId = Number.parseInt(hexId, 16);
+		this.chainId = parseWalletChainId(hexId);
 	}
 
 	private wrapProviderForWrite(provider: InjectedProvider): {

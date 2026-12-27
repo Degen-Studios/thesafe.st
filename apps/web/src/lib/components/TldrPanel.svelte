@@ -10,19 +10,6 @@
 		compact?: boolean;
 	} = $props();
 
-	// Short labels for each bullet's disclosure button, kept in bullet order.
-	const SHORT_LABELS = [
-		'lockup period',
-		'gradual unlock',
-		'same-day timer',
-		'buying never stops',
-		'wallet caps',
-		'price impact cap',
-		'immutable fees',
-		'sealed liquidity',
-		'real risk'
-	] as const;
-
 	let openIndex = $state<number | null>(null);
 	// Unique per instance so ids stay unique when two panels share a page.
 	const uid = $props.id();
@@ -44,32 +31,57 @@
 	</h2>
 	<ul class={compact ? 'mt-1.5 space-y-1 text-base-content/80' : 'mt-2 space-y-1.5 text-base-content/80'}>
 		{#each bullets as bullet, i (i)}
-			<li class="flex items-start gap-1.5">
-				<span aria-hidden="true" class="select-none">&bull;</span>
+			<li>
 				<button
 					type="button"
-					class="mt-px inline-flex cursor-pointer h-4 w-4 shrink-0 items-center justify-center rounded-full border border-primary/50 font-mono text-[9px] font-bold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-					aria-label="More about: {SHORT_LABELS[i] ?? `point ${i + 1}`}"
+					class="flex w-full cursor-pointer items-start gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-warning"
+	
 					aria-expanded={openIndex === i}
 					aria-controls={`tldr-detail-${uid}-${i}`}
-					aria-describedby={`tldr-detail-${uid}-${i}`}
 					onclick={() => {
 						openIndex = openIndex === i ? null : i;
 					}}
 				>
-					!
-				</button>
-				<span class="min-w-0">
-					{bullet.text}
-					<span
-						id={`tldr-detail-${uid}-${i}`}
-						hidden={openIndex !== i}
-						class="mt-0.5 block text-base-content/65"
+					<svg
+						aria-hidden="true"
+						viewBox="0 0 16 16"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						class="tldr-chevron mt-0.5 h-3 w-3 shrink-0 text-warning {openIndex === i ? 'rotate-90' : ''}"
 					>
-						{bullet.detail}
+						<path d="M6 3.5 10.5 8 6 12.5" />
+					</svg>
+					<span
+						aria-hidden="true"
+						class="mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-warning/70 font-mono text-[9px] font-bold text-warning transition-colors hover:bg-warning/15"
+					>
+						!
 					</span>
+					<span class="min-w-0">{bullet.text}</span>
+				</button>
+				<span
+					id={`tldr-detail-${uid}-${i}`}
+					hidden={openIndex !== i}
+					class="mt-0.5 block pl-[2.375rem] text-base-content/65"
+				>
+					{bullet.detail}
 				</span>
 			</li>
 		{/each}
 	</ul>
 </section>
+
+<style>
+	.tldr-chevron {
+		transition: transform 150ms ease;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tldr-chevron {
+			transition: none;
+		}
+	}
+</style>

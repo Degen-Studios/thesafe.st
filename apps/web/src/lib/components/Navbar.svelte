@@ -13,6 +13,7 @@
 		writeLastChainId,
 	} from '#lib/protocol/chainRouting.ts';
 	import { chainIconDataUri } from '#lib/protocol/chainIcons.ts';
+	import { walletNeedsChainSwitch } from '#lib/protocol/walletChain.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
 	let currentPath = $derived(page.url.pathname);
@@ -22,6 +23,14 @@
 	);
 	let activeChain = $derived(getChainById(viewedChainId));
 	let showWalletMenu = $state(false);
+	// Show the wallet switch only when a connected wallet reports a known chain
+	// that differs from the chain being viewed.
+	let showWalletSwitch = $derived(
+		walletNeedsChainSwitch(wallet.isConnected, wallet.chainId, viewedChainId)
+	);
+	let walletSwitchHint = $derived(
+		`Your wallet is on ${chainName(wallet.chainId)}. Switch it to ${chainName(viewedChainId)} to trade here.`
+	);
 
 	onMount(() => {
 		void wallet.reconnectSilently();
@@ -140,12 +149,22 @@
 			</select>
 
 			{#if wallet.isConnected}
-				{#if wallet.wrongNetwork}
+				{#if showWalletSwitch}
+					<span
+						class="hidden font-mono text-xs text-base-content/70 md:inline"
+						data-testid="wallet-chain-hint"
+					>
+						Wallet: {chainName(wallet.chainId)}
+					</span>
 					<button
 						class="btn btn-warning btn-sm font-mono text-xs"
 						onclick={() => wallet.switchChain(viewedChainId)}
+						title={walletSwitchHint}
+						aria-label="Switch wallet to {chainName(viewedChainId)}. {walletSwitchHint}"
+						data-testid="wallet-switch"
 					>
-						Switch to {activeChain.name}
+						<span class="sm:hidden">Switch wallet</span>
+						<span class="hidden sm:inline">Switch wallet to {chainName(viewedChainId)}</span>
 					</button>
 				{/if}
 				<div class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-3 py-1.5">

@@ -65,12 +65,12 @@ const GRAD_LAUNCH = {
 
 async function installMockApiAndWallet(
 	page: Page,
-	opts?: { simulateRevertHex?: string }
+	opts?: { simulateRevertHex?: string; walletChainHex?: string }
 ) {
 	await page.addInitScript(
-		({ account, revertHex }) => {
+		({ account, revertHex, walletChainHex }) => {
 			let connected = false;
-			let currentChainHex = '0x14a34'; // 84532 Base Sepolia
+			let currentChainHex = walletChainHex;
 			const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
 
 			const provider = {
@@ -106,6 +106,10 @@ async function installMockApiAndWallet(
 			};
 
 			(window as unknown as { ethereum?: unknown }).ethereum = provider;
+			(window as unknown as { __mockEmitChainChanged?: (hex: string) => void }).__mockEmitChainChanged = (hex: string) => {
+				currentChainHex = hex;
+				for (const cb of listeners.get('chainChanged') ?? []) cb(hex);
+			};
 			window.addEventListener('eip6963:requestProvider', () => {
 				window.dispatchEvent(
 					new CustomEvent('eip6963:announceProvider', {
@@ -122,7 +126,7 @@ async function installMockApiAndWallet(
 				);
 			});
 		},
-		{ account: MOCK_WALLET, revertHex: opts?.simulateRevertHex ?? null }
+		{ account: MOCK_WALLET, revertHex: opts?.simulateRevertHex ?? null, walletChainHex: opts?.walletChainHex ?? '0x14a34' }
 	);
 
 	// Intercept JSON-RPC calls when testing simulated reverts on curve.buy().
@@ -1006,4 +1010,27 @@ test('navbar chain dropdown swaps only the chain in the token URL and keeps the 
 	await expect(page).toHaveURL(new RegExp(`/token/4663/${PREGRAD_TOKEN}$`));
 	await chainSelect.selectOption('8453');
 	await expect(page).toHaveURL(new RegExp(`/token/8453/${PREGRAD_TOKEN}$`));
+});
+
+test('navbar wallet switch shows only when the wallet chain differs from the viewed chain', async ({ page }) => {
+	await installMockApiAndWallet(page, { walletChainHex: '0x2105' });
+	await page.goto('/?chain=8453');
+	await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
+	await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+	await expect(page.getByTestId('wallet-switch')).toHaveCount(0);
+});
+
+test('navbar wallet switch names the wallet chain and hides after chainChanged to Base', async ({ page }) => {
+	await installMockApiAndWallet(page, { walletChainHex: '0x14a34' });
+	await page.goto('/?chain=8453');
+	await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
+	const switchButton = page.getByTestId('wallet-switch');
+	await expect(switchButton).toBeVisible();
+	await expect(switchButton).toHaveAccessibleName(/^Switch wallet to Base\./);
+	await expect(switchButton).toHaveAttribute('title', 'Your wallet is on Base Sepolia. Switch it to Base to trade here.');
+	await expect(page.getByTestId('wallet-chain-hint')).toHaveText('Wallet: Base Sepolia');
+	await page.evaluate(() => {
+		(window as unknown as { __mockEmitChainChanged: (hex: string) => void }).__mockEmitChainChanged('0x2105');
+	});
+	await expect(switchButton).toHaveCount(0);
 });
