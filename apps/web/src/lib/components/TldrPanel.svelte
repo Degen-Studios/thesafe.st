@@ -34,7 +34,7 @@
 			<li>
 				<button
 					type="button"
-					class="flex w-full cursor-pointer items-start gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-warning"
+					class="group flex w-full cursor-pointer items-start gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-warning"
 	
 					aria-expanded={openIndex === i}
 					aria-controls={`tldr-detail-${uid}-${i}`}
@@ -54,18 +54,12 @@
 					>
 						<path d="M6 3.5 10.5 8 6 12.5" />
 					</svg>
-					<span
-						aria-hidden="true"
-						class="mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-warning/70 font-mono text-[9px] font-bold text-warning transition-colors hover:bg-warning/15"
-					>
-						!
-					</span>
-					<span class="min-w-0">{bullet.text}</span>
+					<span class="min-w-0">{bullet.text} <span aria-hidden="true" class="ml-0.5 whitespace-nowrap text-[0.85em] font-medium text-warning group-hover:underline">{openIndex === i ? 'Less' : 'More...'}</span></span>
 				</button>
 				<span
 					id={`tldr-detail-${uid}-${i}`}
 					hidden={openIndex !== i}
-					class="mt-0.5 block pl-[2.375rem] text-base-content/65"
+					class="mt-0.5 block pl-[1.125rem] text-base-content/65"
 				>
 					{bullet.detail}
 				</span>
