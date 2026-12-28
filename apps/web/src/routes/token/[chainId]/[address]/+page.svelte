@@ -45,6 +45,7 @@
 	import BundlingWarningBanner from '#lib/components/BundlingWarningBanner.svelte';
 	import { detectBundledBuys } from '#lib/protocol/bundlingCheck.ts';
 	import { lockupDaysFromSeconds } from '#lib/protocol/disclosures.ts';
+	import { isSellOnlyToken } from '#lib/protocol/explorePin.ts';
 	import { fallbackLoadOnChain } from '#lib/protocol/onChainLaunchLoader.ts';
 	import {
 		checkTokenPresence,
@@ -293,6 +294,18 @@
 {:else if presence === 'not_deployed' || presence === 'unofficial' || presence === 'unverified'}
 	<TokenPresenceNotice {presence} {chainId} address={tokenParam} {officialChains} onRetry={() => void loadAll()} />
 {:else if detail}
+	{#if isSellOnlyToken(detail.launch.token)}
+		<div
+			class="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs leading-relaxed text-base-content/90"
+			role="status"
+			data-testid="delisted-token-banner"
+		>
+			<strong class="font-semibold text-warning">Delisted from TheSafe.st (Sell-Only):</strong>
+			${detail.launch.symbol} has been removed from the homepage and new buys are disabled in this
+			interface. Existing holders can track unlock timers and sell unlocked tokens back to the
+			bonding curve once their lockup expires.
+		</div>
+	{/if}
 	<TokenPageHeader {chainId} launch={detail.launch} logoUrl={tokenMeta?.logoUrl} />
 
 	{#if bundlingResult.flagged}

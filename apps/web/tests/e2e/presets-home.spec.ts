@@ -159,10 +159,12 @@ async function installMocks(page: Page) {
 	await page.route(/\/api\/v1\/launches\/\d+\/0x[0-9a-f]+\/updates$/i, (route) =>
 		route.fulfill(json({ updates: [] }))
 	);
-	await page.route(/\/api\/v1\/launches\/\d+\/0x[0-9a-f]+$/i, (route) =>
-		route.fulfill(
+	await page.route(/\/api\/v1\/launches\/\d+\/0x[0-9a-f]+$/i, (route) => {
+		const isSafest = route.request().url().toLowerCase().includes(SAFEST_TOKEN.toLowerCase());
+		const launch = isSafest ? SAFEST_LAUNCH : PREGRAD_LAUNCH;
+		return route.fulfill(
 			json({
-				launch: PREGRAD_LAUNCH,
+				launch,
 				externalSiblings: [],
 				safety: { registeredInSiblingRegistry: true, lpSealed: false, sealedPositionId: null },
 				live: {
@@ -174,32 +176,26 @@ async function installMocks(page: Page) {
 					ctoProposals: []
 				}
 			})
-		)
-	);
+		);
+	});
 }
 
-test('home shows the pinned $SAFEST hero above the verifier, the ticker below it, and suites above the status cards', async ({
+test('home hides delisted $SAFEST hero and ticker entries while showing ticker above verifier and suites above status cards', async ({
 	page
 }) => {
 	await installMocks(page);
 	await page.goto('/');
-	const hero = page.getByTestId('platform-hero');
-	await expect(hero).toBeVisible();
-	await expect(hero).toContainText('$SAFEST');
-	await expect(hero.locator('img')).toHaveAttribute('src', '/tokens/safest/logo.svg');
-	await expect(page.getByTestId('hero-copy-ca')).toBeVisible();
-	await expect(page.getByTestId('hero-inspect')).toBeVisible();
+	await expect(page.getByTestId('platform-hero')).toHaveCount(0);
 
 	const ticker = page.getByTestId('live-ticker');
 	await expect(ticker).toBeVisible();
-	// Idle fallback: no live SSE events, so history (launches and trades) fills the ticker.
+	// Idle fallback: no live SSE events, so non-delisted history fills the ticker.
 	await expect(ticker).toContainText('New launch');
 	await expect(ticker).toContainText('Buy');
+	await expect(ticker).not.toContainText('$SAFEST');
 
-	const heroBox = await hero.boundingBox();
 	const tickerBox = await ticker.boundingBox();
 	const verifierBox = await page.getByText('Check a Token Address').boundingBox();
-	expect(heroBox && tickerBox && heroBox.y < tickerBox.y).toBeTruthy();
 	expect(tickerBox && verifierBox && tickerBox.y < verifierBox.y).toBeTruthy();
 
 	const suites = await page.getByRole('heading', { name: 'Launched Tokens' }).boundingBox();
@@ -207,15 +203,26 @@ test('home shows the pinned $SAFEST hero above the verifier, the ticker below it
 	expect(suites && status && suites.y < status.y).toBeTruthy();
 });
 
-test('Explore sorts by market cap while $SAFEST stays pinned first', async ({ page }) => {
+test('Explore sorts by market cap and omits delisted $SAFEST', async ({ page }) => {
 	await installMocks(page);
 	await page.goto('/');
 	const cards = page.locator('[data-testid="pinned-platform-token"], [data-testid="launch-card"]');
 	await page.getByLabel('Sort launches').selectOption('marketcap');
-	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
-	await expect(cards.nth(1)).toContainText('Deep Riser');
-	await expect(cards.nth(2)).toContainText('Vault Guardian');
-	await expect(cards.nth(1)).toContainText('MCap:');
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(cards).toHaveCount(2);
+	await expect(cards.nth(0)).toContainText('Deep Riser');
+	await expect(cards.nth(1)).toContainText('Vault Guardian');
+	await expect(cards.nth(0)).toContainText('MCap:');
+});
+
+test('direct $SAFEST token page opens in Sell-Only mode with buying disabled', async ({ page }) => {
+	await installMocks(page);
+	await page.goto('/token/8453/' + SAFEST_TOKEN);
+	await expect(page.getByTestId('delisted-token-banner')).toBeVisible();
+	await expect(page.getByTestId('sell-only-banner')).toBeVisible();
+	await expect(page.getByTestId('buy-tab-btn')).toHaveCount(0);
+	await expect(page.getByTestId('sell-tab-btn')).toBeVisible();
+	await expect(page.getByTestId('trade-submit-btn')).toContainText('Approve & Sell SAFEST');
 });
 
 test('sell and buy presets only fill the amount and never disable the submit button', async ({ page }) => {

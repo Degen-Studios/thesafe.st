@@ -3,6 +3,7 @@
 	import WhitepaperInline from '#lib/components/WhitepaperInline.svelte';
 	import WhitepaperList from '#lib/components/WhitepaperList.svelte';
 	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 	import { GENESIS_CHARTER_DOC } from '#lib/whitepaper/genesis.ts';
 	import type { CellAlign } from '#lib/whitepaper/markdown.ts';
 
@@ -58,24 +59,26 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2.5 print:hidden">
-				<a
-					href="/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
-					class="btn btn-primary btn-sm font-semibold"
-				>
-					$SAFEST on Base
-				</a>
-				<a
-					href="/token/4663/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
-					class="btn btn-outline btn-sm border-primary/40 font-mono text-xs text-primary"
-				>
-					$SAFEST on Robinhood
-				</a>
-				<a
-					href="/verify?chain=all&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
-					class="btn btn-outline btn-sm border-base-300 font-mono text-xs"
-				>
-					Cross-Chain Proof
-				</a>
+				{#if !PLATFORM_TOKEN_DELISTED}
+					<a
+						href="/token/8453/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
+						class="btn btn-primary btn-sm font-semibold"
+					>
+						$SAFEST on Base
+					</a>
+					<a
+						href="/token/4663/0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
+						class="btn btn-outline btn-sm border-primary/40 font-mono text-xs text-primary"
+					>
+						$SAFEST on Robinhood
+					</a>
+					<a
+						href="/verify?chain=all&address=0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
+						class="btn btn-outline btn-sm border-base-300 font-mono text-xs"
+					>
+						Cross-Chain Proof
+					</a>
+				{/if}
 				<a
 					href="/whitepaper#7-6-genesis-platform-community-token-added-2026-12-25"
 					class="btn btn-outline btn-sm border-base-300 font-mono text-xs"
@@ -91,6 +94,19 @@
 				</button>
 			</div>
 		</div>
+
+		{#if PLATFORM_TOKEN_DELISTED}
+			<div
+				class="mt-5 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs leading-relaxed text-base-content/90"
+				role="status"
+				data-testid="genesis-delisted-banner"
+			>
+				<strong class="font-semibold text-warning">Delisted from website:</strong>
+				$SAFEST has been removed from discovery pages and buying is disabled in the TheSafe.st
+				interface while protocol upgrades are under review. Existing holders can still sell unlocked
+				tokens directly back to the bonding curve.
+			</div>
+		{/if}
 
 		<div
 			class="mt-5 flex items-start gap-2.5 rounded-xl border border-primary/25 bg-primary/8 px-4 py-3 text-xs leading-relaxed text-base-content/85"

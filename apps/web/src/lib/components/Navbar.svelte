@@ -14,6 +14,7 @@
 	} from '#lib/protocol/chainRouting.ts';
 	import ChainIcon from '#lib/components/ChainIcon.svelte';
 	import { walletNeedsChainSwitch } from '#lib/protocol/walletChain.ts';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -127,14 +128,16 @@
 				>
 					Audit
 				</a>
-				<a
-					href="/migrate"
-					class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/migrate')
-						? 'bg-base-300 text-primary'
-						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
-				>
-					Migrate
-				</a>
+				{#if !PLATFORM_TOKEN_DELISTED}
+					<a
+						href="/migrate"
+						class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/migrate')
+							? 'bg-base-300 text-primary'
+							: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
+					>
+						Migrate
+					</a>
+				{/if}
 				<a
 					href="/whitepaper"
 					class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/whitepaper')

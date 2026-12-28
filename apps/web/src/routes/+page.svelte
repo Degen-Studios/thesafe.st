@@ -48,6 +48,7 @@
 		pinnedChainIds,
 		knownPlatformLaunch,
 		pinPlatformToken,
+		PLATFORM_TOKEN_DELISTED,
 		PLATFORM_TOKEN_LABEL
 	} from '#lib/protocol/explorePin.ts';
 	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
@@ -69,7 +70,11 @@
 	let apiSort = $derived<'recent' | 'volume'>(sortBy === 'volume' ? 'volume' : 'recent');
 	let liveTicker = $state<TickerItem[]>([]);
 	let historyTicker = $state<TickerItem[]>([]);
-	let tickerItems = $derived(mergeTicker(liveTicker, historyTicker, 12));
+	let tickerItems = $derived(
+		mergeTicker(liveTicker, historyTicker, 12).filter(
+			(item) => !(PLATFORM_TOKEN_DELISTED && isPlatformToken(item.token))
+		)
+	);
 	let fetchedPlatformRows = $state<LaunchRow[]>([]);
 	let heroLaunches = $derived([...launches, ...fetchedPlatformRows]);
 
@@ -99,9 +104,10 @@
 	const selectableChainIdList = SELECTABLE_CHAINS.map((c) => c.id);
 	const selectableChainIds = new Set(selectableChainIdList);
 	let visibleLaunches = $derived(
-		filterChainId === 'all'
+		(filterChainId === 'all'
 			? launches.filter((l) => selectableChainIds.has(l.chain_id))
 			: launches
+		).filter((l) => !(PLATFORM_TOKEN_DELISTED && isPlatformToken(l.token)))
 	);
 	let displayLaunches = $derived(
 		pinPlatformToken(
@@ -190,7 +196,9 @@
 
 	// Idle fallback for the ticker: recent launches plus their recent trades.
 	async function loadTickerHistory(rows: LaunchRow[]) {
-		const sample = rows.slice(0, 8);
+		const sample = rows
+			.filter((row) => !(PLATFORM_TOKEN_DELISTED && isPlatformToken(row.token)))
+			.slice(0, 8);
 		const results = await Promise.allSettled(
 			sample.map((row) => getLaunchTrades(row.chain_id, row.token))
 		);
@@ -209,7 +217,9 @@
 			(ev) => {
 				recentEvents = [ev, ...recentEvents].slice(0, 12);
 				const item = tickerItemFromStreamEvent(ev);
-				if (item) liveTicker = [item, ...liveTicker].slice(0, 12);
+				if (item && !(PLATFORM_TOKEN_DELISTED && isPlatformToken(item.token))) {
+					liveTicker = [item, ...liveTicker].slice(0, 12);
+				}
 				if (
 					ev.eventType === 'launch_registered' ||
 					ev.eventType === 'trade' ||
@@ -257,8 +267,10 @@
 	}
 </script>
 
-<!-- Pinned $SAFEST hero and live activity ticker -->
-<PlatformTokenHero launches={heroLaunches} />
+{#if !PLATFORM_TOKEN_DELISTED}
+	<!-- Pinned $SAFEST hero -->
+	<PlatformTokenHero launches={heroLaunches} />
+{/if}
 <div class="mb-4">
 	<LiveTicker items={tickerItems} launches={heroLaunches} connected={sseConnected} />
 </div>

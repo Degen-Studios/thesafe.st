@@ -1084,7 +1084,7 @@ function safestLaunch(chainId: number, extra: Record<string, unknown> = {}) {
 	};
 }
 
-test('explorer pins $SAFEST first under every sort and chain filter without duplicates', async ({
+test('explorer omits delisted $SAFEST under every sort and chain filter', async ({
 	page
 }) => {
 	await installMockApiAndWallet(page);
@@ -1099,7 +1099,7 @@ test('explorer pins $SAFEST first under every sort and chain filter without dupl
 				? [base, safestLaunch(8453)]
 				: chain === '4663'
 					? [robinhood, safestLaunch(4663)]
-					: [base, robinhood];
+					: [base, robinhood, safestLaunch(8453), safestLaunch(4663)];
 		if (venue === '1') launches = launches.filter((l) => l.venue === 1);
 		return route.fulfill({
 			status: 200,
@@ -1107,57 +1107,31 @@ test('explorer pins $SAFEST first under every sort and chain filter without dupl
 			body: JSON.stringify({ launches, count: launches.length })
 		});
 	});
-	// Detail lookups fill in $SAFEST when the list response leaves it out.
-	for (const chainId of [8453, 4663]) {
-		await page.route(new RegExp('/api/v1/launches/' + chainId + '/' + SAFEST_TOKEN + '$', 'i'), (route) =>
-			route.fulfill({
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({ launch: safestLaunch(chainId), externalSiblings: [], safety: null, live: null })
-			})
-		);
-	}
 
 	await page.goto('/');
 	const cards = page.locator('[data-testid="pinned-platform-token"], [data-testid="launch-card"]');
 	const chainFilter = page.getByLabel('Filter by chain');
 	const sort = page.getByLabel('Sort launches');
 
-	// Default chain filter is Base: one pinned card, first, labeled neutrally, with the brand logo.
-	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
-	await expect(page.getByTestId('platform-token-label')).toHaveText('Launchpad token');
-	await expect(cards.first().locator('img[src="/logo.svg"]')).toHaveCount(1);
+	await expect(page.getByTestId('platform-hero')).toHaveCount(0);
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(cards).toHaveCount(1);
+	await expect(cards.first()).toContainText('Vault Guardian');
 
 	await sort.selectOption('volume');
-	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(cards).toHaveCount(1);
 
 	await chainFilter.selectOption('4663');
-	await expect(cards.first()).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(cards).toHaveCount(1);
+	await expect(cards.first()).toContainText('Sealed Aegis');
 
-	// All Chains with $SAFEST missing from the list: both are fetched and pinned first.
 	await chainFilter.selectOption('all');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(2);
-	await expect(cards.nth(0)).toHaveAttribute('href', '/token/8453/' + SAFEST_TOKEN.toLowerCase());
-	await expect(cards.nth(1)).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
-	await expect(cards).toHaveCount(4);
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(cards).toHaveCount(2);
 
-	// $SAFEST stays pinned under every venue and stage filter, even when it does
-	// not match them (it is Uniswap V4 and still on the curve).
 	await page.getByLabel('Filter by DEX venue').selectOption('1');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(2);
-	await expect(cards.nth(0)).toHaveAttribute('href', '/token/8453/' + SAFEST_TOKEN.toLowerCase());
-	await expect(cards.nth(1)).toHaveAttribute('href', '/token/4663/' + SAFEST_TOKEN.toLowerCase());
-
-	await page.getByLabel('Filter by DEX venue').selectOption('all');
-	const stageFilter = page.getByLabel('Filter by graduation state');
-	await stageFilter.selectOption('graduated');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(2);
-	await expect(cards.first()).toHaveAttribute('data-testid', 'pinned-platform-token');
-
-	await chainFilter.selectOption('8453');
-	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(1);
-	await expect(cards.first()).toHaveAttribute('href', '/token/8453/' + SAFEST_TOKEN.toLowerCase());
+	await expect(page.getByTestId('pinned-platform-token')).toHaveCount(0);
+	await expect(cards).toHaveCount(0);
 });

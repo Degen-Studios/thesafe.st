@@ -7,6 +7,8 @@ import {
 } from './chains.ts';
 
 export const PLATFORM_TOKEN_LABEL = 'Launchpad token';
+/** When true, $SAFEST is hidden from discovery/promo UI and direct token pages open in Sell-Only mode. */
+export const PLATFORM_TOKEN_DELISTED = true;
 
 export interface ExploreFilters {
 	chainId: string;
@@ -19,8 +21,13 @@ export function isPlatformToken(token: string | null | undefined): boolean {
 	return token.toLowerCase() === PLATFORM_TOKEN_ADDRESS.toLowerCase();
 }
 
+export function isSellOnlyToken(token: string | null | undefined): boolean {
+	return PLATFORM_TOKEN_DELISTED && isPlatformToken(token);
+}
+
 /** Chains whose $SAFEST card is pinned for the current chain filter. */
 export function pinnedChainIds(filterChainId: string, selectableChainIds: readonly number[]): number[] {
+	if (PLATFORM_TOKEN_DELISTED) return [];
 	const hosts = PLATFORM_TOKEN_CHAIN_IDS.filter((id) => selectableChainIds.includes(id));
 	if (filterChainId === 'all') return [...hosts];
 	const selected = Number(filterChainId);
@@ -48,6 +55,9 @@ export function pinPlatformToken(
 	filters: ExploreFilters,
 	selectableChainIds: readonly number[]
 ): LaunchRow[] {
+	if (PLATFORM_TOKEN_DELISTED) {
+		return rows.filter((row) => !isPlatformToken(row.token));
+	}
 	const chainIds = pinnedChainIds(filters.chainId, selectableChainIds);
 	const pinned: LaunchRow[] = [];
 	for (const id of chainIds) {

@@ -6,6 +6,7 @@
 	import Navbar from '#lib/components/Navbar.svelte';
 	import { DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { explorerAddressUrl, getChainById, shortenAddress } from '#lib/protocol/chains.ts';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 	import { LAUNCH_PAUSE_BANNER, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -89,8 +90,10 @@
 				<span class="text-base-content/30">|</span>
 				<a href="/audit" class="link-hover font-semibold text-primary">Audit</a>
 				<span class="text-base-content/30">|</span>
-				<a href="/genesis" class="link-hover font-semibold text-primary">Genesis Charter</a>
-				<span class="text-base-content/30">|</span>
+				{#if !PLATFORM_TOKEN_DELISTED}
+					<a href="/genesis" class="link-hover font-semibold text-primary">Genesis Charter</a>
+					<span class="text-base-content/30">|</span>
+				{/if}
 				<a href="/whitepaper" class="link-hover font-semibold text-primary">Whitepaper</a>
 				<span class="text-base-content/30">|</span>
 				<a

@@ -8,6 +8,7 @@
 	import GraduatedVenuePanel from '#lib/components/GraduatedVenuePanel.svelte';
 	import AckCheckbox from '#lib/components/AckCheckbox.svelte';
 	import TradePresets from '#lib/components/TradePresets.svelte';
+	import TradeQuoteSummary from '#lib/components/TradeQuoteSummary.svelte';
 	import UnlockTrackerCard from '#lib/components/UnlockTrackerCard.svelte';
 	import {
 		buildBuyPresetButtons,
@@ -42,6 +43,7 @@
 		buildUniswapSwapUrl,
 		dexSwapCtaLabel
 	} from '#lib/protocol/dexLinks.ts';
+	import { isSellOnlyToken } from '#lib/protocol/explorePin.ts';
 	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -65,7 +67,9 @@
 		onSuccess?: () => void;
 	} = $props();
 
-	let side = $state<'buy' | 'sell'>('buy');
+	let sellOnly = $derived(isSellOnlyToken(launch.token));
+	let rawSide = $state<'buy' | 'sell'>('buy');
+	let side = $derived<'buy' | 'sell'>(sellOnly ? 'sell' : rawSide);
 	// Default stays under the opening-phase cap so fresh Micro launches do not trip
 	// the first-15-minute 0.25% max single buy limit.
 	let amountInput = $state('0.002');
@@ -77,6 +81,12 @@
 	let txHash = $state<Hex | null>(null);
 	let errorMsg = $state<string | null>(null);
 	let nowSec = $state(Math.floor(Date.now() / 1000));
+
+	$effect(() => {
+		if (sellOnly && amountInput === '0.002') {
+			amountInput = '1000';
+		}
+	});
 
 	// Max-buy state, filled live from chain reads when the user clicks Max.
 	let maxLoading = $state(false);
@@ -346,6 +356,10 @@
 			errorMsg = 'This token has moved to its permanent Uniswap pool. Trade it using the button below.';
 			return;
 		}
+		if (sellOnly && side === 'buy') {
+			errorMsg = 'Buying is disabled for this delisted token. Existing holders can sell unlocked tokens back to the bonding curve.';
+			return;
+		}
 		if (!wallet.isConnected || !wallet.address) {
 			errorMsg = 'Connect your wallet to buy or sell.';
 			return;
@@ -456,9 +470,11 @@
 <section class="rounded-xl border border-base-300 bg-base-200 p-5">
 	<div class="flex items-center justify-between gap-2">
 		<div>
-			<h2 class="text-base font-semibold text-base-content">Buy &amp; Sell</h2>
+			<h2 class="text-base font-semibold text-base-content">{sellOnly ? 'Sell Only (Delisted)' : 'Buy & Sell'}</h2>
 			<p class="text-xs text-base-content/65">
-				Price adjusts automatically as people trade. 0.0001 ETH minimum buy, 3% max price move per trade.
+				{sellOnly
+					? 'Buying is disabled in this interface. Existing holders can sell unlocked tokens back to the bonding curve (3% max price move per trade).'
+					: 'Price adjusts automatically as people trade. 0.0001 ETH minimum buy, 3% max price move per trade.'}
 			</p>
 		</div>
 		<span class="badge font-mono text-xs {isGraduated ? 'badge-primary' : 'badge-accent'}">
@@ -477,24 +493,39 @@
 	{#if isGraduated}
 		<GraduatedVenuePanel {launch} {safety} {swapUrl} {swapCtaLabel} {sealedPoolUrl} />
 	{:else}
-		<div class="mt-3 grid grid-cols-2 gap-2">
-			<button
-				class="btn btn-sm {side === 'buy' ? 'btn-primary' : 'btn-ghost border border-base-300'}"
-				onclick={() => {
-					side = 'buy';
-					amountInput = '0.002';
-					tokenAmountInput = '';
-					maxResult = null;
-					maxHints = [];
-					errorMsg = null;
-				}}
+		{#if sellOnly}
+			<div
+				class="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs leading-relaxed text-base-content/90"
+				role="status"
+				data-testid="sell-only-banner"
 			>
-				Buy {launch.symbol}
-			</button>
+				<strong class="font-semibold text-warning">Delisted (Sell-Only):</strong>
+				Buying {launch.symbol} is disabled in this interface. Existing holders can track their unlock
+				countdown and sell unlocked tokens back to the bonding curve below.
+			</div>
+		{/if}
+		<div class="mt-3 grid {sellOnly ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
+			{#if !sellOnly}
+				<button
+					class="btn btn-sm {side === 'buy' ? 'btn-primary' : 'btn-ghost border border-base-300'}"
+					data-testid="buy-tab-btn"
+					onclick={() => {
+						rawSide = 'buy';
+						amountInput = '0.002';
+						tokenAmountInput = '';
+						maxResult = null;
+						maxHints = [];
+						errorMsg = null;
+					}}
+				>
+					Buy {launch.symbol}
+				</button>
+			{/if}
 			<button
 				class="btn btn-sm {side === 'sell' ? 'btn-error' : 'btn-ghost border border-base-300'}"
+				data-testid="sell-tab-btn"
 				onclick={() => {
-					side = 'sell';
+					rawSide = 'sell';
 					amountInput = '1000';
 					tokenAmountInput = '';
 					maxResult = null;
@@ -626,45 +657,7 @@
 				<p class="text-xs text-warning">{capHint}</p>
 			{/if}
 
-			<div class="flex items-center justify-between text-xs">
-				<span
-					class="text-base-content/70"
-					title="Cancels your trade automatically if the price moves against you by more than this percent before confirmation."
-				>
-					Max price swing (slippage)
-				</span>
-				<div class="flex gap-1">
-					{#each [50, 100, 200] as bps}
-						<button
-							type="button"
-							class="btn btn-xs font-mono {slippageBps === bps ? 'btn-neutral' : 'btn-ghost'}"
-							onclick={() => (slippageBps = bps)}
-						>
-							{(bps / 100).toFixed(1)}%
-						</button>
-					{/each}
-				</div>
-			</div>
-
-			{#if quote}
-				<div class="rounded-lg border border-base-300 bg-base-100 p-3 font-mono text-xs">
-					<div class="flex justify-between">
-						<span class="text-base-content/65">You get (est.)</span>
-						<span class="text-base-content">
-							{side === 'buy'
-								? `${formatToken(quote.outputWei)} ${launch.symbol}`
-								: `${formatEth(quote.outputWei, 6)} ETH`}
-						</span>
-					</div>
-					<div class="mt-1 flex justify-between">
-						<span class="text-base-content/65">Token price impact</span>
-						<span class={quote.exceedsImpactCap ? 'text-error' : 'text-primary'}>
-							{(quote.priceImpactBps / 100).toFixed(2)}% / 3.00% max
-						</span>
-					</div>
-						<p class="mt-1 text-[11px] leading-snug text-base-content/60" data-testid="price-impact-note">How much this trade moves the token's price, not a fee. Trades that would move it 3% or more are rejected.</p>
-				</div>
-			{/if}
+			<TradeQuoteSummary {side} symbol={launch.symbol} {quote} bind:slippageBps />
 
 			{#if belowDustFloor}
 				<p class="text-xs text-warning">

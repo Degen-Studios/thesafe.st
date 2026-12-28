@@ -20,6 +20,7 @@
 		SELECTABLE_CHAINS,
 		shortenAddress
 	} from '#lib/protocol/chains.ts';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 
 	const GENESIS_MAINNET_TOKEN = '0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D';
 	const EXAMPLE_UNOFFICIAL_TOKEN = '0x000000000000000000000000000000000000dEaD';
@@ -71,7 +72,8 @@
 
 	let activeApiUrl = $derived.by(() => {
 		const trimmed = addressInput.trim();
-		const addr = isAddress(trimmed) ? trimmed : GENESIS_MAINNET_TOKEN;
+		const fallbackAddr = PLATFORM_TOKEN_DELISTED ? EXAMPLE_UNOFFICIAL_TOKEN : GENESIS_MAINNET_TOKEN;
+		const addr = isAddress(trimmed) ? trimmed : fallbackAddr;
 		const base = API_BASE_URL.replace(/\/$/, '');
 		return selectedChain === 'all'
 			? `${base}/api/v1/verify/${addr}`
@@ -285,7 +287,7 @@
 				type="text"
 				class="input input-sm input-bordered mt-1.5 w-full bg-base-200 font-mono text-xs"
 				bind:value={addressInput}
-				placeholder="0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D"
+				placeholder={PLATFORM_TOKEN_DELISTED ? '0x... token address' : GENESIS_MAINNET_TOKEN}
 				autocomplete="off"
 				spellcheck="false"
 			/>
@@ -318,27 +320,29 @@
 
 		<div class="flex flex-wrap items-center gap-2 pt-1 text-xs sm:col-span-12">
 			<span class="font-mono text-[11px] text-base-content/60">Quick checks:</span>
-			<button
-				type="button"
-				class="btn btn-ghost btn-xs border border-primary/50 bg-primary/10 font-mono text-[11px] font-semibold text-primary"
-				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '8453')}
-			>
-				Genesis $SAFEST (Base)
-			</button>
-			<button
-				type="button"
-				class="btn btn-ghost btn-xs border border-primary/40 font-mono text-[11px] text-primary"
-				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '4663')}
-			>
-				Genesis $SAFEST (Robinhood)
-			</button>
-			<button
-				type="button"
-				class="btn btn-ghost btn-xs border border-base-300 font-mono text-[11px]"
-				onclick={() => runPreset(GENESIS_MAINNET_TOKEN, 'all')}
-			>
-				Cross-Chain Scan ($SAFEST)
-			</button>
+			{#if !PLATFORM_TOKEN_DELISTED}
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs border border-primary/50 bg-primary/10 font-mono text-[11px] font-semibold text-primary"
+					onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '8453')}
+				>
+					Genesis $SAFEST (Base)
+				</button>
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs border border-primary/40 font-mono text-[11px] text-primary"
+					onclick={() => runPreset(GENESIS_MAINNET_TOKEN, '4663')}
+				>
+					Genesis $SAFEST (Robinhood)
+				</button>
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs border border-base-300 font-mono text-[11px]"
+					onclick={() => runPreset(GENESIS_MAINNET_TOKEN, 'all')}
+				>
+					Cross-Chain Scan ($SAFEST)
+				</button>
+			{/if}
 			<button
 				type="button"
 				class="btn btn-ghost btn-xs border border-error/40 font-mono text-[11px] text-error"

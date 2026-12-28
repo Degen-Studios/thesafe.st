@@ -4,6 +4,7 @@
 
 	import { ABIS } from '#lib/protocol/abis.ts';
 	import { explorerTxUrl, formatToken, getPublicClient, MIGRATION_CHAIN_ID, V11_MIGRATION_VAULT_ADDRESS, V11_SAFEST_TOKEN_ADDRESS, V1_SAFEST_BASE_ADDRESS } from '#lib/protocol/chains.ts';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 	import { decodeProtocolError } from '#lib/protocol/revertDecoder.ts';
 	import { wallet } from '#lib/wallet.svelte.ts';
 
@@ -168,7 +169,12 @@
 		</ul>
 	</section>
 
-	{#if !vaultReady}
+	{#if PLATFORM_TOKEN_DELISTED}
+		<div class="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs leading-relaxed text-base-content/90" role="status" data-testid="migrate-delisted-banner">
+			<strong class="font-semibold text-warning">$SAFEST is currently delisted from the website.</strong>
+			Migration is on hold while protocol upgrades are under review. Existing holders can check their balance below or sell unlocked tokens back to the bonding curve once their lockup expires.
+		</div>
+	{:else if !vaultReady}
 		<div class="rounded-xl border border-info/35 bg-info/10 px-4 py-3 text-xs leading-relaxed text-base-content/85" role="status" data-testid="migrate-prelaunch-banner">
 			<strong class="font-semibold text-base-content">Migration opens when v1.1 $SAFEST launches on Base.</strong>
 			The vault address is not published yet. You can still check your v1 $SAFEST balance below; the claim buttons switch on automatically once the vault is live.

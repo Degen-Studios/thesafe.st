@@ -2,6 +2,7 @@
 <script lang="ts">
 	import WhitepaperInline from '#lib/components/WhitepaperInline.svelte';
 	import WhitepaperList from '#lib/components/WhitepaperList.svelte';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 	import { AUDIT_BUNDLE_META, AUDIT_SCOPE_DOC } from '#lib/whitepaper/audit.ts';
 	import { formatBundleKilobytes } from '#lib/whitepaper/auditMeta.ts';
 	import type { CellAlign } from '#lib/whitepaper/markdown.ts';
@@ -253,13 +254,16 @@
 					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
 				>
 					flyingmongoose@degen-studio.com</a>. Please do not report vulnerabilities in public issues.
-				Independent audit and bug-bounty grants are prioritized in Article II of the
-				<a
-					href="/genesis"
-					class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
-				>
-					Genesis Charter
-				</a>. Launches remain <strong class="text-primary">rug-resistant</strong> by verifiable
+				{#if !PLATFORM_TOKEN_DELISTED}
+					Independent audit and bug-bounty grants are prioritized in Article II of the
+					<a
+						href="/genesis"
+						class="font-semibold text-primary underline decoration-primary/40 underline-offset-2"
+					>
+						Genesis Charter
+					</a>.
+				{/if}
+				Launches remain <strong class="text-primary">rug-resistant</strong> by verifiable
 				on-chain design, never risk-free.
 			</p>
 		</div>
@@ -449,8 +453,10 @@
 				<div class="flex items-center gap-3 font-mono">
 					<a href="/verify" class="text-primary hover:underline">Verify</a>
 					<span class="text-base-content/30">|</span>
-					<a href="/genesis" class="text-primary hover:underline">Genesis Charter</a>
-					<span class="text-base-content/30">|</span>
+					{#if !PLATFORM_TOKEN_DELISTED}
+						<a href="/genesis" class="text-primary hover:underline">Genesis Charter</a>
+						<span class="text-base-content/30">|</span>
+					{/if}
 					<a href="/whitepaper" class="text-primary hover:underline">Whitepaper</a>
 					<span class="text-base-content/30">|</span>
 					<a href={meta.downloadPath} download={meta.filename} class="text-primary hover:underline">

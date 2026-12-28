@@ -4,6 +4,7 @@
 
 	import WhitepaperInline from '#lib/components/WhitepaperInline.svelte';
 	import WhitepaperList from '#lib/components/WhitepaperList.svelte';
+	import { PLATFORM_TOKEN_DELISTED } from '#lib/protocol/explorePin.ts';
 	import { LAUNCH_PAUSE_BUTTON_TITLE, LAUNCHES_PAUSED } from '#lib/protocol/launchPause.ts';
 	import { WHITEPAPER_DOC } from '#lib/whitepaper/content.ts';
 	import type { BlockNode, CellAlign, InlineToken } from '#lib/whitepaper/markdown.ts';
@@ -196,9 +197,11 @@
 				<a href="/audit" class="btn btn-outline btn-sm border-primary/40 text-primary">
 					Security Review
 				</a>
-				<a href="/genesis" class="btn btn-outline btn-sm border-base-300">
-					Genesis Charter
-				</a>
+				{#if !PLATFORM_TOKEN_DELISTED}
+					<a href="/genesis" class="btn btn-outline btn-sm border-base-300">
+						Genesis Charter
+					</a>
+				{/if}
 				<a href="/" class="btn btn-outline btn-sm border-base-300">Explore Launches</a>
 				<button
 					type="button"

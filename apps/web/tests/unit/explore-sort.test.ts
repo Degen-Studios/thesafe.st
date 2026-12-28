@@ -148,29 +148,24 @@ describe('curveMarketCapWei', () => {
 	});
 });
 
-describe('pinPlatformToken after sortLaunches', () => {
+describe('pinPlatformToken after sortLaunches (delisted $SAFEST)', () => {
 	const all = { chainId: 'all', venue: 'all', graduated: 'all' };
 	const sorts: ExploreSort[] = ['recent', 'volume', 'marketcap'];
 
-	it('keeps the $SAFEST rows first for every sort', () => {
+	it('strips $SAFEST rows while preserving sort order for other launches', () => {
 		const mixed = [r1, safestBase, r3, safestRh, r2, r4];
 		for (const sort of sorts) {
 			const out = pinPlatformToken(sortLaunches(mixed, sort), [], all, MAINNET);
-			assert.equal(out[0].token, SAFEST);
-			assert.equal(out[0].chain_id, 8453);
-			assert.equal(out[1].token, SAFEST);
-			assert.equal(out[1].chain_id, 4663);
-			assert.equal(out.length, mixed.length);
+			assert.equal(out.some((r) => r.token.toLowerCase() === SAFEST), false);
+			assert.equal(out.length, 4);
 		}
 	});
 
-	it('keeps the $SAFEST rows first under a single-chain filter too', () => {
+	it('strips $SAFEST rows under single-chain filters too', () => {
 		const mixed = [r2, safestRh, r4, safestBase, r3];
 		const base = pinPlatformToken(sortLaunches(mixed, 'volume'), [], { ...all, chainId: '8453' }, MAINNET);
-		assert.equal(base[0].token, SAFEST);
-		assert.equal(base[0].chain_id, 8453);
+		assert.equal(base.some((r) => r.token.toLowerCase() === SAFEST), false);
 		const rh = pinPlatformToken(sortLaunches(mixed, 'recent'), [], { ...all, chainId: '4663' }, MAINNET);
-		assert.equal(rh[0].token, SAFEST);
-		assert.equal(rh[0].chain_id, 4663);
+		assert.equal(rh.some((r) => r.token.toLowerCase() === SAFEST), false);
 	});
 });
