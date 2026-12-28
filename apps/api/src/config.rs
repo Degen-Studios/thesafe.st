@@ -30,6 +30,46 @@ pub struct ChainManifest {
     pub deployed_at_block: u64,
     pub platform_treasury: String,
     pub salts: HashMap<String, String>,
+    /// Protocol release this manifest describes ("v1", "v1.1", ...). Derived from
+    /// the manifest filename, never read from the JSON body.
+    #[serde(skip_deserializing, default = "default_protocol_version")]
+    pub protocol_version: String,
+}
+
+fn default_protocol_version() -> String {
+    "v1".to_string()
+}
+
+/// Parses a protocol version string like "v1" or "v1.1" into a (major, minor)
+/// sort key. Malformed versions degrade to (0, 0) so they sort last.
+fn protocol_version_key(version: &str) -> (u32, u32) {
+    let Some(rest) = version.strip_prefix('v') else {
+        return (0, 0);
+    };
+    let (major, minor) = rest.split_once('.').unwrap_or((rest, "0"));
+    let major: u32 = major.parse().unwrap_or(0);
+    let minor: u32 = minor.parse().unwrap_or(0);
+    (major, minor)
+}
+
+/// Parses a deployment manifest filename into `(chain_id, protocol_version, (major, minor))`.
+///
+/// Recognized shapes:
+/// - `<chain_id>.json` (all ASCII digits before `.json`): the original v1 manifest.
+/// - `v<major>.<minor>-<chain_id>.json` (e.g. `v1.1-8453.json`): a newer protocol release.
+///
+/// Anything else (e.g. `safest-v1.1-migration-8453.json`) returns `None` so the file
+/// is cleanly skipped instead of crashing startup.
+pub fn parse_manifest_filename(filename: &str) -> Option<(u64, String, (u32, u32))> {
+    let stem = filename.strip_suffix(".json")?;
+    if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit()) {
+        let chain_id: u64 = stem.parse().ok()?;
+        return Some((chain_id, "v1".to_string(), (1, 0)));
+    }
+    let (version, chain_part) = stem.split_once('-')?;
+    let (major, minor) = version.strip_prefix('v')?.split_once('.')?;
+    let chain_id: u64 = chain_part.parse().ok()?;
+    Some((chain_id, format!("v{major}.{minor}"), (major.parse().ok()?, minor.parse().ok()?)))
 }
 
 impl ChainManifest {
@@ -196,8 +236,10 @@ impl AppConfig {
         }
     }
 
-    /// Loads every <chain_id>.json manifest found in the deployments directory.
-    pub fn load_manifests(&self) -> Result<HashMap<u64, ChainManifest>, ConfigError> {
+    /// Loads every recognized manifest from the deployments directory, grouped by
+    /// chain and sorted newest-first by `(major, minor)` so `v1.1` precedes `v1`.
+    /// Unrecognized filenames (e.g. migration scripts) are cleanly skipped.
+    pub fn load_all_manifests(&self) -> Result<HashMap<u64, Vec<ChainManifest>>, ConfigError> {
         let dir = &self.deployments_dir;
         if !dir.is_dir() {
             return Err(ConfigError::Io(format!(
@@ -205,21 +247,44 @@ impl AppConfig {
                 dir.display()
             )));
         }
-        let mut out = HashMap::new();
+        let mut out: HashMap<u64, Vec<ChainManifest>> = HashMap::new();
         for entry in
             fs::read_dir(dir).map_err(|e| ConfigError::Io(format!("read_dir failed: {e}")))?
         {
             let path = entry.map_err(|e| ConfigError::Io(format!("read_dir entry: {e}")))?;
-            let is_json = path
-                .path()
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-            if !is_json {
+            let dir_path = path.path();
+            let Some(filename) = dir_path.file_name().and_then(|n| n.to_str()) else {
                 continue;
+            };
+            let Some((parsed_chain_id, version, _)) = parse_manifest_filename(filename) else {
+                continue;
+            };
+            let mut manifest = ChainManifest::load(&path.path())?;
+            if manifest.chain_id != parsed_chain_id {
+                return Err(ConfigError::Parse(format!(
+                    "manifest {filename} declares chainId {} but its filename says {parsed_chain_id}",
+                    manifest.chain_id
+                )));
             }
-            let manifest = ChainManifest::load(&path.path())?;
-            out.insert(manifest.chain_id, manifest);
+            manifest.protocol_version = version;
+            out.entry(parsed_chain_id).or_default().push(manifest);
+        }
+        for manifests in out.values_mut() {
+            manifests.sort_by(|a, b| {
+                protocol_version_key(&b.protocol_version).cmp(&protocol_version_key(&a.protocol_version))
+            });
+        }
+        Ok(out)
+    }
+
+    /// Loads the primary (newest) manifest per chain, delegating to `load_all_manifests`.
+    pub fn load_manifests(&self) -> Result<HashMap<u64, ChainManifest>, ConfigError> {
+        let all = self.load_all_manifests()?;
+        let mut out = HashMap::new();
+        for (chain_id, manifests) in all {
+            if let Some(primary) = manifests.into_iter().next() {
+                out.insert(chain_id, primary);
+            }
         }
         Ok(out)
     }
@@ -261,6 +326,8 @@ fn resolve_deployments_dir() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use super::*;
 
     #[test]
@@ -336,5 +403,121 @@ mod tests {
         assert_eq!(rh.rpc_env_var, "ROBINHOOD_RPC_URL");
         assert_eq!(rh.default_rpc_url, "https://rpc.mainnet.chain.robinhood.com");
         assert_eq!(rh.explorer_url, "https://robinhoodchain.blockscout.com");
+    }
+
+    #[test]
+    fn parses_manifest_filenames() {
+        assert_eq!(
+            parse_manifest_filename("8453.json"),
+            Some((8453, "v1".to_string(), (1, 0)))
+        );
+        assert_eq!(
+            parse_manifest_filename("v1.1-8453.json"),
+            Some((8453, "v1.1".to_string(), (1, 1)))
+        );
+        assert_eq!(
+            parse_manifest_filename("v2.10-1.json"),
+            Some((1, "v2.10".to_string(), (2, 10)))
+        );
+        assert_eq!(parse_manifest_filename("safest-v1.1-migration-8453.json"), None);
+        assert_eq!(parse_manifest_filename("v1-8453.json"), None);
+        assert_eq!(parse_manifest_filename("notes.txt"), None);
+        assert_eq!(parse_manifest_filename("vX.Y-8453.json"), None);
+    }
+
+    fn fixture_manifest_json(chain_id: u64, registry: &str) -> String {
+        format!(
+            r#"{{
+                "arachnidCreate2": "0x0000000000000000000000000000000000000001",
+                "bootstrapper": "0x0000000000000000000000000000000000000002",
+                "chainConfig": {{
+                    "openingPerBlockCapBps": 50,
+                    "poolManager": "0x0000000000000000000000000000000000000003",
+                    "positionManager": "0x0000000000000000000000000000000000000004",
+                    "v2Factory": "0x0000000000000000000000000000000000000005",
+                    "v2Router": "0x0000000000000000000000000000000000000006",
+                    "weth": "0x0000000000000000000000000000000000000007"
+                }},
+                "chainId": {chain_id},
+                "contracts": {{
+                    "tokenFactory": "0x00000000000000000000000000000000000000f0",
+                    "siblingRegistry": "{registry}",
+                    "safeSuperHook": "0x00000000000000000000000000000000000000ff"
+                }},
+                "deployedAtBlock": 100,
+                "platformTreasury": "0x0000000000000000000000000000000000000008",
+                "salts": {{}}
+            }}"#
+        )
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock before unix epoch")
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("safest-api-{tag}-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn load_all_manifests_groups_versions_newest_first_and_skips_unrelated_files() {
+        let dir = temp_dir("load-all");
+        fs::write(
+            dir.join("8453.json"),
+            fixture_manifest_json(8453, "0x000000000000000000000000000000000000a11a"),
+        )
+        .expect("write v1 fixture");
+        fs::write(
+            dir.join("v1.1-8453.json"),
+            fixture_manifest_json(8453, "0x000000000000000000000000000000000000b11b"),
+        )
+        .expect("write v1.1 fixture");
+        // Unrelated file that must be ignored, not parsed.
+        fs::write(
+            dir.join("safest-v1.1-migration-8453.json"),
+            "this is not a manifest and must never be read",
+        )
+        .expect("write migration fixture");
+
+        let config = AppConfig {
+            deployments_dir: dir.clone(),
+            ..AppConfig::from_env()
+        };
+        let all = config.load_all_manifests().expect("load_all_manifests");
+        let chain = all.get(&8453).expect("chain 8453 present");
+        assert_eq!(chain.len(), 2, "only the two recognized manifests load");
+        assert_eq!(chain[0].protocol_version, "v1.1");
+        assert_eq!(chain[1].protocol_version, "v1");
+        assert_eq!(
+            chain[0].contract("siblingRegistry"),
+            Some("0x000000000000000000000000000000000000b11b")
+        );
+
+        let primary = config.load_manifests().expect("load_manifests");
+        assert_eq!(primary[&8453].protocol_version, "v1.1");
+
+        fs::remove_dir_all(&dir).expect("cleanup temp dir");
+    }
+
+    #[test]
+    fn load_all_manifests_rejects_chain_id_mismatch() {
+        let dir = temp_dir("chain-mismatch");
+        fs::write(
+            dir.join("v1.1-8453.json"),
+            fixture_manifest_json(9999, "0x000000000000000000000000000000000000b11b"),
+        )
+        .expect("write mismatched fixture");
+
+        let config = AppConfig {
+            deployments_dir: dir.clone(),
+            ..AppConfig::from_env()
+        };
+        let err = config.load_all_manifests().expect_err("mismatch must fail");
+        assert!(err.to_string().contains("9999"));
+        assert!(err.to_string().contains("8453"));
+
+        fs::remove_dir_all(&dir).expect("cleanup temp dir");
     }
 }

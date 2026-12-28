@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { isAddress, zeroAddress, type Address } from 'viem';
+	import { isAddress, type Address } from 'viem';
 
 	import {
 		getCreatorUpdates,
@@ -30,7 +30,6 @@
 	import TldrPanel from '#lib/components/TldrPanel.svelte';
 	import TokenPageHeader from '#lib/components/TokenPageHeader.svelte';
 	import TradePanel from '#lib/components/TradePanel.svelte';
-	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { chainName } from '#lib/protocol/chainNames.ts';
 	import {
 		DEFAULT_CHAIN_ID,
@@ -40,13 +39,13 @@
 		explorerTxUrl,
 		formatEth,
 		formatToken,
-		getPublicClient,
 		parseBigIntSafe,
 		shortenAddress,
 	} from '#lib/protocol/chains.ts';
 	import BundlingWarningBanner from '#lib/components/BundlingWarningBanner.svelte';
 	import { detectBundledBuys } from '#lib/protocol/bundlingCheck.ts';
 	import { lockupDaysFromSeconds } from '#lib/protocol/disclosures.ts';
+	import { fallbackLoadOnChain } from '#lib/protocol/onChainLaunchLoader.ts';
 	import {
 		checkTokenPresence,
 		findOfficialChains,
@@ -87,169 +86,6 @@
 				: PROTOCOL_CONSTANTS.totalSupply
 		)
 	);
-
-	async function fallbackLoadOnChain(targetChain: number, tokenAddr: Address): Promise<LaunchDetailResponse | null> {
-		const manifest = DEPLOYED_MANIFESTS[targetChain];
-		if (!manifest) return null;
-
-		const client = getPublicClient(targetChain);
-		const rec = (await client.readContract({
-			address: manifest.contracts.siblingRegistry,
-			abi: ABIS.siblingRegistry,
-			functionName: 'getLaunchByToken',
-			args: [tokenAddr]
-		})) as {
-			token: Address;
-			curve: Address;
-			lpAdapter: Address;
-			feeDisbursement: Address;
-			treasury: Address;
-			boostVault: Address;
-			governor: Address;
-			deployer: Address;
-			venue: number;
-			preset: number;
-			timestamp: bigint;
-		};
-
-		if (
-			!rec ||
-			rec.token === zeroAddress ||
-			rec.curve === zeroAddress ||
-			rec.token.toLowerCase() !== tokenAddr.toLowerCase()
-		) {
-			return null;
-		}
-
-		const [name, symbol, totalSupply, lockupPeriod, buyFee, sellFee, boundHook, isGraduated, ethRaised, graduationTarget, virtualEthReserve, virtualTokenReserve] =
-			(await Promise.all([
-				client.readContract({ address: tokenAddr, abi: ABIS.safeSuperToken, functionName: 'name' }),
-				client.readContract({ address: tokenAddr, abi: ABIS.safeSuperToken, functionName: 'symbol' }),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'totalSupply'
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'lockupPeriod'
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'buyCreatorFeeBps'
-				}),
-				client.readContract({
-					address: tokenAddr,
-					abi: ABIS.safeSuperToken,
-					functionName: 'sellCreatorFeeBps'
-				}),
-				client.readContract({
-					address: manifest.contracts.tokenFactory,
-					abi: ABIS.tokenFactory,
-					functionName: 'hook'
-				}),
-				client.readContract({
-					address: rec.curve,
-					abi: ABIS.bondingCurve,
-					functionName: 'graduated'
-				}),
-				client.readContract({
-					address: rec.curve,
-					abi: ABIS.bondingCurve,
-					functionName: 'ethRaised'
-				}),
-				client.readContract({
-					address: rec.curve,
-					abi: ABIS.bondingCurve,
-					functionName: 'graduationTarget'
-				}),
-				client.readContract({
-					address: rec.curve,
-					abi: ABIS.bondingCurve,
-					functionName: 'virtualEthReserve'
-				}),
-				client.readContract({
-					address: rec.curve,
-					abi: ABIS.bondingCurve,
-					functionName: 'virtualTokenReserve'
-				})
-			])) as [string, string, bigint, bigint, number, number, Address, boolean, bigint, bigint, bigint, bigint];
-
-		const launch: LaunchRow = {
-			chain_id: targetChain,
-			launch_id: 'on-chain-direct',
-			token: rec.token,
-			name,
-			symbol,
-			curve: rec.curve,
-			lp_adapter: rec.lpAdapter,
-			fdc: rec.feeDisbursement,
-			treasury: rec.treasury,
-			boost_vault: rec.boostVault,
-			governor: rec.governor,
-			deployer: rec.deployer,
-			venue: Number(rec.venue),
-			preset: Number(rec.preset),
-			lockup_period: Number(lockupPeriod),
-			buy_creator_fee_bps: Number(buyFee),
-			sell_creator_fee_bps: Number(sellFee),
-			graduated: isGraduated,
-			graduated_at: null,
-			v4_pool_id: null,
-			v2_pair: null,
-			eth_raised: ethRaised.toString(),
-			volume_eth: '0',
-			trade_count: 0,
-			deployed_block: 0,
-			deployed_timestamp: Number(rec.timestamp)
-		};
-
-		return {
-			launch,
-			externalSiblings: [],
-			safety: {
-				classification: 'rug_resistant_verified',
-				registeredInSiblingRegistry: true,
-				fixedSupplyVerified: totalSupply <= 1_000_000_000n * 10n ** 18n,
-				totalSupply: totalSupply.toString(),
-				lpSealed: false,
-				sealedPositionId: null,
-				zeroAdminFactory: boundHook !== zeroAddress,
-				whaleWallBps: 100,
-				maxPriceImpactBps: 300,
-				t2CircuitBreakerActive: false,
-				t2PausedUntil: '0',
-				tradingNeverPaused: true
-			},
-			// Indexer unavailable: fill curve reserves from chain so quotes still work.
-			live: {
-				ethRaised: ethRaised.toString(),
-				graduationTarget: graduationTarget.toString(),
-				virtualEthReserve: virtualEthReserve.toString(),
-				virtualTokenReserve: virtualTokenReserve.toString(),
-				graduated: isGraduated,
-				fdcCreatorFeeWindowBps: '0',
-				fdcCreatorEthBalance: '0',
-				fdcPolEthBalance: '0',
-				fdcPolTokenBalance: '0',
-				treasuryBalance: '0',
-				treasuryLastActionTs: '0',
-				boostHolderPool: '0',
-				boostCreatorPool: '0',
-				boostActiveQuarter: '0',
-				boostActiveCreatorBps: '0',
-				boostQuarterUpdates: '0',
-				boostVeteranPaused: false,
-				ctoCurrentOwner: zeroAddress,
-				ctoPayoutAddress: zeroAddress,
-				ctoPendingPayoutAddress: zeroAddress,
-				ctoPendingPayoutExecuteAfter: '0',
-				ctoProposalCount: '0'
-			}
-		};
-	}
 
 	async function loadAll() {
 		// Race guard: only the most recent invocation may commit its results.

@@ -1,7 +1,7 @@
 <!-- apps/web/src/lib/components/SafetyChecklist.svelte -->
 <script lang="ts">
 	import type { LaunchRow, SafetyVerification } from '#lib/api.ts';
-	import { BASE_SEPOLIA_MANIFEST } from '#lib/protocol/abis.ts';
+	import { DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import {
 		explorerAddressUrl,
 		formatToken,
@@ -60,10 +60,10 @@
 	] as const;
 
 	let factoryAddress = $derived(
-		chainId === BASE_SEPOLIA_MANIFEST.chainId ? BASE_SEPOLIA_MANIFEST.contracts.tokenFactory : null
+		safety?.tokenFactory ?? DEPLOYED_MANIFESTS[chainId]?.contracts.tokenFactory ?? null
 	);
 	let registryAddress = $derived(
-		chainId === BASE_SEPOLIA_MANIFEST.chainId ? BASE_SEPOLIA_MANIFEST.contracts.siblingRegistry : null
+		safety?.siblingRegistry ?? DEPLOYED_MANIFESTS[chainId]?.contracts.siblingRegistry ?? null
 	);
 
 	let checks = $derived.by((): ProofItem[] => {

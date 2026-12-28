@@ -11,6 +11,8 @@ import {
 } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 
+import { MIGRATION_DEPLOYMENTS } from './abis.ts';
+
 export const robinhoodChain = defineChain({
 	id: 4663,
 	name: 'Robinhood Chain',
@@ -157,7 +159,8 @@ export const PLATFORM_TOKEN_CHAIN_IDS: readonly number[] = [8453, 4663];
 /**
  * v1 to v1.1 migration configuration. The v1.1 launch reads the original
  * $SAFEST from Base (8453) so burn-to-claim migration can verify supply.
- * Vault and token addresses are optional env overrides; null when unset.
+ * Env overrides take precedence; otherwise fall back to the checked-in
+ * migration deployment manifest (safest-v1.1-migration-<chainId>.json).
  */
 export const V1_SAFEST_BASE_ADDRESS: Address = PLATFORM_TOKEN_ADDRESS;
 export const MIGRATION_CHAIN_ID = 8453;
@@ -170,12 +173,16 @@ export function parseOptionalAddress(raw?: string): Address | null {
 	return isAddress(trimmed) ? trimmed : null;
 }
 
-export const V11_MIGRATION_VAULT_ADDRESS: Address | null = parseOptionalAddress(
-	envForDefaultChain?.PUBLIC_V11_MIGRATION_VAULT
-);
-export const V11_SAFEST_TOKEN_ADDRESS: Address | null = parseOptionalAddress(
-	envForDefaultChain?.PUBLIC_V11_SAFEST_TOKEN
-);
+const migrationDeployment = MIGRATION_DEPLOYMENTS[MIGRATION_CHAIN_ID];
+
+export const V11_MIGRATION_VAULT_ADDRESS: Address | null =
+	parseOptionalAddress(envForDefaultChain?.PUBLIC_V11_MIGRATION_VAULT) ??
+	migrationDeployment?.migrationVault ??
+	null;
+export const V11_SAFEST_TOKEN_ADDRESS: Address | null =
+	parseOptionalAddress(envForDefaultChain?.PUBLIC_V11_SAFEST_TOKEN) ??
+	migrationDeployment?.v11Token ??
+	null;
 
 /** Known $SAFEST suite addresses per chain, for the Explore fallback card only. */
 export const PLATFORM_TOKEN_DEPLOYMENTS: Readonly<

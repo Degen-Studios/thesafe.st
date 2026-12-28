@@ -98,6 +98,10 @@ export interface SafetyVerification {
 	t2CircuitBreakerActive: boolean;
 	t2PausedUntil: string;
 	tradingNeverPaused: boolean;
+	/** SiblingRegistry that holds this launch's record (from the matched protocol manifest). */
+	siblingRegistry?: string | null;
+	/** TokenFactory that launched this token (from the matched protocol manifest). */
+	tokenFactory?: string | null;
 }
 
 export interface CtoProposalSummary {

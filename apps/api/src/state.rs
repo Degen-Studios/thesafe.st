@@ -124,7 +124,11 @@ impl EventBus {
 pub struct AppState {
     pub db: Option<DatabaseConnection>,
     pub config: AppConfig,
+    /// Primary (newest protocol version) manifest per chain.
     pub manifests: HashMap<u64, ChainManifest>,
+    /// Every loaded manifest per chain, newest-first, so multi-version chains
+    /// (v1 + v1.1) can be verified and indexed side by side.
+    pub all_manifests: HashMap<u64, Vec<ChainManifest>>,
     pub events: EventBus,
     pub rpc_cache: RpcCache,
     pub rate_limiter: RateLimiter,
@@ -141,6 +145,28 @@ impl AppState {
         manifests: HashMap<u64, ChainManifest>,
         redis: Option<redis::aio::ConnectionManager>,
     ) -> Self {
+        let all_manifests = manifests
+            .into_iter()
+            .map(|(chain_id, manifest)| (chain_id, vec![manifest]))
+            .collect();
+        Self::from_config_multi(db, config, all_manifests, redis)
+    }
+
+    /// Builds state from the full multi-version manifest map, deriving the primary
+    /// (newest) manifest per chain from each chain's newest-first vec.
+    #[must_use]
+    pub fn from_config_multi(
+        db: Option<DatabaseConnection>,
+        config: AppConfig,
+        all_manifests: HashMap<u64, Vec<ChainManifest>>,
+        redis: Option<redis::aio::ConnectionManager>,
+    ) -> Self {
+        let manifests = all_manifests
+            .iter()
+            .filter_map(|(chain_id, manifests)| {
+                manifests.first().map(|m| (*chain_id, m.clone()))
+            })
+            .collect();
         let rpc_cache = RpcCache::new(
             Duration::from_millis(config.rpc_cache_ttl_ms),
             DEFAULT_CACHE_MAX_ENTRIES,
@@ -156,6 +182,7 @@ impl AppState {
             db,
             config,
             manifests,
+            all_manifests,
             events,
             rpc_cache,
             rate_limiter,
@@ -163,5 +190,20 @@ impl AppState {
             indexer_health: Arc::new(RwLock::new(HashMap::new())),
             started_at_unix: Utc::now().timestamp(),
         }
+    }
+
+    /// Every manifest loaded for a chain (newest first), falling back to the
+    /// primary manifest when the multi-version map has no entry.
+    #[must_use]
+    pub fn chain_manifests(&self, chain_id: u64) -> Vec<ChainManifest> {
+        if let Some(manifests) = self.all_manifests.get(&chain_id)
+            && !manifests.is_empty()
+        {
+            return manifests.clone();
+        }
+        self.manifests
+            .get(&chain_id)
+            .map(|m| vec![m.clone()])
+            .unwrap_or_default()
     }
 }

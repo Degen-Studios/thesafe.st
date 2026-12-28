@@ -19,7 +19,7 @@ use crate::abi::{
     AutonomousTreasury, BondingCurve, CTOGovernor, MULTICALL3_ADDRESS, Multicall3, SafeSuperToken,
     SiblingRegistry, TokenFactory, UniswapV2Adapter, UniswapV4Adapter, mc_call, mc_decode,
 };
-use crate::config::{CHAINS, chain_meta, chain_name};
+use crate::config::{CHAINS, ChainManifest, chain_meta, chain_name};
 use crate::routes::ApiError;
 use crate::state::AppState;
 
@@ -224,7 +224,9 @@ async fn verify_single_chain(
         .map(|m| m.explorer_url.to_string())
         .unwrap_or_default();
 
-    let Some(manifest) = state.manifests.get(&chain_id) else {
+    // Every protocol version deployed on this chain (newest first, e.g. v1.1 + v1).
+    let manifests = state.chain_manifests(chain_id);
+    if manifests.is_empty() {
         return ChainVerifyResponse {
             verified: false,
             classification: "chain_not_deployed".into(),
@@ -276,49 +278,54 @@ async fn verify_single_chain(
         );
     };
 
-    let (Some(reg_str), Some(factory_str)) = (
-        manifest.contract("siblingRegistry"),
-        manifest.contract("tokenFactory"),
-    ) else {
+    // Parse registry/factory addresses for every manifest on this chain; manifests
+    // keep their newest-first order so a token registered under v1.1 matches before v1.
+    let mut entries: Vec<(&ChainManifest, Address, Address)> = Vec::new();
+    for manifest in &manifests {
+        let (Some(reg_str), Some(factory_str)) = (
+            manifest.contract("siblingRegistry"),
+            manifest.contract("tokenFactory"),
+        ) else {
+            continue;
+        };
+        let (Ok(registry_addr), Ok(factory_addr)) =
+            (Address::from_str(reg_str), Address::from_str(factory_str))
+        else {
+            continue;
+        };
+        entries.push((manifest, registry_addr, factory_addr));
+    }
+    let Some(&(primary_manifest, primary_registry, primary_factory)) = entries.first() else {
         return rpc_unavailable_response(
             chain_id,
             cname,
             explorer,
             normalized,
             now_unix,
-            "Deployment manifest is missing SiblingRegistry or TokenFactory address.",
-        );
-    };
-
-    let (Ok(registry_addr), Ok(factory_addr)) =
-        (Address::from_str(reg_str), Address::from_str(factory_str))
-    else {
-        return rpc_unavailable_response(
-            chain_id,
-            cname,
-            explorer,
-            normalized,
-            now_unix,
-            "Malformed SiblingRegistry or TokenFactory address in manifest.",
+            "Deployment manifests are missing SiblingRegistry or TokenFactory addresses.",
         );
     };
 
     let provider = ProviderBuilder::new().connect_http(parsed_url);
     let mc = Multicall3::new(MULTICALL3_ADDRESS, &provider);
 
-    // Pass 1: single Multicall3 round-trip querying SiblingRegistry + TokenFactory + block context.
-    let pass1_calls = vec![
-        mc_call(
+    // Pass 1: single Multicall3 round-trip querying every manifest's SiblingRegistry
+    // + TokenFactory plus block context. Per manifest: getLaunchByToken at 2*i,
+    // factory.hook at 2*i + 1; block number and timestamp follow the last entry.
+    let mut pass1_calls = Vec::with_capacity(entries.len() * 2 + 2);
+    for &(_, registry_addr, factory_addr) in &entries {
+        pass1_calls.push(mc_call(
             registry_addr,
             SiblingRegistry::getLaunchByTokenCall { token: token_addr },
-        ),
-        mc_call(factory_addr, TokenFactory::hookCall),
-        mc_call(MULTICALL3_ADDRESS, Multicall3::getBlockNumberCall),
-        mc_call(
-            MULTICALL3_ADDRESS,
-            Multicall3::getCurrentBlockTimestampCall,
-        ),
-    ];
+        ));
+        pass1_calls.push(mc_call(factory_addr, TokenFactory::hookCall));
+    }
+    let block_idx = pass1_calls.len();
+    pass1_calls.push(mc_call(MULTICALL3_ADDRESS, Multicall3::getBlockNumberCall));
+    pass1_calls.push(mc_call(
+        MULTICALL3_ADDRESS,
+        Multicall3::getCurrentBlockTimestampCall,
+    ));
 
     let Ok(pass1) = mc.aggregate3(pass1_calls).call().await else {
         return rpc_unavailable_response(
@@ -331,11 +338,25 @@ async fn verify_single_chain(
         );
     };
 
-    let block_number = mc_decode::<Multicall3::getBlockNumberCall>(&pass1, 2)
+    let block_number =
+        mc_decode::<Multicall3::getBlockNumberCall>(&pass1, block_idx).and_then(|v| u64::try_from(v).ok());
+    let chain_ts = mc_decode::<Multicall3::getCurrentBlockTimestampCall>(&pass1, block_idx + 1)
         .and_then(|v| u64::try_from(v).ok());
-    let chain_ts = mc_decode::<Multicall3::getCurrentBlockTimestampCall>(&pass1, 3)
-        .and_then(|v| u64::try_from(v).ok());
-    let bound_hook = mc_decode::<TokenFactory::hookCall>(&pass1, 1).unwrap_or(Address::ZERO);
+
+    // First manifest (newest first) whose registry actually holds this token wins.
+    let matched_idx = entries.iter().enumerate().find_map(|(idx, _)| {
+        mc_decode::<SiblingRegistry::getLaunchByTokenCall>(&pass1, idx * 2)
+            .filter(|rec| rec.token == token_addr && !rec.token.is_zero() && !rec.curve.is_zero())
+            .map(|_| idx)
+    });
+    let (manifest, registry_addr, factory_addr) = matched_idx
+        .and_then(|idx| entries.get(idx).copied())
+        .unwrap_or((primary_manifest, primary_registry, primary_factory));
+    let bound_hook = matched_idx
+        .map(|idx| idx * 2 + 1)
+        .and_then(|hook_idx| mc_decode::<TokenFactory::hookCall>(&pass1, hook_idx))
+        .or_else(|| mc_decode::<TokenFactory::hookCall>(&pass1, 1))
+        .unwrap_or(Address::ZERO);
     let hook_bound = !bound_hook.is_zero();
 
     let registry_proof = RegistryProof {
@@ -346,7 +367,9 @@ async fn verify_single_chain(
         append_only: true,
     };
 
-    let Some(rec) = mc_decode::<SiblingRegistry::getLaunchByTokenCall>(&pass1, 0) else {
+    let any_decoded = (0..entries.len())
+        .any(|idx| mc_decode::<SiblingRegistry::getLaunchByTokenCall>(&pass1, idx * 2).is_some());
+    if !any_decoded {
         return rpc_unavailable_response(
             chain_id,
             cname,
@@ -355,9 +378,11 @@ async fn verify_single_chain(
             now_unix,
             "Unable to decode SiblingRegistry.getLaunchByToken response.",
         );
-    };
+    }
 
-    if rec.token != token_addr || rec.token.is_zero() || rec.curve.is_zero() {
+    let Some(rec) = matched_idx.and_then(|idx| {
+        mc_decode::<SiblingRegistry::getLaunchByTokenCall>(&pass1, idx * 2)
+    }) else {
         return ChainVerifyResponse {
             verified: false,
             classification: "unofficial".into(),
@@ -378,7 +403,7 @@ async fn verify_single_chain(
                     .into(),
             compliance: COMPLIANCE_NOTICE.into(),
         };
-    }
+    };
 
     // Pass 2: atomic Multicall3 snapshot of live suite immutables and safety invariants.
     let is_v4 = rec.venue == 0;
@@ -573,30 +598,43 @@ async fn scan_other_deployed_chains(
     origin_chain_id: u64,
     token_addr: Address,
 ) -> Vec<SiblingCheck> {
+    let mut chain_ids: Vec<u64> = state.manifests.keys().copied().collect();
+    chain_ids.sort_unstable();
+
     let mut set = JoinSet::new();
-    for (&cid, manifest) in &state.manifests {
+    for cid in chain_ids {
         if cid == origin_chain_id {
             continue;
         }
+        // Check every protocol version on the chain; any registry holding the
+        // token counts as a verified sibling.
+        let manifests = state.chain_manifests(cid);
         let Some(rpc_url) = chain_meta(cid).and_then(|m| m.rpc_url()) else {
-            continue;
-        };
-        let Some(reg_str) = manifest.contract("siblingRegistry").map(str::to_string) else {
             continue;
         };
         set.spawn(async move {
             let Ok(url) = rpc_url.parse() else {
                 return None;
             };
-            let Ok(reg_addr) = Address::from_str(&reg_str) else {
-                return None;
-            };
             let provider = ProviderBuilder::new().connect_http(url);
-            let verified = SiblingRegistry::new(reg_addr, &provider)
-                .getLaunchByToken(token_addr)
-                .call()
-                .await
-                .is_ok_and(|r| r.token == token_addr && !r.curve.is_zero());
+            let mut verified = false;
+            for manifest in &manifests {
+                let Some(reg_str) = manifest.contract("siblingRegistry") else {
+                    continue;
+                };
+                let Ok(reg_addr) = Address::from_str(reg_str) else {
+                    continue;
+                };
+                let ok = SiblingRegistry::new(reg_addr, &provider)
+                    .getLaunchByToken(token_addr)
+                    .call()
+                    .await
+                    .is_ok_and(|r| r.token == token_addr && !r.curve.is_zero());
+                if ok {
+                    verified = true;
+                    break;
+                }
+            }
             Some(SiblingCheck {
                 chain_id: cid,
                 chain_name: chain_name(cid).to_string(),

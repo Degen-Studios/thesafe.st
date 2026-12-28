@@ -26,19 +26,28 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let config = AppConfig::from_env();
-    let manifests = config.load_manifests().unwrap_or_else(|err| {
+    let all_manifests = config.load_all_manifests().unwrap_or_else(|err| {
         warn!(error = %err, dir = %config.deployments_dir.display(), "no deployment manifests loaded");
         std::collections::HashMap::new()
     });
-    info!(chains = manifests.len(), "loaded deployment manifests");
+    let chain_count = all_manifests.len();
+    let manifest_count: usize = all_manifests.values().map(Vec::len).sum();
+    info!(
+        chains = chain_count,
+        manifests = manifest_count,
+        "loaded deployment manifests"
+    );
 
     let db = match Database::connect(&config.database_url).await {
         Ok(conn) => {
             repo::bootstrap_schema(&conn)
                 .await
                 .context("database schema bootstrap failed")?;
-            for (&chain_id, manifest) in &manifests {
-                repo::upsert_deployment(&conn, manifest, chain_name(chain_id)).await?;
+            for (chain_id, manifests) in &all_manifests {
+                // The newest manifest per chain is the canonical protocol deployment row.
+                if let Some(primary) = manifests.first() {
+                    repo::upsert_deployment(&conn, primary, chain_name(*chain_id)).await?;
+                }
             }
             info!("connected to PostgreSQL and synchronized protocol_deployments");
             Some(conn)
@@ -66,7 +75,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let state = AppState::from_config(db, config.clone(), manifests, redis_conn);
+    let state = AppState::from_config_multi(db, config.clone(), all_manifests, redis_conn);
 
     if state.db.is_some() {
         spawn_indexers(state.clone());

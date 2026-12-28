@@ -72,8 +72,15 @@ fn record_indexer_error(state: &AppState, chain_id: u64, error: String) {
     entry.last_error = Some(error);
 }
 
-pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url: String) {
-    let chain_id = manifest.chain_id;
+/// Runs the indexer worker for one chain. `manifests` holds every protocol
+/// version deployed on that chain (newest first, e.g. v1.1 + v1); a single
+/// worker polls all of them together.
+pub async fn run_chain_worker(state: AppState, manifests: Vec<ChainManifest>, rpc_url: String) {
+    let Some(primary) = manifests.first() else {
+        warn!("chain indexer worker got an empty manifest list; nothing to do");
+        return;
+    };
+    let chain_id = primary.chain_id;
     let poll = Duration::from_millis(state.config.poll_interval_ms.max(500));
     let catchup_delay = Duration::from_millis(350);
     let redacted_rpc = redact_rpc_url(&rpc_url);
@@ -89,15 +96,27 @@ pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url:
     };
     let provider = ProviderBuilder::new().connect_http(parsed_url);
     let mut policy = AdaptiveRpcPolicy::new(state.config.log_chunk_size);
+    // Per-SiblingRegistry sync progress, kept across poll ticks so each protocol
+    // version's registry on the chain tracks its own indexed launch count.
+    let mut synced_registry_counts: HashMap<Address, usize> = HashMap::new();
     info!(
         chain_id,
+        manifests = manifests.len(),
         rpc = %redacted_rpc,
         log_chunk_size = policy.chunk(),
         "starting chain indexer worker"
     );
 
     loop {
-        let delay = match poll_once(&state, &manifest, &provider, &mut policy).await {
+        let delay = match poll_once(
+            &state,
+            &manifests,
+            &provider,
+            &mut policy,
+            &mut synced_registry_counts,
+        )
+        .await
+        {
             Ok(true) => {
                 policy.reset_rate_limit();
                 catchup_delay
@@ -145,30 +164,60 @@ pub async fn run_chain_worker(state: AppState, manifest: ChainManifest, rpc_url:
 
 async fn poll_once<P: Provider>(
     state: &AppState,
-    manifest: &ChainManifest,
+    manifests: &[ChainManifest],
     provider: &P,
     policy: &mut AdaptiveRpcPolicy,
+    synced_registry_counts: &mut HashMap<Address, usize>,
 ) -> Result<bool> {
     let Some(db) = state.db.as_ref() else {
         return Ok(false);
     };
-    let chain_id = manifest.chain_id;
+    let Some(primary) = manifests.first() else {
+        return Ok(false);
+    };
+    let chain_id = primary.chain_id;
     let chain_id_i64 = i64::try_from(chain_id)?;
 
     let head = provider.get_block_number().await.context("get_block_number")?;
     let safe_head = head.saturating_sub(state.config.finality_confirmations);
 
+    // Fresh-chain cursor fallback: the earliest deployment across every protocol
+    // version on this chain, so v1 launches are never skipped when a v1.1
+    // manifest with a later deployed_at_block joins the chain.
+    let min_deployed_at = manifests
+        .iter()
+        .map(|m| m.deployed_at_block)
+        .min()
+        .unwrap_or(0);
     let last_indexed = repo::get_last_indexed_block(db, chain_id_i64)
         .await?
-        .unwrap_or_else(|| i64::try_from(manifest.deployed_at_block).unwrap_or(0).saturating_sub(1));
+        .unwrap_or_else(|| i64::try_from(min_deployed_at).unwrap_or(0).saturating_sub(1));
     let mut cursor = u64::try_from(last_indexed.max(0)).unwrap_or(0).saturating_add(1);
 
-    let registry_addr = parse_addr(manifest.required_contract("siblingRegistry")?)?;
-    let hook_addr = parse_addr(manifest.required_contract("safeSuperHook")?)?;
-    let factory_addr = parse_addr(manifest.required_contract("tokenFactory")?)?;
+    // Deduplicated singleton addresses across all protocol versions, plus a
+    // per-address registry router so each log is handled with its own manifest's
+    // SiblingRegistry (a v1.1 launch log must not decode through the v1 registry).
+    let mut singleton_addrs: Vec<Address> = Vec::new();
+    let mut addr_to_registry: HashMap<Address, Address> = HashMap::new();
+    let mut primary_registry: Option<Address> = None;
+    let mut launch_count = 0usize;
+    for manifest in manifests {
+        let registry_addr = parse_addr(manifest.required_contract("siblingRegistry")?)?;
+        primary_registry.get_or_insert(registry_addr);
+        let hook_addr = parse_addr(manifest.required_contract("safeSuperHook")?)?;
+        let factory_addr = parse_addr(manifest.required_contract("tokenFactory")?)?;
+        for addr in [factory_addr, registry_addr, hook_addr] {
+            if addr_to_registry.insert(addr, registry_addr).is_none() {
+                singleton_addrs.push(addr);
+            }
+        }
 
-    // Sync launches directly via SiblingRegistry enumeration in case public RPCs pruned logs.
-    let launch_count = sync_registry_launches(state, provider, chain_id, registry_addr).await?;
+        // Sync launches directly via SiblingRegistry enumeration in case public RPCs pruned logs.
+        launch_count +=
+            sync_registry_launches(state, provider, chain_id, registry_addr, synced_registry_counts)
+                .await?;
+    }
+    let primary_registry = primary_registry.unwrap_or(Address::ZERO);
 
     // A fresh database with no registered launches has nothing to scan yet; jump the
     // cursor to the safe head instead of burning hundreds of RPC calls on empty
@@ -192,9 +241,9 @@ async fn poll_once<P: Provider>(
         let to_block = tick_end.min(cursor.saturating_add(chunk).saturating_sub(1));
         debug!(chain_id, from = cursor, to = to_block, chunk, "scanning block chunk");
 
-        // 1. Scan protocol singletons
+        // 1. Scan protocol singletons across every manifest on this chain
         let singleton_filter = Filter::new()
-            .address(vec![factory_addr, registry_addr, hook_addr])
+            .address(singleton_addrs.clone())
             .from_block(cursor)
             .to_block(to_block);
         let singleton_logs = match provider.get_logs(&singleton_filter).await {
@@ -216,6 +265,10 @@ async fn poll_once<P: Provider>(
             }
         };
         for log in singleton_logs {
+            let registry_addr = addr_to_registry
+                .get(&log.address())
+                .copied()
+                .unwrap_or(primary_registry);
             handle_singleton_log(state, provider, chain_id, registry_addr, &log).await?;
         }
 
@@ -331,13 +384,18 @@ async fn resolve_block_timestamp<P: Provider>(
     Ok(ts)
 }
 
-/// Enumerates SiblingRegistry launches into the database; returns the on-chain
-/// launchCount so the caller can skip empty pre-launch history on fresh databases.
+/// Enumerates one SiblingRegistry's launches into the database; returns the
+/// on-chain launchCount so the caller can skip empty pre-launch history on
+/// fresh databases. `synced_registry_counts` remembers how many launches each
+/// registry already covered on previous ticks, so a newly added protocol
+/// version's registry is never skipped just because other registries' launches
+/// on the same chain are already in Postgres.
 async fn sync_registry_launches<P: Provider>(
     state: &AppState,
     provider: &P,
     chain_id: u64,
     registry_addr: Address,
+    synced_registry_counts: &mut HashMap<Address, usize>,
 ) -> Result<usize> {
     let Some(db) = state.db.as_ref() else {
         return Ok(0);
@@ -352,12 +410,14 @@ async fn sync_registry_launches<P: Provider>(
     if count == 0 {
         return Ok(0);
     }
-
-    let existing = repo::list_tracked_suites(db, i64::try_from(chain_id)?).await?;
-    if existing.len() >= count {
+    if synced_registry_counts
+        .get(&registry_addr)
+        .is_some_and(|n| *n >= count)
+    {
         return Ok(count);
     }
 
+    let existing = repo::list_tracked_suites(db, i64::try_from(chain_id)?).await?;
     let known_ids: HashSet<String> = existing.into_iter().map(|l| l.launch_id).collect();
     for idx in 0..count {
         let launch_id = registry.launchIdAt(U256::from(idx)).call().await?;
@@ -367,6 +427,7 @@ async fn sync_registry_launches<P: Provider>(
         }
         hydrate_and_store_launch(state, provider, chain_id, registry_addr, launch_id, 0).await?;
     }
+    synced_registry_counts.insert(registry_addr, count);
     Ok(count)
 }
 

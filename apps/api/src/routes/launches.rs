@@ -71,6 +71,12 @@ pub struct SafetyVerification {
     pub t2_circuit_breaker_active: bool,
     pub t2_paused_until: String,
     pub trading_never_paused: bool,
+    /// SiblingRegistry of the protocol version this launch matched (primary fallback).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sibling_registry: Option<String>,
+    /// TokenFactory of the matched protocol version (or primary fallback).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token_factory: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -290,7 +296,9 @@ async fn fetch_live_telemetry(
     chain_id: u64,
     launch: &launches::Model,
 ) -> Option<(SafetyVerification, LiveSuiteTelemetry)> {
-    let manifest = state.manifests.get(&chain_id)?;
+    // Every protocol version deployed on this chain (newest first, e.g. v1.1 + v1).
+    let manifests = state.chain_manifests(chain_id);
+    let primary = manifests.first()?;
     let rpc_url = chain_meta(chain_id)?.rpc_url()?;
     let provider = ProviderBuilder::new().connect_http(rpc_url.parse().ok()?);
 
@@ -301,31 +309,45 @@ async fn fetch_live_telemetry(
     let treasury_addr = Address::from_str(&launch.treasury).ok()?;
     let boost_addr = Address::from_str(&launch.boost_vault).ok()?;
     let gov_addr = Address::from_str(&launch.governor).ok()?;
-    let registry_addr = Address::from_str(manifest.contract("siblingRegistry")?).ok()?;
-    let factory_addr = Address::from_str(manifest.contract("tokenFactory")?).ok()?;
+
+    // Registry/factory addresses for every manifest; a v1.1 launch must match
+    // its own registry, so all of them go into the same batch.
+    let mut reg_addrs: Vec<Address> = Vec::with_capacity(manifests.len());
+    let mut factory_addrs: Vec<Address> = Vec::with_capacity(manifests.len());
+    for manifest in &manifests {
+        let registry_addr = Address::from_str(manifest.contract("siblingRegistry")?).ok()?;
+        let factory_addr = Address::from_str(manifest.contract("tokenFactory")?).ok()?;
+        reg_addrs.push(registry_addr);
+        factory_addrs.push(factory_addr);
+    }
+    let manifest_count = manifests.len();
 
     let mc = Multicall3::new(MULTICALL3_ADDRESS, &provider);
     let is_v4 = launch.venue == 0;
 
     // Every live read is batched into a single Multicall3.aggregate3 request so one
     // page load costs one RPC round trip instead of ~31. Slot layout below:
-    //   0  registry.isCurveForToken      1  factory.hook
-    //   2  token.totalSupply             3  curve.graduated
-    //   4  curve.ethRaised               5  curve.graduationTarget
-    //   6  curve.virtualEthReserve       7  curve.virtualTokenReserve
-    //   8  adapter.isSealed              9  adapter.sealedPositionId (v4 venue only)
+    //   0..2n  per-manifest (isCurveForToken, factory.hook) pairs, newest first
+    //   then token.totalSupply, curve.graduated, curve.ethRaised,
+    //   curve.graduationTarget, curve.virtualEthReserve, curve.virtualTokenReserve,
+    //   adapter.isSealed, adapter.sealedPositionId (v4 venue only)
     // then five FeeDisbursement, four AutonomousTreasury, five BoostVault (the last
     // being quarterUpdateCount for quarter zero), six CTOGovernor reads, and the
     // Multicall3 chain block timestamp.
-    let mut calls = Vec::with_capacity(32);
-    calls.push(mc_call(
-        registry_addr,
-        SiblingRegistry::isCurveForTokenCall {
-            curve: curve_addr,
-            token: token_addr,
-        },
-    ));
-    calls.push(mc_call(factory_addr, TokenFactory::hookCall));
+    let mut calls = Vec::with_capacity(32 + manifest_count);
+    for &registry_addr in &reg_addrs {
+        calls.push(mc_call(
+            registry_addr,
+            SiblingRegistry::isCurveForTokenCall {
+                curve: curve_addr,
+                token: token_addr,
+            },
+        ));
+    }
+    for &factory_addr in &factory_addrs {
+        calls.push(mc_call(factory_addr, TokenFactory::hookCall));
+    }
+    let tok_base = calls.len();
     calls.push(mc_call(token_addr, SafeSuperToken::totalSupplyCall));
     calls.push(mc_call(curve_addr, BondingCurve::graduatedCall));
     calls.push(mc_call(curve_addr, BondingCurve::ethRaisedCall));
@@ -402,31 +424,47 @@ async fn fetch_live_telemetry(
         }
     };
 
-    let registered =
-        mc_decode::<SiblingRegistry::isCurveForTokenCall>(&results, 0).unwrap_or(false);
-    let bound_hook = mc_decode::<TokenFactory::hookCall>(&results, 1).unwrap_or(Address::ZERO);
+    // First manifest (newest first) whose registry confirms the curve-token pair
+    // is the official registration for this launch; its factory hook backs
+    // zero_admin. Fall back to the primary manifest's slots otherwise.
+    let mut matched_idx: Option<usize> = None;
+    for idx in 0..manifest_count {
+        let ok = mc_decode::<SiblingRegistry::isCurveForTokenCall>(&results, idx).unwrap_or(false);
+        if ok {
+            matched_idx = Some(idx);
+            break;
+        }
+    }
+    let registered = matched_idx.is_some();
+    let hook_slot = matched_idx.unwrap_or(0) + manifest_count;
+    let bound_hook =
+        mc_decode::<TokenFactory::hookCall>(&results, hook_slot).unwrap_or(Address::ZERO);
     let zero_admin = registered && !bound_hook.is_zero();
+    let matched_manifest = manifests.get(matched_idx.unwrap_or(0)).unwrap_or(primary);
     let total_supply =
-        mc_decode::<SafeSuperToken::totalSupplyCall>(&results, 2).unwrap_or_default();
+        mc_decode::<SafeSuperToken::totalSupplyCall>(&results, tok_base).unwrap_or_default();
     let graduated =
-        mc_decode::<BondingCurve::graduatedCall>(&results, 3).unwrap_or(launch.graduated);
+        mc_decode::<BondingCurve::graduatedCall>(&results, tok_base + 1).unwrap_or(launch.graduated);
     let eth_raised =
-        mc_decode::<BondingCurve::ethRaisedCall>(&results, 4).unwrap_or_default();
+        mc_decode::<BondingCurve::ethRaisedCall>(&results, tok_base + 2).unwrap_or_default();
     let graduation_target =
-        mc_decode::<BondingCurve::graduationTargetCall>(&results, 5).unwrap_or_default();
+        mc_decode::<BondingCurve::graduationTargetCall>(&results, tok_base + 3).unwrap_or_default();
     let virtual_eth =
-        mc_decode::<BondingCurve::virtualEthReserveCall>(&results, 6).unwrap_or_default();
+        mc_decode::<BondingCurve::virtualEthReserveCall>(&results, tok_base + 4)
+            .unwrap_or_default();
     let virtual_tok =
-        mc_decode::<BondingCurve::virtualTokenReserveCall>(&results, 7).unwrap_or_default();
+        mc_decode::<BondingCurve::virtualTokenReserveCall>(&results, tok_base + 5)
+            .unwrap_or_default();
 
     let (lp_sealed, sealed_position_id) = if is_v4 {
-        let sealed = mc_decode::<UniswapV4Adapter::isSealedCall>(&results, 8).unwrap_or(false);
-        let pos_id =
-            mc_decode::<UniswapV4Adapter::sealedPositionIdCall>(&results, 9).map(|v| v.to_string());
+        let sealed =
+            mc_decode::<UniswapV4Adapter::isSealedCall>(&results, tok_base + 6).unwrap_or(false);
+        let pos_id = mc_decode::<UniswapV4Adapter::sealedPositionIdCall>(&results, tok_base + 7)
+            .map(|v| v.to_string());
         (sealed, pos_id)
     } else {
         (
-            mc_decode::<UniswapV2Adapter::isSealedCall>(&results, 8).unwrap_or(false),
+            mc_decode::<UniswapV2Adapter::isSealedCall>(&results, tok_base + 6).unwrap_or(false),
             None,
         )
     };
@@ -569,6 +607,12 @@ async fn fetch_live_telemetry(
         t2_circuit_breaker_active: t2_active,
         t2_paused_until: t2_until.to_string(),
         trading_never_paused: true,
+        sibling_registry: matched_manifest
+            .contract("siblingRegistry")
+            .map(str::to_string),
+        token_factory: matched_manifest
+            .contract("tokenFactory")
+            .map(str::to_string),
     };
 
     let telemetry = LiveSuiteTelemetry {

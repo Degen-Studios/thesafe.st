@@ -111,16 +111,12 @@ pub async fn get_wallet_position(
         boost_addr = Address::from_str(&launch.boost_vault).unwrap_or(Address::ZERO);
         curve_addr = Address::from_str(&launch.curve).unwrap_or(Address::ZERO);
         is_v4_dex = launch.venue == 0;
-        dex_payout_addr = if is_v4_dex {
-            state
-                .manifests
-                .get(&path.chain_id)
-                .and_then(|m| m.contract("safeSuperHook"))
-                .and_then(|addr| Address::from_str(addr).ok())
-                .unwrap_or(Address::ZERO)
-        } else {
-            Address::from_str(&launch.lp_adapter).unwrap_or(Address::ZERO)
-        };
+        if !is_v4_dex {
+            dex_payout_addr = Address::from_str(&launch.lp_adapter).unwrap_or(Address::ZERO);
+        }
+        // For v4 venues the hook address is resolved from the token itself in
+        // batch 1 (SafeSuperToken.hook), never from a manifest guess: v1 and v1.1
+        // tokens on the same chain each bind their own immutable SafeSuperHook.
         if !boost_addr.is_zero() && !curve_addr.is_zero() {
             resolve_suite_onchain = false;
         }
@@ -130,7 +126,10 @@ pub async fn get_wallet_position(
     // chain clock, and (when needed) suite addresses. Slot layout:
     //   0 balanceOf  1 freeBalanceOf  2 sellableBalanceOf  3 bucketCountOf
     //   4 lockupPeriod  5 tenureOf  6 launchTimestamp  7 getCurrentBlockTimestamp
-    //   8..11 boostVault, curve, hook, lpAdapter (only when resolve_suite_onchain)
+    //   8..11 boostVault, curve, hook, lpAdapter (suite reads); the hook slot is
+    //   included whenever resolve_suite_onchain or the launch is a v4 venue so
+    //   v1 and v1.1 tokens each resolve their own immutable SafeSuperHook.
+    let mut hook_slot: Option<usize> = None;
     let mut calls = Vec::with_capacity(12);
     calls.push(mc_call(
         token_addr,
@@ -171,7 +170,12 @@ pub async fn get_wallet_position(
     if resolve_suite_onchain {
         calls.push(mc_call(token_addr, SafeSuperToken::boostVaultCall));
         calls.push(mc_call(token_addr, SafeSuperToken::curveCall));
+    }
+    if resolve_suite_onchain || is_v4_dex {
+        hook_slot = Some(calls.len());
         calls.push(mc_call(token_addr, SafeSuperToken::hookCall));
+    }
+    if resolve_suite_onchain {
         calls.push(mc_call(token_addr, SafeSuperToken::lpAdapterCall));
     }
 
@@ -216,19 +220,24 @@ pub async fn get_wallet_position(
             curve_addr =
                 mc_decode::<SafeSuperToken::curveCall>(&batch1, 9).unwrap_or(Address::ZERO);
         }
-        if dex_payout_addr.is_zero() {
-            let hook_addr =
-                mc_decode::<SafeSuperToken::hookCall>(&batch1, 10).unwrap_or(Address::ZERO);
-            let adapter_addr =
-                mc_decode::<SafeSuperToken::lpAdapterCall>(&batch1, 11).unwrap_or(Address::ZERO);
-            if !hook_addr.is_zero() {
-                dex_payout_addr = hook_addr;
-                is_v4_dex = true;
-            } else if !adapter_addr.is_zero() {
-                dex_payout_addr = adapter_addr;
-                is_v4_dex = false;
-            }
-        }
+    }
+    // Resolve the payout target from the token's own immutable hook first; this
+    // picks the exact SafeSuperHook bound by the token's protocol version
+    // (v1 or v1.1) instead of trusting a manifest default.
+    if dex_payout_addr.is_zero()
+        && let Some(slot) = hook_slot
+        && let Some(hook_addr) = mc_decode::<SafeSuperToken::hookCall>(&batch1, slot)
+        && !hook_addr.is_zero()
+    {
+        dex_payout_addr = hook_addr;
+        is_v4_dex = true;
+    } else if resolve_suite_onchain
+        && dex_payout_addr.is_zero()
+        && let Some(adapter_addr) = mc_decode::<SafeSuperToken::lpAdapterCall>(&batch1, 11)
+        && !adapter_addr.is_zero()
+    {
+        dex_payout_addr = adapter_addr;
+        is_v4_dex = false;
     }
 
     // Batch 2: CTO minimum-age check, 14-day TWAB, optional pull-fallback ETH
