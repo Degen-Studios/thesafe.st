@@ -94,10 +94,10 @@
 				class="btn btn-ghost btn-xs min-h-0 border border-base-300 px-2 text-xs"
 				data-testid="listing-kit-link"
 			>
-				Listing Kit
+				Logo &amp; Listing Kit
 			</a>
 			<span class="text-base-content/60">
-				Deployer: {shortenAddress(launch.deployer)}
+				Creator: {shortenAddress(launch.deployer)}
 			</span>
 			<span class="text-base-content/60">
 				Volume: {formatEth(launch.volume_eth, 4)} ETH ({launch.trade_count} trades)

@@ -695,7 +695,7 @@ test('explorer renders launches, dynamic chain footer, verifier validation, and 
 	// Direct on-chain verifier validation
 	await page.locator('#token-verify-input').fill('not-an-address');
 	await page.getByRole('button', { name: 'Verify' }).click();
-	await expect(page.getByText(/valid 0x EVM SafeSuperToken address/i)).toBeVisible();
+	await expect(page.getByText(/valid 0x token address/i)).toBeVisible();
 
 	expect(pageErrors).toEqual([]);
 });
@@ -706,7 +706,8 @@ test('launch wizard validates inputs, switches presets, enables V2 on Base, and 
 	await installMockApiAndWallet(page);
 	await page.goto('/launch');
 
-	await expect(page.getByRole('heading', { name: /Launch a SafeSuperToken Suite/i })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /Launch a token in one screen/i })).toBeVisible();
+	await page.getByRole('button', { name: /Customize settings \(optional\)/i }).click();
 	await page.getByRole('button', { name: /Micro/i }).click();
 	await page.getByRole('button', { name: /Deep/i }).click();
 
@@ -716,7 +717,7 @@ test('launch wizard validates inputs, switches presets, enables V2 on Base, and 
 	const chainSelect = page.getByLabel('Select EVM network');
 	await chainSelect.selectOption('4663');
 	await expect(v2Button).toBeDisabled();
-	await expect(v2Button).toContainText('DISABLED ON CHAIN');
+	await expect(v2Button).toContainText('NOT ON THIS CHAIN');
 
 	// Lockup slider updates displayed days
 	const lockupSlider = page.locator('input[type="range"]').first();
@@ -749,14 +750,14 @@ test('pre-grad token dashboard renders SVG chart, impact cap, decoded revert err
 	const spendInput = page.locator('input[inputmode="decimal"]').first();
 	await spendInput.fill('2');
 	await expect(page.getByText(/\/ 3\.00% max/i)).toHaveClass(/text-error/);
-	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeDisabled();
+	await expect(page.getByRole('button', { name: /Buy VGRD Now/i })).toBeDisabled();
 
 	// First buy of a token requires the one-time lockup acknowledgment.
 	await page.getByTestId('first-buy-ack').locator('input[type=checkbox]').check({ force: true });
 	// Normal buy simulates an OpeningTxCapExceeded revert -> decoded into human-readable message
 	await spendInput.fill('0.002');
-	await expect(page.getByRole('button', { name: /Buy VGRD on Curve/i })).toBeEnabled();
-	await page.getByRole('button', { name: /Buy VGRD on Curve/i }).click();
+	await expect(page.getByRole('button', { name: /Buy VGRD Now/i })).toBeEnabled();
+	await page.getByRole('button', { name: /Buy VGRD Now/i }).click();
 	await expect(page.getByText(/Opening phase tx cap: single buys are limited to 0\.25%/i)).toBeVisible();
 });
 

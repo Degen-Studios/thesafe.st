@@ -198,12 +198,12 @@ test('home shows the pinned $SAFEST hero above the verifier, the ticker below it
 
 	const heroBox = await hero.boundingBox();
 	const tickerBox = await ticker.boundingBox();
-	const verifierBox = await page.getByText('Direct On-Chain Token Verifier').boundingBox();
+	const verifierBox = await page.getByText('Check a Token Address').boundingBox();
 	expect(heroBox && tickerBox && heroBox.y < tickerBox.y).toBeTruthy();
 	expect(tickerBox && verifierBox && tickerBox.y < verifierBox.y).toBeTruthy();
 
-	const suites = await page.getByRole('heading', { name: 'Launched Token Suites' }).boundingBox();
-	const status = await page.getByText('Indexer & API Status').boundingBox();
+	const suites = await page.getByRole('heading', { name: 'Launched Tokens' }).boundingBox();
+	const status = await page.getByText('Live Sync Status').boundingBox();
 	expect(suites && status && suites.y < status.y).toBeTruthy();
 });
 

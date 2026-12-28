@@ -225,21 +225,21 @@
 			return { label: 'Claimed', canCommit: false, canReveal: false, badgeClass: 'badge-primary' };
 		}
 		if (cohort.forfeited) {
-			return { label: 'Forfeited to T1', canCommit: false, canReveal: false, badgeClass: 'badge-error' };
+			return { label: 'Expired (Sent to Treasury)', canCommit: false, canReveal: false, badgeClass: 'badge-error' };
 		}
 		if (now < start) {
-			return { label: 'Vesting (365d)', canCommit: false, canReveal: false, badgeClass: 'badge-ghost' };
+			return { label: 'Waiting (365d)', canCommit: false, canReveal: false, badgeClass: 'badge-ghost' };
 		}
 		if (now >= end) {
 			return { label: 'Window Expired', canCommit: false, canReveal: false, badgeClass: 'badge-neutral' };
 		}
 		if (cohort.committed) {
-			return { label: 'Ready to Reveal', canCommit: false, canReveal: true, badgeClass: 'badge-primary' };
+			return { label: 'Ready to Claim', canCommit: false, canReveal: true, badgeClass: 'badge-primary' };
 		}
 		if (now < commitCutoff) {
 			return { label: 'Commit Open (0-42h)', canCommit: true, canReveal: false, badgeClass: 'badge-accent' };
 		}
-		return { label: 'Commit Closed (42-48h)', canCommit: false, canReveal: false, badgeClass: 'badge-warning' };
+		return { label: 'Step 1 Closed (42-48h)', canCommit: false, canReveal: false, badgeClass: 'badge-warning' };
 	}
 
 	function formatEpochDate(unixSecStr: string): string {
@@ -256,11 +256,11 @@
 		errorMsg = null;
 		txHash = null;
 		if (!wallet.isConnected || !wallet.address) {
-			errorMsg = 'Connect a browser wallet to commit a Birthday Boost epoch.';
+			errorMsg = 'Connect a browser wallet to lock in your 1-year holder bonus.';
 			return;
 		}
 		if (!commitHashPreview) {
-			errorMsg = 'Unable to derive commit hash from connected wallet and salt.';
+			errorMsg = 'Could not generate a claim proof from your connected wallet.';
 			return;
 		}
 		if (wallet.chainId !== chainId) {
@@ -308,12 +308,12 @@
 		errorMsg = null;
 		txHash = null;
 		if (!wallet.isConnected || !wallet.address) {
-			errorMsg = 'Connect a browser wallet to reveal your Birthday Boost.';
+			errorMsg = 'Connect a browser wallet to claim your 1-year holder bonus.';
 			return;
 		}
 		const revealSalt = (savedCommit?.salt ?? manualSaltInput.trim()) as Hex;
 		if (!revealSalt || !revealSalt.startsWith('0x') || revealSalt.length !== 66) {
-			errorMsg = 'Provide the exact 32-byte hex salt (0x + 64 hex chars) used during commit.';
+			errorMsg = 'Enter the exact secret code (0x followed by 64 hex characters) saved during Step 1.';
 			return;
 		}
 		if (wallet.chainId !== chainId) {
@@ -349,12 +349,15 @@
 	}
 </script>
 
-<section class="rounded-xl border border-base-300 bg-base-200 p-5 sm:p-6">
+<section
+	class="rounded-xl border border-base-300 bg-base-200 p-5 sm:p-6"
+	data-testid="holder-vault-panel"
+>
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
-			<h2 class="text-base font-semibold text-base-content">Holder Vault & Birthday Boost</h2>
+			<h2 class="text-base font-semibold text-base-content">Your Holdings & 1-Year Holder Bonus</h2>
 			<p class="text-xs text-base-content/65">
-				Bounded daily lot buckets, linear unlock ramp, TWAB tenure discount, and 48h commit-reveal.
+				See how much you can sell now, how long you have held, and your 1-year ETH rewards.
 			</p>
 		</div>
 		{#if wallet.isConnected}
@@ -367,8 +370,8 @@
 	{#if !wallet.isConnected}
 		<div class="mt-4 rounded-lg border border-base-300 bg-base-100 p-4 text-center">
 			<p class="text-xs text-base-content/75">
-				Connect your wallet to inspect live free vs. sellable balances, unlock ramp progress, TWAB
-				tenure, and Birthday Boost cohort eligibility.
+				Connect your wallet to see your unlocked balance, unlock progress, holding streak, and
+				1-year ETH rewards.
 			</p>
 			<button class="btn btn-primary btn-sm mt-3" onclick={() => wallet.connect()}>
 				Connect Wallet
@@ -377,34 +380,34 @@
 	{:else if loading && !position}
 		<div class="mt-4 flex items-center gap-2 rounded-lg border border-base-300 bg-base-100 p-4 text-xs text-base-content/70">
 			<span class="loading loading-spinner loading-xs text-primary"></span>
-			<span>Reading live lot buckets and BoostVault state from chain...</span>
+			<span>Reading your live balance and reward status from the blockchain...</span>
 		</div>
 	{:else}
 		<!-- Balances -->
 		<div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
 			<div class="rounded-lg border border-base-300 bg-base-100 p-3">
-				<div class="text-[11px] uppercase tracking-wider text-base-content/60">Free Balance</div>
+				<div class="text-[11px] uppercase tracking-wider text-base-content/60">Fully Unlocked</div>
 				<div class="mt-1 font-mono text-base font-bold text-base-content">
 					{formatToken(position?.freeBalance ?? '0')}
 				</div>
-				<div class="text-[11px] text-base-content/55">Fully unlocked lots</div>
+				<div class="text-[11px] text-base-content/55">No lockup left</div>
 			</div>
 
 			<div class="rounded-lg border border-primary/35 bg-base-100 p-3">
-				<div class="text-[11px] uppercase tracking-wider text-base-content/60">Sellable Balance</div>
+				<div class="text-[11px] uppercase tracking-wider text-base-content/60">Ready to Sell Now</div>
 				<div class="mt-1 font-mono text-base font-bold text-primary">
 					{formatToken(position?.sellableBalance ?? '0')}
 				</div>
-				<div class="text-[11px] text-base-content/55">Available for spot sells now</div>
+				<div class="text-[11px] text-base-content/55">Available to sell right now</div>
 			</div>
 
 			<div class="rounded-lg border border-base-300 bg-base-100 p-3">
-				<div class="text-[11px] uppercase tracking-wider text-base-content/60">Locked Balance</div>
+				<div class="text-[11px] uppercase tracking-wider text-base-content/60">Still Locked</div>
 				<div class="mt-1 font-mono text-base font-bold text-warning">
 					{formatToken(position?.lockedBalance ?? '0')}
 				</div>
 				<div class="text-[11px] text-base-content/55">
-					{position?.activeBucketCount ?? '0'} / 32 daily buckets
+					{position?.activeBucketCount ?? '0'} / 32 daily lots
 				</div>
 			</div>
 		</div>
@@ -413,9 +416,9 @@
 		<div class="mt-5">
 			<div class="mb-1.5 flex items-center justify-between text-xs">
 				<span class="font-medium text-base-content/85">
-					Linear Unlock Ramp ({lockupDays}d Hard Lock)
+					Unlock Progress ({lockupDays}d Lockup)
 				</span>
-				<span class="font-mono text-primary">{unlockedPct.toFixed(1)}% sellable</span>
+				<span class="font-mono text-primary">{unlockedPct.toFixed(1)}% ready to sell</span>
 			</div>
 			<progress
 				class="progress h-2 w-full {unlockedPct >= 100 ? 'progress-primary' : 'progress-warning'}"
@@ -427,18 +430,18 @@
 		<!-- TWAB Tenure & CTO Age -->
 		<div class="mt-4">
 			<div class="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-				<span class="font-medium text-base-content/85">TWAB Tenure & CTO Standing</span>
+				<span class="font-medium text-base-content/85">Holding Streak & Takeover Voting</span>
 				<div class="flex items-center gap-2 font-mono">
-					<span class="text-primary">{rampDiscountPct.toFixed(2)}% ramp discount</span>
+					<span class="text-primary">{rampDiscountPct.toFixed(2)}% faster unlock</span>
 					<span class="badge badge-xs {position?.ctoMinAgeMet ? 'badge-primary' : 'badge-ghost'}">
-						{position?.ctoMinAgeMet ? 'CTO Eligible (14d+)' : `${tenureDays}d / 14d CTO min`}
+						{position?.ctoMinAgeMet ? 'Can Vote in Takeovers (14d+)' : `${tenureDays}d / 14d to vote`}
 					</span>
 				</div>
 			</div>
 			<progress class="progress progress-primary h-2 w-full" value={tenureProgressPct} max="100"></progress>
 			<div class="mt-1 flex justify-between font-mono text-[11px] text-base-content/60">
-				<span>Continuous hold: {tenureDays}d</span>
-				<span>14d TWAB: {formatToken(position?.twab14d ?? '0')} {launch.symbol}</span>
+				<span>Holding streak: {tenureDays}d</span>
+				<span>14-day average balance: {formatToken(position?.twab14d ?? '0')} {launch.symbol}</span>
 			</div>
 		</div>
 
@@ -448,7 +451,7 @@
 				<div class="flex items-center gap-2">
 					<span class="badge badge-accent badge-outline font-mono text-xs">BIRTHDAY BOOST</span>
 					<h3 class="text-xs font-semibold text-base-content">
-						48h Window (Commit 0-42h, Reveal after 2 Blocks)
+						1-Year Holder Bonus (2-Step Claim, 48h Window)
 					</h3>
 				</div>
 				<div class="flex items-center gap-1.5 text-xs">
@@ -492,8 +495,8 @@
 				</div>
 			{:else}
 				<p class="mt-3 text-xs text-base-content/65">
-					No active monthly boost cohorts detected for this wallet yet. Hold tokens through their
-					365-day cohort anniversary to unlock ETH rewards from the dedicated 0.10% Holder Boost pool.
+					No eligible 1-year reward periods for this wallet yet. Hold tokens for 365 days to claim a
+					share of the 0.10% Holder Bonus ETH pool.
 				</p>
 			{/if}
 
@@ -501,8 +504,8 @@
 				{#if activeCohort?.committed || savedCommit}
 					<div class="rounded-lg border border-primary/30 bg-primary/5 p-3 font-mono text-xs">
 						<div class="text-primary">
-							Commit recorded for Epoch #{selectedEpochId}. Wait 2 blocks after commit, then reveal
-							before the 48h window closes.
+							Step 1 locked in for Epoch #{selectedEpochId}. Wait 2 blocks (a few seconds), then
+							claim your bonus before the 48h window closes.
 						</div>
 						{#if savedCommit}
 							<div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-base-content/70">
@@ -578,7 +581,7 @@
 						disabled={busy}
 						onclick={handleReveal}
 					>
-						{busy ? 'Submitting Reveal...' : `Reveal Holder Boost (Epoch #${selectedEpochId})`}
+						{busy ? 'Claiming Bonus...' : `Step 2: Claim Holder Bonus (Epoch #${selectedEpochId})`}
 					</button>
 				{:else}
 					<div class="space-y-2 font-mono text-[11px] text-base-content/70">
@@ -664,7 +667,7 @@
 						disabled={busy || (activeCohort !== null && parseBigIntSafe(activeCohort.cohortBalance) <= 0n)}
 						onclick={handleCommit}
 					>
-						{busy ? 'Submitting Commit...' : `Commit Holder Boost (Epoch #${selectedEpochId})`}
+						{busy ? 'Locking In Claim...' : `Step 1: Lock In Holder Bonus (Epoch #${selectedEpochId})`}
 					</button>
 				{/if}
 

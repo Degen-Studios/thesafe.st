@@ -165,23 +165,23 @@ describe('Solidity revert decoder', () => {
 			args?: readonly unknown[];
 			expected: RegExp;
 		}> = [
-			{ abi: ABIS.bondingCurve, errorName: 'BelowDustFloor', expected: /0\.0001 ETH dust floor/i },
+			{ abi: ABIS.bondingCurve, errorName: 'BelowDustFloor', expected: /0\.0001 ETH/i },
 			{
 				abi: ABIS.bondingCurve,
 				errorName: 'PriceImpactTooHigh',
 				args: [420n, 300n],
-				expected: /3\.00% protocol cap/i
+				expected: /3\.00% cap/i
 			},
-			{ abi: ABIS.bondingCurve, errorName: 'SlippageExceeded', expected: /slippage guard/i },
+			{ abi: ABIS.bondingCurve, errorName: 'SlippageExceeded', expected: /max slippage setting/i },
 			{ abi: ABIS.safeSuperToken, errorName: 'OpeningTxCapExceeded', expected: /0\.25% of supply/i },
 			{ abi: ABIS.safeSuperToken, errorName: 'WalletCapExceeded', expected: /Whale Wall/i },
-			{ abi: ABIS.safeSuperToken, errorName: 'InsufficientSellable', expected: /unlocked sellable balance/i },
+			{ abi: ABIS.safeSuperToken, errorName: 'InsufficientSellable', expected: /currently unlocked balance/i },
 			{ abi: ABIS.ctoGovernor, errorName: 'ProposalExpired', expected: /within 7 days/i },
 			{ abi: ABIS.ctoGovernor, errorName: 'ProposalSuperseded', expected: /superseded/i },
 			{ abi: ABIS.ctoGovernor, errorName: 'MinHoldingAgeNotMet', expected: /14 days/i },
 			{ abi: ABIS.ctoGovernor, errorName: 'TimelockNotReady', expected: /48-hour payout/i },
-			{ abi: ABIS.autonomousTreasury, errorName: 'CircuitBreakerActive', expected: /T2 Circuit Breaker/i },
-			{ abi: ABIS.autonomousTreasury, errorName: 'TwapDeviationTooHigh', expected: /5% from the TWAP/i },
+			{ abi: ABIS.autonomousTreasury, errorName: 'CircuitBreakerActive', expected: /Treasury safety pause/i },
+			{ abi: ABIS.autonomousTreasury, errorName: 'TwapDeviationTooHigh', expected: /5% from its recent average/i },
 			{ abi: ABIS.boostVault, errorName: 'UpdateSpacingNotMet', expected: /7 days apart/i },
 			{ abi: ABIS.boostVault, errorName: 'CommitWindowClosed', expected: /hours 0 to 42/i }
 		];

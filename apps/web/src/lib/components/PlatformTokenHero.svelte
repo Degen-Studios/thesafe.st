@@ -129,7 +129,7 @@
 				class="btn btn-primary btn-sm shrink-0 font-semibold"
 				data-testid="hero-inspect"
 			>
-				Inspect &rarr;
+				Trade &amp; Verify &rarr;
 			</a>
 		</div>
 	</section>

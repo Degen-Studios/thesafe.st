@@ -24,21 +24,21 @@
 >
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<span class="font-semibold text-primary">
-			Graduated to Permanently Sealed {launch.venue === 0 ? 'Uniswap V4 Pool' : 'Uniswap V2 Pair'}
+			Graduated to Permanently Locked {launch.venue === 0 ? 'Uniswap V4 Pool' : 'Uniswap V2 Pair'}
 		</span>
 		<span class="badge badge-primary badge-xs font-mono">
-			{safety?.lpSealed ? 'LP SEALED' : 'MIGRATED'}
+			{safety?.lpSealed ? 'LP LOCKED' : 'MIGRATED'}
 		</span>
 	</div>
 
 	<div class="space-y-1 rounded-md border border-base-300 bg-base-100/80 p-2.5 font-mono text-[11px]">
 		<div class="flex justify-between gap-2">
-			<span class="text-base-content/60">Venue</span>
-			<span>{launch.venue === 0 ? 'Uniswap V4 (SafeSuperHook 0x30CC)' : 'Uniswap V2 (LP Burned)'}</span>
+			<span class="text-base-content/60">Exchange</span>
+			<span>{launch.venue === 0 ? 'Uniswap V4 (Protected Pool)' : 'Uniswap V2 (LP Burned)'}</span>
 		</div>
 		{#if launch.venue === 0 && safety?.sealedPositionId}
 			<div class="flex justify-between gap-2">
-				<span class="text-base-content/60">Sealed Position NFT</span>
+				<span class="text-base-content/60">Locked LP NFT</span>
 				<span class="text-primary">#{safety.sealedPositionId}</span>
 			</div>
 		{:else if launch.venue === 1 && launch.v2_pair}
@@ -48,7 +48,7 @@
 			</div>
 		{/if}
 		<div class="flex justify-between gap-2">
-			<span class="text-base-content/60">Spot Price Impact Cap</span>
+			<span class="text-base-content/60">Max price move per trade</span>
 			<span>3.00% max per swap</span>
 		</div>
 	</div>
@@ -73,7 +73,7 @@
 				class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
 				data-testid="sealed-pool-link"
 			>
-				View Sealed {launch.venue === 0 ? 'Position' : 'Pair'}
+				View Locked {launch.venue === 0 ? 'LP Position' : 'Pair'}
 			</a>
 		{/if}
 	</div>

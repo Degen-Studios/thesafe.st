@@ -21,93 +21,93 @@ const ALL_PROTOCOL_ERROR_ABIS: Abi = (() => {
 const ERROR_EXPLANATIONS: Record<string, string> = {
 	// Opening phase, whale wall, and lockup guards
 	OneBuyPerBlockInOpeningPhase:
-		'Opening phase guard: only one buy per wallet per block is allowed during the first 15 minutes after launch.',
+		'Launch protection: only one buy per wallet per block is allowed during the opening phase.',
 	OpeningTxCapExceeded:
-		'Opening phase tx cap: single buys are limited to 0.25% of supply during the first 15 minutes after launch. Try a smaller ETH amount.',
+		'Opening phase tx cap: single buys are limited to 0.25% of supply during the opening phase. Try a smaller ETH amount.',
 	OpeningBlockCapExceeded:
-		'Opening phase block cap reached for this block. Wait for the next block and try again.',
+		'Too many buys happened in this block during the opening phase. Wait a few seconds and try again.',
 	WalletCapExceeded:
-		'Wallet holding cap exceeded: wallets are capped at 0.50% during the 15-minute opening phase and 1.00% permanently (W1 Whale Wall).',
+		'Wallet cap reached: one wallet can hold at most 0.50% during the opening phase and 1.00% permanently (Whale Wall).',
 	InsufficientSellable:
-		'Amount exceeds your currently unlocked sellable balance. Tokens unlock linearly after the hard lockup period.',
+		'Amount is more than your currently unlocked balance. Your tokens unlock steadily after the lockup period.',
 	DirectTransferToProtocolAddress:
-		'Direct transfers to protocol contract addresses are blocked by token safety rules.',
+		'You cannot send tokens directly to protocol contract addresses.',
 
 	// Bonding curve, DEX swap, and price impact guards
 	PriceImpactTooHigh:
-		'Single-trade spot price impact exceeds the permanent 3.00% protocol cap. Split your order into smaller trades.',
+		'This trade would move the price more than the permanent 3.00% cap. Split it into smaller trades.',
 	BelowDustFloor:
-		'Order size is below the permanent 0.0001 ETH dust floor enforced on-chain.',
+		'Minimum trade size is 0.0001 ETH. Enter a slightly larger amount.',
 	SlippageExceeded:
-		'Output fell below your minimum slippage guard due to concurrent price movement. Refresh quote or widen slippage.',
+		'Price moved past your max slippage setting while the trade was sent. Refresh the quote or raise slippage.',
 	AlreadyGraduated:
-		'This token has already graduated from the bonding curve to its sealed DEX pool.',
+		'This token has already graduated from the launch curve to its permanently locked Uniswap pool.',
 	CurveGraduated:
-		'Bonding curve trading is complete; trade this token on its graduated DEX venue instead.',
+		'Launch curve trading is finished. Trade this token on Uniswap instead.',
 	NotGraduated:
-		'This action is only available after the token graduates from the bonding curve.',
-	NotSealed: 'Liquidity position has not been sealed yet.',
-	AlreadySealed: 'Liquidity position is already permanently sealed.',
-	InsufficientCurveEth: 'Bonding curve reserve has insufficient ETH for this sell size.',
-	InvalidCurveInput: 'Enter a valid non-zero trade amount and slippage guard.',
+		'This action unlocks after the token graduates from the launch curve.',
+	NotSealed: 'Liquidity has not been locked yet.',
+	AlreadySealed: 'Liquidity is already permanently locked.',
+	InsufficientCurveEth: 'The launch curve does not hold enough ETH for a sell this large. Try a smaller amount.',
+	InvalidCurveInput: 'Enter a valid trade amount above zero.',
 
 	// FDC, T1 Treasury, and T2 Circuit Breaker
 	CooldownActive:
-		'Treasury cooldown active: autonomous T3 actions require at least 1 hour between executions.',
+		'Treasury actions wait at least 1 hour between runs. Try again later.',
 	CircuitBreakerActive:
-		'T2 Circuit Breaker is currently active (1h outflow pause due to anomalous sell volume). Spot trading remains open.',
+		'Treasury safety pause is active for 1 hour after heavy selling. Buying and selling still work normally.',
 	BelowActionFloor:
-		'Contract ETH balance is below the 0.05 ETH minimum action floor required to trigger this crank.',
+		'At least 0.05 ETH needs to build up before this maintenance action can run.',
 	TwapDeviationTooHigh:
-		'Spot price deviates more than 5% from the TWAP reference band; T3 treasury actions pause until price stabilizes.',
-	NoObservations: 'TWAP oracle needs additional swap observations before this treasury action can run.',
-	NothingToClaim: 'There is currently no claimable balance available for your wallet.',
+		'Price moved more than 5% from its recent average. Treasury actions wait until price settles.',
+	NoObservations: 'A few more trades are needed to establish an average price before this treasury action can run.',
+	NothingToClaim: 'You have nothing ready to claim right now.',
 
 	// Birthday Boost & Creator quarterly updates
 	CommitWindowClosed:
-		'Birthday Boost commit window closed (commits are accepted during hours 0 to 42 of the 48h window).',
+		'Birthday Boost Step 1 closed (open during hours 0 to 42 of the 48h window).',
 	OutsideClaimWindow:
-		'Birthday Boost claim window is not currently open for this epoch (opens 365 days after cohort close for 48 hours).',
+		'Birthday Boost claim window is not open yet for this period (opens 365 days after the period ends, for 48 hours).',
 	RevealDelayNotMet:
-		'Wait at least 2 blocks after your commit transaction before submitting the reveal.',
-	NoEligibleCohort: 'Your wallet holds no eligible token balance in this Birthday Boost epoch.',
-	NoValidCommit: 'No active commit hash was found for your wallet in this epoch.',
-	InvalidReveal: 'Reveal salt does not match the committed hash. Check the exact 32-byte hex salt.',
-	AlreadyCommittedOrForfeited: 'This cohort has already been committed, claimed, or forfeited.',
-	EpochNotSweepable: 'This epoch has not expired yet and cannot be swept to T1 treasury.',
-	OneClaimPerBlock: 'Only one Birthday Boost claim per block is allowed. Try again in the next block.',
+		'Wait at least 2 blocks (a few seconds) after Step 1 before claiming your bonus.',
+	NoEligibleCohort: 'Your wallet has no eligible tokens in this 1-year bonus period.',
+	NoValidCommit: 'No Step 1 claim lock-in was found for your wallet in this period.',
+	InvalidReveal: 'That secret code does not match what you locked in during Step 1. Check the exact 0x code.',
+	AlreadyCommittedOrForfeited: 'This bonus period has already been locked in, claimed, or expired.',
+	EpochNotSweepable: 'This bonus period has not expired yet.',
+	OneClaimPerBlock: 'Only one holder bonus claim per block is allowed. Try again in a few seconds.',
 	UpdateSpacingNotMet:
 		'Creator updates must be spaced at least 7 days apart (3 updates per 91-day quarter).',
 	QuarterNotForfeitable: 'Current creator quarter has not ended yet.',
 
 	// CTO Governance & Payout Timelock
-	OnlyOwner: 'Only the current CTO owner address can perform this action.',
-	InvalidAddress: 'Provided EVM address is invalid, zero, or unchanged.',
-	TimelockNotReady: '48-hour payout address timelock has not elapsed yet.',
+	OnlyOwner: 'Only the current takeover owner address can run this action.',
+	InvalidAddress: 'Enter a valid 0x wallet address that is different from the current one.',
+	TimelockNotReady: '48-hour payout address wait period has not finished yet.',
 	MinHoldingAgeNotMet:
-		'CTO governance requires at least 14 days of continuous token holding age prior to snapshot.',
+		'Community takeover voting requires holding this token for at least 14 days straight.',
 	BelowProposalThreshold:
-		'Proposing a CTO successor requires at least 0.50% of circulating supply in 14-day TWAB.',
-	ProposalNotFound: 'No CTO proposal exists with that proposal ID.',
-	VotingClosed: 'Voting for this CTO proposal has closed (7-day vote window ended).',
-	VotingStillActive: 'Cannot execute yet: the 7-day CTO voting period is still active.',
-	AlreadyVoted: 'This wallet has already voted on this CTO proposal.',
-	ZeroVotingWeight: 'Your wallet has zero 14-day TWAB voting weight at this proposal snapshot.',
-	AlreadyExecuted: 'This CTO proposal has already been executed.',
-	QuorumNotMet: 'Proposal failed to reach the 10% circulating-supply quorum.',
-	ProposalDefeated: 'Proposal did not achieve >50% approval (For votes must exceed Against votes).',
+		'Starting a community takeover vote requires at least 0.50% of supply (14-day average balance).',
+	ProposalNotFound: 'No community takeover vote exists with that ID.',
+	VotingClosed: 'Voting for this takeover proposal has ended (7-day window closed).',
+	VotingStillActive: 'Cannot run yet: the 7-day voting period is still open.',
+	AlreadyVoted: 'This wallet has already voted on this takeover proposal.',
+	ZeroVotingWeight: 'Your wallet had no 14-day average balance when this takeover vote started.',
+	AlreadyExecuted: 'This takeover proposal has already been executed.',
+	QuorumNotMet: 'Proposal did not reach the 10% supply turnout needed to pass.',
+	ProposalDefeated: 'Proposal did not pass (For votes must beat Against votes).',
 	ProposalExpired: 'Execution window expired (proposals must be executed within 7 days after voting ends).',
-	ProposalSuperseded: 'This proposal was superseded by a more recent executed CTO takeover.',
+	ProposalSuperseded: 'This proposal was superseded by a newer completed takeover.',
 
 	// Factory launch validation & ERC20 standard errors
-	InvalidLockupPeriod: 'Hard lockup period must be between 3 days and 14 days.',
-	InvalidCreatorFee: 'Creator buy and sell fees must each be between 0.00% and 2.00% (0 to 200 bps).',
-	InvalidMetadata: 'Token name (1 to 64 chars) and symbol (1 to 32 chars) must be non-empty.',
-	VenueNotSupportedOnChain: 'Selected DEX venue is not enabled on this network. Switch to Uniswap V4.',
-	ChainNotAdmitted: 'This network is not admitted in the protocol configuration.',
-	ERC20InsufficientAllowance: 'Token allowance is too low. Approve the contract before selling.',
-	ERC20InsufficientBalance: 'Token balance is insufficient for this amount.',
-	EthTransferFailed: 'ETH transfer failed. Smart wallets can claim queued ETH via pending payouts.',
+	InvalidLockupPeriod: 'Lockup period must be between 3 days and 14 days.',
+	InvalidCreatorFee: 'Creator buy and sell fees must each be between 0.00% and 2.00%.',
+	InvalidMetadata: 'Token name (1 to 64 chars) and symbol (1 to 32 chars) cannot be empty.',
+	VenueNotSupportedOnChain: 'That exchange is not available on this network. Switch to Uniswap V4.',
+	ChainNotAdmitted: 'This network is not enabled yet.',
+	ERC20InsufficientAllowance: 'Approve token spending in your wallet before selling.',
+	ERC20InsufficientBalance: 'You do not have enough tokens in your wallet for that amount.',
+	EthTransferFailed: 'ETH transfer failed. Smart wallets can withdraw queued ETH from the pending payout banner.',
 	ZeroAmount: 'Amount must be greater than zero.',
 
 	// v1 to v1.1 burn-to-claim migration guards

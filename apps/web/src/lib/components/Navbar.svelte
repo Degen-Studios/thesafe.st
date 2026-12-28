@@ -74,17 +74,17 @@
 </script>
 
 <header class="sticky top-0 z-40 border-b border-base-300/80 bg-base-100/90 backdrop-blur-md">
-	<div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-		<div class="flex flex-wrap items-center gap-4 sm:gap-6">
-			<a href="/" class="flex items-center gap-2.5 text-lg font-bold tracking-tight">
+	<div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+		<div class="flex flex-wrap items-center gap-3 sm:gap-4">
+			<a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight">
 				<img src="/logo.svg" alt="TheSafe.st" width="32" height="32" class="h-8 w-8 rounded-lg" />
 				<span>TheSafe<span class="text-primary">.st</span></span>
 			</a>
 
-			<nav class="flex flex-wrap items-center gap-1 text-sm font-medium">
+			<nav class="flex flex-wrap items-center gap-0.5 text-sm font-medium">
 				<a
 					href="/"
-					class="rounded-lg px-3 py-1.5 transition {currentPath === '/'
+					class="rounded-lg px-2.5 py-1.5 transition {currentPath === '/'
 						? 'bg-base-300 text-primary'
 						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 				>
@@ -94,26 +94,26 @@
 					<!-- Launch entry disabled while new launches are paused. Trading is unaffected. -->
 					<button
 						type="button"
-						class="cursor-not-allowed rounded-lg px-3 py-1.5 text-base-content/40"
+						class="cursor-not-allowed rounded-lg px-2.5 py-1.5 text-base-content/40"
 						disabled
 						title={LAUNCH_PAUSE_BUTTON_TITLE}
 						data-testid="nav-launch-btn"
 					>
-						Launch Token
+						Launch
 					</button>
 				{:else}
 					<a
 						href="/launch"
-						class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/launch')
+						class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/launch')
 							? 'bg-base-300 text-primary'
 							: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 					>
-						Launch Token
+						Launch
 					</a>
 				{/if}
 				<a
 					href="/verify"
-					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/verify')
+					class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/verify')
 						? 'bg-base-300 text-primary'
 						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 				>
@@ -121,7 +121,7 @@
 				</a>
 				<a
 					href="/audit"
-					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/audit')
+					class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/audit')
 						? 'bg-base-300 text-primary'
 						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 				>
@@ -129,7 +129,7 @@
 				</a>
 				<a
 					href="/migrate"
-					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/migrate')
+					class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/migrate')
 						? 'bg-base-300 text-primary'
 						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 				>
@@ -137,7 +137,7 @@
 				</a>
 				<a
 					href="/whitepaper"
-					class="rounded-lg px-3 py-1.5 transition {currentPath.startsWith('/whitepaper')
+					class="rounded-lg px-2.5 py-1.5 transition {currentPath.startsWith('/whitepaper')
 						? 'bg-base-300 text-primary'
 						: 'text-base-content/75 hover:bg-base-200 hover:text-base-content'}"
 				>
@@ -172,7 +172,7 @@
 						Wallet: {chainName(wallet.chainId)}
 					</span>
 					<button
-						class="btn btn-warning btn-sm w-36 font-mono text-xs"
+						class="btn btn-warning btn-sm w-32 font-mono text-xs"
 						onclick={() => wallet.switchChain(viewedChainId)}
 						title={walletSwitchHint}
 						aria-label="Switch wallet to {chainName(viewedChainId)}. {walletSwitchHint}"
@@ -181,7 +181,7 @@
 						Switch wallet
 					</button>
 				{/if}
-				<div class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-3 py-1.5">
+				<div class="flex items-center gap-2 rounded-lg border border-primary/30 bg-base-200 px-2.5 py-1.5">
 					<span
 						class="h-2 w-2 rounded-full bg-primary"
 						title={wallet.activeWalletName ?? 'Connected wallet'}

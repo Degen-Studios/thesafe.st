@@ -87,23 +87,23 @@
 		const exp = res.explorerUrl;
 		const link = (addr: string) => (exp ? `${exp}/address/${addr}#code` : null);
 		const rows = [
-			{ label: 'SafeSuperToken', address: l.token, url: link(l.token) },
-			{ label: 'BondingCurve', address: l.curve, url: link(l.curve) },
-			{ label: 'LP Adapter', address: l.lpAdapter, url: link(l.lpAdapter) },
-			{ label: 'FeeDisbursement (FDC)', address: l.feeDisbursement, url: link(l.feeDisbursement) },
-			{ label: 'AutonomousTreasury (T1)', address: l.treasury, url: link(l.treasury) },
-			{ label: 'BoostVault', address: l.boostVault, url: link(l.boostVault) },
-			{ label: 'CTOGovernor', address: l.governor, url: link(l.governor) }
+			{ label: 'Token Contract (SafeSuperToken)', address: l.token, url: link(l.token) },
+			{ label: 'Launch Curve (BondingCurve)', address: l.curve, url: link(l.curve) },
+			{ label: 'Locked Liquidity Manager (LP Adapter)', address: l.lpAdapter, url: link(l.lpAdapter) },
+			{ label: 'Fee Splitter (FDC)', address: l.feeDisbursement, url: link(l.feeDisbursement) },
+			{ label: 'Token Treasury (AutonomousTreasury)', address: l.treasury, url: link(l.treasury) },
+			{ label: 'Holder Rewards Vault (BoostVault)', address: l.boostVault, url: link(l.boostVault) },
+			{ label: 'Community Takeover Voting (CTOGovernor)', address: l.governor, url: link(l.governor) }
 		];
 		if (res.registry) {
 			rows.push(
 				{
-					label: 'SiblingRegistry (Canonical)',
+					label: 'Official Token Registry (SiblingRegistry)',
 					address: res.registry.siblingRegistry,
 					url: link(res.registry.siblingRegistry)
 				},
 				{
-					label: 'TokenFactory (Zero-Admin)',
+					label: 'Token Factory (No Admin Keys)',
 					address: res.registry.tokenFactory,
 					url: link(res.registry.tokenFactory)
 				}
@@ -124,7 +124,7 @@
 		const trimmed = addrRaw.trim();
 		errorMsg = null;
 		if (!isAddress(trimmed)) {
-			errorMsg = 'Enter a valid 0x EVM token contract address (42 characters).';
+			errorMsg = 'Enter a valid 0x token address (42 characters).';
 			return;
 		}
 		if (updateUrl) {
@@ -242,12 +242,12 @@
 <!-- Hero & Search Form -->
 <section class="rounded-2xl border border-base-300 bg-gradient-to-br from-base-200 via-base-200 to-base-300/60 p-5 sm:p-8">
 	<div class="flex flex-wrap items-center gap-2">
-		<span class="badge badge-primary font-mono text-xs font-semibold">ON-CHAIN RPC ONLY</span>
+		<span class="badge badge-primary font-mono text-xs font-semibold">LIVE BLOCKCHAIN CHECK</span>
 		<span class="badge badge-outline border-primary/40 font-mono text-xs text-primary">
-			ZERO DB DEPENDENCY
+			NO DATABASE TRUST
 		</span>
 		<span class="badge badge-outline border-base-content/25 font-mono text-xs">
-			OPEN CORS (*)
+			OPEN PUBLIC API
 		</span>
 		<a
 			href="/whitepaper#8-7-sibling-registry-and-anti-impersonation-added-2026-12-03"
@@ -259,19 +259,17 @@
 			href="/audit"
 			class="badge badge-outline border-primary/40 font-mono text-xs text-primary hover:bg-primary/10"
 		>
-			OPEN AUDIT PACKAGE (v1.0.0-rc1)
+			SECURITY DETAILS (v1.0.0-rc1)
 		</a>
 	</div>
 
 	<h1 class="mt-3 text-2xl font-bold tracking-tight text-base-content sm:text-4xl">
-		Public On-Chain <span class="text-primary">Sibling &amp; Invariant</span> Verifier
+		Check If a Token Is <span class="text-primary">Official</span>
 	</h1>
 	<p class="mt-2 max-w-3xl text-sm leading-relaxed text-base-content/75">
-		Independently confirm whether a token address was deployed by the zero-admin
-		<span class="font-mono text-base-content">TokenFactory</span> and recorded in the immutable,
-		append-only <span class="font-mono text-base-content">SiblingRegistry</span>. Every result reads
-		directly from live EVM RPC state via <span class="font-mono text-base-content">Multicall3</span>
-		with zero off-chain database trust.
+		Paste any token address to confirm whether it was launched by the zero-admin TheSafe.st factory
+		and registered on-chain. Every check reads straight from the blockchain with zero database
+		trust.
 	</p>
 
 	<form
@@ -280,7 +278,7 @@
 	>
 		<div class="min-w-0 sm:col-span-6">
 			<label for="verifier-address-input" class="block text-xs font-semibold text-base-content">
-				Token Contract Address
+				Token Address
 			</label>
 			<input
 				id="verifier-address-input"
@@ -295,7 +293,7 @@
 
 		<div class="min-w-0 sm:col-span-4">
 			<label for="verifier-chain-select" class="block text-xs font-semibold text-base-content">
-				Network Scope
+				Network
 			</label>
 			<select
 				id="verifier-chain-select"
@@ -360,7 +358,7 @@
 {#if loading}
 	<div class="mt-6 flex items-center justify-center gap-3 rounded-xl border border-base-300 bg-base-200 p-12 text-sm text-base-content/75">
 		<span class="loading loading-spinner loading-sm text-primary"></span>
-		<span>Executing atomic Multicall3 proof check against live EVM RPC...</span>
+		<span>Checking token rules live on the blockchain...</span>
 	</div>
 {/if}
 
@@ -475,7 +473,7 @@
 						href={`/token/${activeResult.chainId}/${activeResult.address}`}
 						class="btn btn-primary btn-sm font-mono text-xs"
 					>
-						Open Token Dashboard &rarr;
+						Open Token Page &rarr;
 					</a>
 				{/if}
 				{#if activeResult.explorerUrl}
@@ -485,7 +483,7 @@
 						rel="noreferrer"
 						class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
 					>
-						Explorer Bytecode
+						View Verified Code
 					</a>
 				{/if}
 			</div>
@@ -499,7 +497,7 @@
 		<!-- On-Chain Safety Invariants Grid -->
 		<section class="mt-6 rounded-2xl border border-base-300 bg-base-200 p-5">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h3 class="text-base font-bold text-base-content">Verified On-Chain Safety Invariants</h3>
+				<h3 class="text-base font-bold text-base-content">Live On-Chain Safety Checks</h3>
 				<span class="font-mono text-xs text-primary">
 					{suite.venue} / {suite.preset} Curve
 				</span>
@@ -507,34 +505,34 @@
 
 			<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
-					<div class="text-[11px] text-base-content/60">Registry &amp; Zero-Admin Factory</div>
+					<div class="text-[11px] text-base-content/60">Official Launch &amp; No Admin Keys</div>
 					<div class="mt-1 font-mono text-sm font-bold text-primary">
 						{inv.registeredInSiblingRegistry && activeResult.registry?.zeroAdminFactory
-							? 'VERIFIED IMMUTABLE'
+							? 'VERIFIED PERMANENT'
 							: 'CHECK REQUIRED'}
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Append-only SiblingRegistry, hook bound
+						Registered on-chain; rules cannot be edited
 					</div>
 				</div>
 
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
-					<div class="text-[11px] text-base-content/60">Fixed 1B Supply (No Mint)</div>
+					<div class="text-[11px] text-base-content/60">Fixed 1B Supply (No Minting)</div>
 					<div class="mt-1 font-mono text-sm font-bold text-primary">
 						{inv.fixedSupplyVerified ? formatToken(inv.currentTotalSupply) : 'MISMATCH'}
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Current supply &le; 1B per chain, separate markets, no bridge in v1
+						1B per chain, separate markets, no bridge in v1.
 					</div>
 				</div>
 
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
-					<div class="text-[11px] text-base-content/60">Whale Wall &amp; Impact Cap</div>
+					<div class="text-[11px] text-base-content/60">Max Wallet &amp; Trade Size Caps</div>
 					<div class="mt-1 font-mono text-sm font-bold text-base-content">
-						{(inv.whaleWallBps / 100).toFixed(2)}% Wall / {(inv.maxPriceImpactBps / 100).toFixed(2)}% Impact
+						{(inv.whaleWallBps / 100).toFixed(2)}% Wallet / {(inv.maxPriceImpactBps / 100).toFixed(2)}% Move
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Opening cap {(inv.openingWalletCapBps / 100).toFixed(2)}% wallet, {(inv.openingPerBlockCapBps / 100).toFixed(2)}%/block
+						Opening cap {(inv.openingWalletCapBps / 100).toFixed(2)}% per wallet, {(inv.openingPerBlockCapBps / 100).toFixed(2)}%/block
 					</div>
 				</div>
 
@@ -544,24 +542,24 @@
 						{Math.round(inv.lockupPeriodSeconds / 86_400)}d Lock / {(inv.buyCreatorFeeBps / 100).toFixed(2)}% / {(inv.sellCreatorFeeBps / 100).toFixed(2)}%
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Buy/sell creator fee paid strictly in ETH
+						Creator fees paid in ETH only, never tokens
 					</div>
 				</div>
 
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
-					<div class="text-[11px] text-base-content/60">Spot Trading Invariant</div>
+					<div class="text-[11px] text-base-content/60">Trading Always Open</div>
 					<div class="mt-1 font-mono text-sm font-bold text-primary">
-						{inv.buysNeverClosed ? 'BUYS NEVER CLOSED' : 'UNEXPECTED'}
+						{inv.buysNeverClosed ? 'BUYS NEVER BLOCKED' : 'UNEXPECTED'}
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Zero admin pause or blacklist functions
+						No pause switch or wallet blacklist
 					</div>
 				</div>
 
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
 					<div class="text-[11px] text-base-content/60">Liquidity &amp; Graduation</div>
 					<div class="mt-1 font-mono text-sm font-bold text-base-content">
-						{inv.lpSealed ? 'SEALED LP' : inv.graduated ? 'GRADUATED' : 'BONDING CURVE'}
+						{inv.lpSealed ? 'LOCKED LP' : inv.graduated ? 'GRADUATED' : 'LAUNCH CURVE'}
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
 						{#if inv.sealedPositionId}
@@ -573,21 +571,21 @@
 				</div>
 
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
-					<div class="text-[11px] text-base-content/60">T2 Treasury Circuit Breaker</div>
+					<div class="text-[11px] text-base-content/60">Treasury Safety Pause</div>
 					<div
 						class="mt-1 font-mono text-sm font-bold {inv.t2CircuitBreakerActive
 							? 'text-warning'
 							: 'text-primary'}"
 					>
-						{inv.t2CircuitBreakerActive ? 'ACTIVE (1H T1 PAUSE)' : 'CLEAR (NORMAL)'}
+						{inv.t2CircuitBreakerActive ? 'ACTIVE (1H PAUSE)' : 'NORMAL'}
 					</div>
 					<div class="mt-1 text-[11px] text-base-content/65">
-						Pauses T1 outflows only; trading stays open
+						Pauses treasury spending only; trading stays open
 					</div>
 				</div>
 
 				<div class="min-w-0 rounded-xl border border-base-300 bg-base-100 p-3.5">
-					<div class="text-[11px] text-base-content/60">CTO Governor &amp; Payout</div>
+					<div class="text-[11px] text-base-content/60">Takeover Owner &amp; Fee Payout</div>
 					<div class="mt-1 font-mono text-xs font-semibold text-base-content">
 						Owner: {shortenAddress(inv.currentOwner)}
 					</div>
@@ -601,10 +599,10 @@
 		<!-- Verified Contract Suite Addresses -->
 		<section class="mt-6 rounded-2xl border border-base-300 bg-base-200 p-5">
 			<h3 class="text-base font-bold text-base-content">
-				Verified 7-Contract Suite &amp; Canonical Anchors
+				All 7 Token Contracts &amp; Official Anchors
 			</h3>
 			<p class="mt-1 text-xs text-base-content/65">
-				Deployer: <span class="font-mono text-base-content">{shortenAddress(suite.deployer, 10, 8)}</span>
+				Creator: <span class="font-mono text-base-content">{shortenAddress(suite.deployer, 10, 8)}</span>
 			</p>
 			<div class="mt-4 divide-y divide-base-300/70 font-mono text-xs">
 				{#each suiteContracts as row (row.label)}
@@ -667,12 +665,11 @@
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h3 class="text-base font-bold text-base-content">
-				Scanner, Wallet &amp; Aggregator API Integration
+				Developer &amp; Scanner API
 			</h3>
 			<p class="mt-1 text-xs text-base-content/70">
-				Public, unauthenticated, strictly on-chain JSON endpoints with
-				<span class="font-mono text-primary">Access-Control-Allow-Origin: *</span> and
-				<span class="font-mono text-base-content">Cache-Control: public, max-age=15</span>.
+				Free public JSON endpoints for wallets, bots, and token scanners. No API key required,
+				open CORS, read live from the blockchain.
 			</p>
 		</div>
 		<button
@@ -718,7 +715,7 @@
 {#if rawPayload}
 	<details class="mt-6 rounded-2xl border border-base-300 bg-base-200 p-4">
 		<summary class="cursor-pointer font-mono text-xs font-semibold text-base-content">
-			Inspect Raw On-Chain Verification JSON Payload
+			View Raw On-Chain Data (JSON)
 		</summary>
 		<pre
 			class="mt-3 max-h-96 overflow-auto rounded-xl border border-base-300 bg-base-100 p-3.5 font-mono text-[11px] text-base-content/85"

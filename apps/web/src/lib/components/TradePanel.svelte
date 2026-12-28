@@ -2,13 +2,7 @@
 <script lang="ts">
 	import { formatEther, parseEther, type Address, type Hex } from 'viem';
 
-	import type {
-		LaunchRow,
-		LiveSuiteTelemetry,
-		SafetyVerification,
-		TradeRow,
-		WalletPositionResponse
-	} from '#lib/api.ts';
+	import type { LaunchRow, LiveSuiteTelemetry, SafetyVerification, TradeRow, WalletPositionResponse } from '#lib/api.ts';
 	import { ABIS, DEPLOYED_MANIFESTS } from '#lib/protocol/abis.ts';
 	import { ethInForNetTokens, type MaxBuyResult } from '#lib/protocol/buyQuote.ts';
 	import GraduatedVenuePanel from '#lib/components/GraduatedVenuePanel.svelte';
@@ -349,11 +343,11 @@
 		txHash = null;
 
 		if (isGraduated) {
-			errorMsg = 'This token has graduated from the bonding curve to its sealed DEX venue.';
+			errorMsg = 'This token has moved to its permanent Uniswap pool. Trade it using the button below.';
 			return;
 		}
 		if (!wallet.isConnected || !wallet.address) {
-			errorMsg = 'Connect a wallet to execute bonding curve trades.';
+			errorMsg = 'Connect your wallet to buy or sell.';
 			return;
 		}
 		if (walletMismatch) {
@@ -365,16 +359,16 @@
 			return;
 		}
 		if (belowDustFloor) {
-			errorMsg = 'Minimum buy size is 0.0001 ETH (protocol dust floor).';
+			errorMsg = 'Minimum buy is 0.0001 ETH.';
 			return;
 		}
 		if (quote?.exceedsImpactCap) {
-			errorMsg = 'Estimated price impact exceeds the permanent 3.00% single-trade cap.';
+			errorMsg = 'This trade would move the price more than the 3.00% limit. Try a smaller amount.';
 			return;
 		}
 		if (side === 'sell' && parsedWei > parseBigIntSafe(effectiveSellableBalance)) {
 			errorMsg =
-				'Amount exceeds your currently unlocked sellable balance (hard lockup linear ramp active).';
+				'That is more than your unlocked balance right now. Tokens unlock gradually after the lockup period.';
 			return;
 		}
 		if (buyBlockedByAck) {
@@ -462,13 +456,13 @@
 <section class="rounded-xl border border-base-300 bg-base-200 p-5">
 	<div class="flex items-center justify-between gap-2">
 		<div>
-			<h2 class="text-base font-semibold text-base-content">Bonding Curve & Graduation</h2>
+			<h2 class="text-base font-semibold text-base-content">Buy &amp; Sell</h2>
 			<p class="text-xs text-base-content/65">
-				Exact constant-product curve with 0.0001 ETH floor and permanent 3.00% impact cap.
+				Price adjusts automatically as people trade. 0.0001 ETH minimum buy, 3% max price move per trade.
 			</p>
 		</div>
 		<span class="badge font-mono text-xs {isGraduated ? 'badge-primary' : 'badge-accent'}">
-			{isGraduated ? 'GRADUATED' : `${gradPercent.toFixed(1)}% TO DEX`}
+			{isGraduated ? 'GRADUATED' : `${gradPercent.toFixed(1)}% TO POOL`}
 		</span>
 	</div>
 
@@ -633,7 +627,12 @@
 			{/if}
 
 			<div class="flex items-center justify-between text-xs">
-				<span class="text-base-content/70">Slippage Guard (`minOut &gt; 0`)</span>
+				<span
+					class="text-base-content/70"
+					title="Cancels your trade automatically if the price moves against you by more than this percent before confirmation."
+				>
+					Max price swing (slippage)
+				</span>
 				<div class="flex gap-1">
 					{#each [50, 100, 200] as bps}
 						<button
@@ -650,7 +649,7 @@
 			{#if quote}
 				<div class="rounded-lg border border-base-300 bg-base-100 p-3 font-mono text-xs">
 					<div class="flex justify-between">
-						<span class="text-base-content/65">Est. Output</span>
+						<span class="text-base-content/65">You get (est.)</span>
 						<span class="text-base-content">
 							{side === 'buy'
 								? `${formatToken(quote.outputWei)} ${launch.symbol}`
@@ -669,7 +668,7 @@
 
 			{#if belowDustFloor}
 				<p class="text-xs text-warning">
-					Minimum order size is 0.0001 ETH (enforced on-chain).
+					Minimum buy is 0.0001 ETH.
 				</p>
 			{/if}
 
@@ -689,7 +688,7 @@
 				<div class="rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning" data-testid="sell-exceeds-unlocked-warning">
 					{noUnlockedToSell
 						? `You have 0 ${launch.symbol} unlocked right now. Watch the unlock countdown above, then sell once tokens unlock.`
-						: `That is more than your ${formatToken(effectiveSellableBalance)} unlocked ${launch.symbol}. The sell would revert on-chain.`}
+						: `That is more than your ${formatToken(effectiveSellableBalance)} unlocked ${launch.symbol}. The blockchain will reject selling locked tokens.`}
 				</div>
 			{/if}
 
@@ -703,13 +702,14 @@
 			{:else}
 				<button
 					class="btn w-full {side === 'buy' ? 'btn-primary' : 'btn-error'}"
+					data-testid="trade-submit-btn"
 					disabled={submitting || belowDustFloor || Boolean(quote?.exceedsImpactCap) || buyBlockedByAck || exceedsSellable || noUnlockedToSell}
 					onclick={submitTrade}
 				>
 					{#if submitting}
 						Confirming in Wallet...
 					{:else if side === 'buy'}
-						Buy {launch.symbol} on Curve
+						Buy {launch.symbol} Now
 					{:else}
 						Approve & Sell {launch.symbol}
 					{/if}

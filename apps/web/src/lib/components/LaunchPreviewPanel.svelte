@@ -49,7 +49,7 @@
 				Preview contract addresses (advanced)
 			</span>
 			<span class="mt-0.5 block text-[11px] text-base-content/60">
-				Live deterministic addresses via TokenFactory.predictSuite().
+				See the exact smart contract addresses your token will get before you sign.
 			</span>
 		</span>
 		{#if predicting}
@@ -69,13 +69,13 @@
 					<div class="mt-0.5 break-all text-[11px] text-primary">{predicted.launchId}</div>
 				</div>
 				{#each [
-					['SafeSuperToken', predicted.token],
-					['BondingCurve', predicted.curve],
-					['LP Adapter', predicted.lpAdapter],
-					['FeeDisbursement (FDC)', predicted.feeDisbursement],
-					['AutonomousTreasury (T1)', predicted.treasury],
-					['BoostVault', predicted.boostVault],
-					['CTOGovernor', predicted.governor]
+					['Token Contract (SafeSuperToken)', predicted.token],
+					['Launch Curve (BondingCurve)', predicted.curve],
+					['Locked Liquidity Manager (LP Adapter)', predicted.lpAdapter],
+					['Fee Splitter (FDC)', predicted.feeDisbursement],
+					['Token Treasury (AutonomousTreasury)', predicted.treasury],
+					['Holder Rewards Vault (BoostVault)', predicted.boostVault],
+					['Community Takeover Voting (CTOGovernor)', predicted.governor]
 				] as [label, addr] (label)}
 					<div class="flex items-center justify-between rounded-lg border border-base-300/80 bg-base-100 px-3 py-2">
 						<span class="text-base-content/65">{label}</span>
@@ -85,8 +85,8 @@
 			</div>
 		{:else}
 			<div class="mt-4 rounded-lg border border-dashed border-base-300 bg-base-100/60 p-4 text-xs text-base-content/65">
-				Enter a Token Name and Symbol to preview all deterministic contract addresses before
-				signing. Identical deployer, nonce, name, and symbol yield identical addresses.
+				Enter a Token Name and Ticker Symbol to preview all 7 smart contract addresses before you
+				sign.
 			</div>
 		{/if}
 		{#if manifest}

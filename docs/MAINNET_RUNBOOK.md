@@ -305,3 +305,72 @@ cf deploy
      - `/token/8453/<address>` renders all safety badges, `Multicall3` telemetry, wallet lockup buckets, and BaseScan explorer links cleanly.
      - Execute and verify the first on-chain creator quarterly update (`BoostVault.postUpdate`) to demonstrate live Birthday Boost accountability.
 3. **Immutability / Rollback Boundary:** Smart contracts are immutable and cannot be upgraded or paused. If a frontend or indexer issue occurs after cutover, roll back Fly.io (`fly releases --app thesafest-api` / `fly deploy --image ...`) or Cloudflare Workers (`cf` previous deployment) independently without affecting on-chain funds or trading.
+
+---
+
+## 8. Stage B: Base Mainnet (`8453`) v1.1 Factory & `$SAFEST` Burn-to-Claim Migration
+
+> **Zero-Broadcast Policy Until Approved:** v1.1 launches strictly as a single-chain deployment on **Base Mainnet (`8453`)**. Existing v1 singletons and v1 `$SAFEST` pools on Base (`8453`) and Robinhood Chain (`4663`) are never modified and keep trading normally.
+
+### Step 8.0: Pre-Broadcast Announcement Gate
+
+Publish [docs/SAFEST_V1_1_MIGRATION_ANNOUNCEMENT.md](SAFEST_V1_1_MIGRATION_ANNOUNCEMENT.md) publicly (stating the curve upgrade reason, 1:1 permissionless burn-to-claim rules, zero admin keys, zero deadline, and pre-launch TWAB cutoff protection) before broadcasting Step 8.2.
+
+### Step 8.1: Deploy v1.1 Protocol Singletons on Base Mainnet (`8453`)
+
+Deploys all 9 v1.1 singletons (`TokenDeployer`, `CurveDeployer`, `AdapterDeployer`, `TreasuryDeployer`, `GovernanceDeployer`, `MigrationDeployer`, `TokenFactory`, zero-arg `SiblingRegistry`, and `SafeSuperHook`), binds the hook permanently, and writes `packages/contracts/deployments/v1.1-8453.json`:
+
+```bash
+cd packages/contracts
+PLATFORM_TREASURY="0xB789835b1346554b9704BB82a1AeB013FA67AAE7" \
+BOOTSTRAPPER="<BOOTSTRAPPER_EOA>" \
+V1_SIBLING_REGISTRY="0x936EF18c1B983689503d39d009CBD50F2b040c8a" \
+WRITE_MANIFEST=true \
+forge script script/DeployProtocol.s.sol:DeployProtocol \
+  --rpc-url "$BASE_MAINNET_RPC_URL" \
+  --account safest-deployer \
+  --sender "<BOOTSTRAPPER_EOA>" \
+  --broadcast \
+  --slow
+```
+
+### Step 8.2: Launch v1.1 `$SAFEST` & `BurnToClaimMigration` Vault (`8453`)
+
+> **EIP-7825 Gas Multiplier Requirement (`--gas-estimate-multiplier 103`):** `launchMigrationSuite` atomically deploys all 7 child contracts plus `BurnToClaimMigration` in a single transaction (~15.8M simulated gas). Foundry's default 130% gas multiplier pads that estimate past the EIP-7825 per-transaction gas cap (`16,777,216`), causing immediate RPC rejection. Always pass `--gas-estimate-multiplier 103` on Base Mainnet.
+
+```bash
+cd packages/contracts
+V11_TOKEN_FACTORY="$(jq -r '.contracts.tokenFactory' deployments/v1.1-8453.json)" \
+CREATOR_PAYOUT="0xB789835b1346554b9704BB82a1AeB013FA67AAE7" \
+V1_SAFEST="0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D" \
+WRITE_MANIFEST=true \
+forge script script/LaunchSafestMigration.s.sol:LaunchSafestMigration \
+  --rpc-url "$BASE_MAINNET_RPC_URL" \
+  --account safest-deployer \
+  --sender "<BOOTSTRAPPER_EOA>" \
+  --gas-estimate-multiplier 103 \
+  --broadcast \
+  --slow
+```
+
+This writes `packages/contracts/deployments/safest-v1.1-migration-8453.json`.
+
+### Step 8.3: Post-Deploy Assertions & Source Verification (Single Command)
+
+Run [scripts/verify-v1-1-deployment.sh](../scripts/verify-v1-1-deployment.sh) immediately after Steps 8.1 and 8.2. It verifies all on-chain `cast call` assertions (singleton wiring, `v1SiblingRegistry`, `BurnToClaimMigration` immutables and reserve accounting, `SiblingRegistry.isCurveForToken`, and `v11Token.totalSupply`) and verifies all 17 deployed contracts (9 v1.1 singletons, `BurnToClaimMigration`, and all 7 child suite contracts) on BaseScan v2 and Sourcify:
+
+```bash
+# Dry-run first to inspect every constructor arg and command without hitting explorers
+bash scripts/verify-v1-1-deployment.sh --chain 8453 --verify-sources --dry-run
+
+# Run live on-chain checks + BaseScan v2 & Sourcify source verification
+BASESCAN_API_KEY="<YOUR_BASESCAN_V2_API_KEY>" \
+  bash scripts/verify-v1-1-deployment.sh --chain 8453 --verify-sources
+```
+
+### Step 8.4: Post-Deploy API & Web Cutover
+
+1. Commit `packages/contracts/deployments/v1.1-8453.json` and `packages/contracts/deployments/safest-v1.1-migration-8453.json`, and run `bash packages/contracts/scripts/export-abis.sh` if any ABI changed.
+2. Deploy `thesafest-api` on Fly.io (`fly deploy --app thesafest-api --ha=false`): multi-version manifest loading indexes v1.1 alongside v1 automatically without disrupting existing v1 tokens.
+3. Deploy `thesafest-web` via `cf deploy` with `--profile degen-studio` and the published `PUBLIC_V11_MIGRATION_VAULT` and `PUBLIC_V11_SAFEST_TOKEN` values so [https://thesafe.st/migrate](https://thesafe.st/migrate) enables live 1:1 burn-to-claim migration. Keep `LAUNCHES_PAUSED` set until Lane explicitly approves reopening `/launch`.
+4. Confirm `bash scripts/check-live-health.sh` passes all probes and inspect `/migrate` and the new v1.1 `$SAFEST` token page live.

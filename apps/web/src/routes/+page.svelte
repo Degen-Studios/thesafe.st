@@ -230,7 +230,7 @@
 		verifyError = null;
 		const trimmed = verifyInput.trim();
 		if (!isAddress(trimmed)) {
-			verifyError = 'Enter a valid 0x EVM SafeSuperToken address.';
+			verifyError = 'Enter a valid 0x token address.';
 			return;
 		}
 		void goto(`/token/${wallet.selectedChainId}/${trimmed}`);
@@ -242,6 +242,13 @@
 		const raised = parseBigIntSafe(row.eth_raised);
 		if (row.graduated) return 100;
 		return Math.min(100, Number((raised * 10_000n) / targetWei) / 100);
+	}
+
+	function formatFeedEvent(eventType: string): string {
+		if (eventType === 'launch_registered') return 'New Launch';
+		if (eventType === 'trade') return 'Trade';
+		if (eventType === 'graduated') return 'Graduated';
+		return eventType.replaceAll('_', ' ');
 	}
 
 	// Tokens without a published logo 404 on the logo URL: hide the broken image.
@@ -265,7 +272,7 @@
 					{activeChain.name.toUpperCase()} LIVE
 				</span>
 				<span class="badge badge-outline border-base-content/25 font-mono text-xs">
-					ZERO-ADMIN FACTORY
+					NO ADMIN KEYS
 				</span>
 				<span class="badge badge-outline border-primary/40 font-mono text-xs text-primary">
 					8/8 VERIFIED ON {activeExplorerLabel.toUpperCase()} & SOURCIFY
@@ -283,9 +290,9 @@
 				Verifiable <span class="text-primary">Rug-Resistant</span> Token Launches
 			</h1>
 			<p class="mt-2.5 text-sm leading-relaxed text-base-content/75">
-				Deploy immutable 7-contract SafeSuperToken suites with sealed Uniswap V4 liquidity,
-				permanent 1% whale walls, 3% spot impact caps, linear holder unlock ramps, and keyless T1
-				autonomous treasuries. Every invariant is verifiable on-chain.
+				Launch tokens with permanent built-in protections: locked Uniswap V4 liquidity that cannot
+				be pulled, a 1% max wallet limit, a 3% max price move per trade, gradual holder unlocks,
+				and an automatic treasury with no admin keys. Every rule is verifiable on-chain.
 			</p>
 
 			<div class="mt-5 flex flex-wrap items-center gap-3">
@@ -297,11 +304,11 @@
 						title={LAUNCH_PAUSE_BUTTON_TITLE}
 						data-testid="home-launch-btn"
 					>
-						Launch a Token Suite
+						Launch a Token
 					</button>
 				{:else}
 					<a href="/launch" class="btn btn-primary btn-sm sm:btn-md font-semibold">
-						Launch a Token Suite
+						Launch a Token
 					</a>
 				{/if}
 				{#if factoryExplorerUrl}
@@ -311,7 +318,7 @@
 						rel="noreferrer"
 						class="btn btn-ghost btn-sm sm:btn-md border border-base-300 font-mono text-xs"
 					>
-						Inspect TokenFactory
+						View Factory Contract
 					</a>
 				{/if}
 			</div>
@@ -323,10 +330,10 @@
 			class="w-full max-w-md rounded-xl border border-base-300 bg-base-100/80 p-4"
 		>
 			<label for="token-verify-input" class="block text-xs font-semibold text-base-content">
-				Direct On-Chain Token Verifier
+				Check a Token Address
 			</label>
 			<p class="mt-0.5 text-[11px] text-base-content/60">
-				Inspect any SafeSuperToken suite directly against SiblingRegistry on {chainName(wallet.selectedChainId)}.
+				Check if any token on {chainName(wallet.selectedChainId)} is an official TheSafe.st launch, read live from the blockchain.
 			</p>
 			<div class="mt-2.5 flex gap-2">
 				<input
@@ -342,9 +349,9 @@
 				<p class="mt-1.5 text-xs text-error">{verifyError}</p>
 			{/if}
 			<div class="mt-2.5 flex items-center justify-between border-t border-base-300/70 pt-2 text-[11px]">
-				<span class="text-base-content/60">Zero-DB scanner &amp; cross-chain API</span>
+				<span class="text-base-content/60">Check across all chains or use the public API</span>
 				<a href="/verify" class="font-mono font-semibold text-primary hover:underline">
-					Open /verify &rarr;
+					Full Token Checker &rarr;
 				</a>
 			</div>
 		</form>
@@ -360,9 +367,9 @@
 <section class="mt-8">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div class="flex items-center gap-3">
-			<h2 class="text-xl font-bold tracking-tight text-base-content">Launched Token Suites</h2>
+			<h2 class="text-xl font-bold tracking-tight text-base-content">Launched Tokens</h2>
 			<span class="badge badge-outline font-mono text-xs {sseConnected ? 'border-primary/40 text-primary' : 'border-base-300 text-base-content/60'}">
-				{sseConnected ? 'LIVE SSE STREAM' : 'POLLING / OFFLINE'}
+				{sseConnected ? 'LIVE UPDATES' : 'AUTO-REFRESH'}
 			</span>
 		</div>
 
@@ -385,7 +392,7 @@
 				bind:value={filterVenue}
 				onchange={() => void loadFilteredLaunches()}
 			>
-				<option value="all">All Venues</option>
+				<option value="all">All Exchanges</option>
 				<option value="0">Uniswap V4</option>
 				<option value="1">Uniswap V2</option>
 			</select>
@@ -397,8 +404,8 @@
 				onchange={() => void loadFilteredLaunches()}
 			>
 				<option value="all">All Stages</option>
-				<option value="curve">Bonding Curve</option>
-				<option value="graduated">Graduated (Sealed LP)</option>
+				<option value="curve">Launch Curve</option>
+				<option value="graduated">On Uniswap (Locked LP)</option>
 			</select>
 
 			<select
@@ -423,15 +430,14 @@
 	{#if loading}
 		<div class="mt-6 flex items-center justify-center gap-3 rounded-xl border border-base-300 bg-base-200 p-12 text-sm text-base-content/70">
 			<span class="loading loading-spinner loading-sm text-primary"></span>
-			<span>Querying indexed SafeSuperToken launches...</span>
+			<span>Loading launched tokens...</span>
 		</div>
 	{:else if displayLaunches.length === 0}
 		<div class="mt-6 rounded-xl border border-dashed border-base-300 bg-base-200/60 p-10 text-center">
-			<h3 class="text-base font-semibold text-base-content">No Indexed Launches Yet</h3>
+			<h3 class="text-base font-semibold text-base-content">No Launched Tokens Yet</h3>
 			<p class="mx-auto mt-2 max-w-lg text-xs leading-relaxed text-base-content/70">
-				The {activeChain.name} v1 protocol singletons are deployed and verified, and the Rust
-				indexer is listening for live <span class="font-mono text-primary">TokenLaunched</span>
-				events. Deploy the first rug-resistant suite to see it appear here automatically.
+				{activeChain.name} is live and verified. Launch the first rug-resistant token to see it
+				appear here automatically.
 			</p>
 			{#if LAUNCHES_PAUSED}
 				<button
@@ -441,11 +447,11 @@
 					title={LAUNCH_PAUSE_BUTTON_TITLE}
 					data-testid="home-empty-launch-btn"
 				>
-					Deploy First {activeChain.name} Suite
+					Launch First {activeChain.name} Token
 				</button>
 			{:else}
 				<a href="/launch" class="btn btn-primary btn-sm mt-5 font-semibold">
-					Deploy First {activeChain.name} Suite
+					Launch First {activeChain.name} Token
 				</a>
 			{/if}
 		</div>
@@ -538,7 +544,7 @@
 						<span class="text-base-content/70">
 							Vol: {formatEth(row.volume_eth, 3)} ETH ({row.trade_count} trades)
 						</span>
-						<span class="text-primary">Inspect &rarr;</span>
+						<span class="text-primary">Trade &amp; Verify &rarr;</span>
 					</div>
 				</a>
 			{/each}
@@ -550,7 +556,7 @@
 <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
 		<div class="flex items-center justify-between text-xs text-base-content/65">
-			<span>Indexer & API Status</span>
+			<span>Live Sync Status</span>
 			<span class="badge badge-xs font-mono {health?.database === 'connected' ? 'badge-primary' : 'badge-warning'}">
 				{health?.database === 'connected' ? 'ONLINE' : 'STANDBY'}
 			</span>
@@ -563,12 +569,12 @@
 			{/if}
 		</div>
 		<div class="mt-0.5 text-[11px] text-base-content/60">
-			{activeChain.name} indexed block (deploy #{activeManifest.deployedAtBlock.toLocaleString()})
+			Latest {activeChain.name} block synced (launched at #{activeManifest.deployedAtBlock.toLocaleString()})
 		</div>
 	</div>
 
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="text-xs text-base-content/65">TokenFactory (Zero-Admin)</div>
+		<div class="text-xs text-base-content/65">Token Factory (No Admin Keys)</div>
 		{#if factoryExplorerUrl}
 			<a
 				href={`${factoryExplorerUrl}#code`}
@@ -589,7 +595,7 @@
 	</div>
 
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="text-xs text-base-content/65">SiblingRegistry (Append-Only)</div>
+		<div class="text-xs text-base-content/65">Official Token Registry</div>
 		{#if registryExplorerUrl}
 			<a
 				href={`${registryExplorerUrl}#code`}
@@ -604,11 +610,11 @@
 				{shortenAddress(activeManifest.contracts.siblingRegistry, 10, 8)}
 			</div>
 		{/if}
-		<div class="mt-1 text-[11px] text-base-content/60">Canonical 7-contract proof registry</div>
+		<div class="mt-1 text-[11px] text-base-content/60">Permanent list of every official launch</div>
 	</div>
 
 	<div class="rounded-xl border border-base-300 bg-base-200 p-4">
-		<div class="text-xs text-base-content/65">SafeSuperHook Singleton (0x30CC)</div>
+		<div class="text-xs text-base-content/65">Uniswap V4 Safety Hook</div>
 		{#if hookExplorerUrl}
 			<a
 				href={`${hookExplorerUrl}#code`}
@@ -623,7 +629,7 @@
 				{shortenAddress(activeManifest.contracts.safeSuperHook, 10, 8)}
 			</div>
 		{/if}
-		<div class="mt-1 text-[11px] text-base-content/60">Uniswap V4 fee & impact enforcement</div>
+		<div class="mt-1 text-[11px] text-base-content/60">Enforces fees and the 3% trade limit</div>
 	</div>
 </section>
 
@@ -632,7 +638,7 @@
 	<section class="mt-8 rounded-xl border border-base-300 bg-base-200 p-5">
 		<div class="flex items-center justify-between">
 			<h2 class="text-sm font-semibold uppercase tracking-wider text-base-content/80">
-				Live On-Chain Protocol Feed
+				Live Activity Feed
 			</h2>
 			<span class="font-mono text-xs text-primary">{recentEvents.length} recent events</span>
 		</div>
@@ -640,7 +646,7 @@
 			{#each recentEvents as ev, idx (`${ev.txHash ?? idx}-${ev.eventType}`)}
 				<li class="flex flex-wrap items-center justify-between gap-2 py-2">
 					<div class="flex items-center gap-2">
-						<span class="badge badge-xs badge-primary badge-outline">{ev.eventType}</span>
+						<span class="badge badge-xs badge-primary badge-outline">{formatFeedEvent(ev.eventType)}</span>
 						<span
 							class="inline-flex min-w-[9.5rem] justify-start text-base-content/70"
 							title="Chain ID {ev.chainId}"

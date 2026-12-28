@@ -48,7 +48,7 @@
 		<span class="inline-block max-w-3xl text-center">
 			<span class="font-semibold text-warning">Unaudited beta:</span>
 			no external audit yet. Tokens are rug-resistant by verifiable on-chain design, not risk-free.
-			<a href="/audit" class="font-semibold text-primary hover:underline">Review package</a>
+			<a href="/audit" class="font-semibold text-primary hover:underline">Security details</a>
 		</span>
 	</div>
 
@@ -79,8 +79,8 @@
 				</div>
 				<p class="max-w-2xl leading-relaxed">
 					Tokens launched via TheSafe.st are rug-resistant by verifiable on-chain design and are
-					never risk-free. Currently self-audited (Slither, forge lint, and deep invariant fuzzed);
-					independent external audit is pending (<a href="/audit" class="text-primary hover:underline">open review portal</a>).
+					never risk-free. Self-audited with automated security tools and stress tests; an
+					independent external audit is pending (<a href="/audit" class="text-primary hover:underline">security review portal</a>).
 				</p>
 			</div>
 

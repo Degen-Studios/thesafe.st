@@ -266,7 +266,7 @@
 			href={`/verify?address=${encodeURIComponent(tokenParam)}&chain=${chainId}`}
 			class="btn btn-ghost btn-sm border border-primary/40 font-mono text-xs text-primary"
 		>
-			Open Public Verifier
+			Check Token Safety
 		</a>
 		<button
 			class="btn btn-ghost btn-sm border border-base-300 font-mono text-xs"
@@ -275,7 +275,7 @@
 				void loadWalletState();
 			}}
 		>
-			Refresh On-Chain Proofs
+			Refresh Data
 		</button>
 	</div>
 </div>
@@ -283,7 +283,7 @@
 {#if (loading || presence === 'checking') && !detail && isAddress(tokenParam)}
 	<div class="flex items-center justify-center gap-3 rounded-xl border border-base-300 bg-base-200 p-14 text-sm text-base-content/75">
 		<span class="loading loading-spinner loading-sm text-primary"></span>
-		<span>Verifying on-chain contract suite for {shortenAddress(tokenParam)}...</span>
+		<span>Checking on-chain contract data for {shortenAddress(tokenParam)}...</span>
 	</div>
 {:else if errorMsg && !detail && presence !== 'not_deployed' && presence !== 'unofficial' && presence !== 'unverified'}
 	<div class="rounded-xl border border-error/40 bg-error/10 p-6 text-sm text-error">
@@ -330,10 +330,10 @@
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div>
 							<h2 class="text-base font-semibold text-base-content">
-								Verified Creator Updates (§7.5)
+								Creator Progress Updates
 							</h2>
 							<p class="mt-0.5 text-xs text-base-content/65">
-								Cryptographically committed to BoostVault.postUpdate(bytes32) on-chain.
+								Timestamped updates saved directly on the blockchain so creators stay accountable.
 							</p>
 						</div>
 						<span class="badge badge-outline font-mono text-xs">
@@ -413,7 +413,7 @@
 
 			{#if siblings.length > 0}
 				<section class="rounded-xl border border-base-300 bg-base-200 p-5">
-					<h2 class="text-base font-semibold text-base-content">External Cross-Chain Siblings</h2>
+					<h2 class="text-base font-semibold text-base-content">Other Chains (Separate Markets)</h2>
 					<ul class="mt-3 space-y-2 font-mono text-xs">
 						{#each siblings as sib (`${sib.external_chain_id}-${sib.external_mint}`)}
 							<li class="flex justify-between rounded-lg border border-base-300 bg-base-100 p-3">
@@ -427,13 +427,13 @@
 
 			<section class="rounded-xl border border-base-300 bg-base-200 p-5">
 				<div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 pb-3">
-					<h2 class="text-base font-semibold text-base-content">Indexed Suite History</h2>
+					<h2 class="text-base font-semibold text-base-content">Recent Activity</h2>
 					<div class="flex flex-wrap gap-1">
 						{#each [
 							['trades', `Trades (${trades.length})`],
 							['liquidity', `Liquidity (${liquidityEvents.length})`],
-							['boost', `Boost (${boostEvents.length})`],
-							['governance', `CTO (${govEvents.length})`]
+							['boost', `Rewards (${boostEvents.length})`],
+							['governance', `Takeovers (${govEvents.length})`]
 						] as [key, label] (key)}
 							<button
 								type="button"
@@ -452,7 +452,7 @@
 				<div class="mt-3 overflow-x-auto">
 					{#if activeTab === 'trades'}
 						{#if trades.length === 0}
-							<p class="py-6 text-center text-xs text-base-content/60">No trades indexed yet.</p>
+							<p class="py-6 text-center text-xs text-base-content/60">No trades recorded yet.</p>
 						{:else}
 							<table class="table table-xs font-mono">
 								<thead>
@@ -496,7 +496,7 @@
 						{/if}
 					{:else if activeProtocolEvents.length === 0}
 						<p class="py-6 text-center text-xs text-base-content/60">
-							No {activeTab} events indexed yet.
+							No activity recorded in this tab yet.
 						</p>
 					{:else}
 						<table class="table table-xs font-mono">

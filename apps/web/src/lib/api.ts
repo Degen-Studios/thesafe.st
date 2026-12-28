@@ -473,9 +473,9 @@ export function getWalletPosition(
 export async function getLaunchTrades(
 	chainId: number,
 	token: string,
-	limitOrOpts: number | { limit?: number; trader?: string; side?: 'buy' | 'sell' } = 50
+	limitOrOpts?: number | { limit?: number; trader?: string; side?: 'buy' | 'sell' }
 ): Promise<TradeRow[]> {
-	const opts = typeof limitOrOpts === 'number' ? { limit: limitOrOpts } : limitOrOpts;
+	const opts = typeof limitOrOpts === 'number' ? { limit: limitOrOpts } : (limitOrOpts ?? {});
 	const qs = new URLSearchParams();
 	if (opts.limit) qs.set('limit', String(opts.limit));
 	if (opts.trader) qs.set('trader', opts.trader);

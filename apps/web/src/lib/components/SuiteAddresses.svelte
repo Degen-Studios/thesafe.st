@@ -21,21 +21,22 @@
 
 	let launchId = $derived(launch.launch_id);
 	let suiteContracts = $derived([
-		{ label: 'SafeSuperToken', address: launch.token, url: explorerAddressUrl(chainId, launch.token) },
-		{ label: 'BondingCurve', address: launch.curve, url: explorerAddressUrl(chainId, launch.curve) },
-		{ label: 'LP Adapter', address: launch.lp_adapter, url: explorerAddressUrl(chainId, launch.lp_adapter) },
-		{ label: 'FeeDisbursement (FDC)', address: launch.fdc, url: explorerAddressUrl(chainId, launch.fdc) },
-		{ label: 'AutonomousTreasury (T1)', address: launch.treasury, url: explorerAddressUrl(chainId, launch.treasury) },
-		{ label: 'BoostVault', address: launch.boost_vault, url: explorerAddressUrl(chainId, launch.boost_vault) },
-		{ label: 'CTOGovernor', address: launch.governor, url: explorerAddressUrl(chainId, launch.governor) }
+		{ label: 'Token Contract (SafeSuperToken)', address: launch.token, url: explorerAddressUrl(chainId, launch.token) },
+		{ label: 'Launch Curve (BondingCurve)', address: launch.curve, url: explorerAddressUrl(chainId, launch.curve) },
+		{ label: 'Locked Liquidity Manager (LP Adapter)', address: launch.lp_adapter, url: explorerAddressUrl(chainId, launch.lp_adapter) },
+		{ label: 'Fee Splitter (FDC)', address: launch.fdc, url: explorerAddressUrl(chainId, launch.fdc) },
+		{ label: 'Token Treasury (AutonomousTreasury)', address: launch.treasury, url: explorerAddressUrl(chainId, launch.treasury) },
+		{ label: 'Holder Rewards Vault (BoostVault)', address: launch.boost_vault, url: explorerAddressUrl(chainId, launch.boost_vault) },
+		{ label: 'Community Takeover Voting (CTOGovernor)', address: launch.governor, url: explorerAddressUrl(chainId, launch.governor) }
 	]);
 </script>
 
-<!-- Immutable 7-Contract Suite Addresses -->
+<!-- Permanent 7-Contract Suite Addresses -->
 <section class="rounded-xl border border-base-300 bg-base-200 p-5">
-	<h2 class="text-base font-semibold text-base-content">Immutable 7-Contract Suite</h2>
+	<h2 class="text-base font-semibold text-base-content">Smart Contract Addresses</h2>
 	<p class="mt-0.5 text-xs text-base-content/65">
-		Launch ID: <span class="font-mono text-primary break-all">{launchId}</span>
+		Every token deploys 7 permanent contracts with no admin keys. Launch ID:
+		<span class="font-mono text-primary break-all">{launchId}</span>
 	</p>
 	<div class="mt-4 divide-y divide-base-300/70 font-mono text-xs">
 		{#each suiteContracts as item (item.label)}

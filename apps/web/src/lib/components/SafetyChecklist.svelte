@@ -52,11 +52,11 @@
 	};
 
 	const RESIDUAL_RISKS = [
-		'Market volatility: token prices can fall sharply or go to zero regardless of contract safeguards.',
-		'Liquidity depth: available market depth depends on real trader activity even when LP is permanently sealed.',
-		'Smart contract risk: immutable, non-upgradeable bytecode removes admin rug vectors but cannot guarantee zero undiscovered bugs.',
-		'Infrastructure risk: underlying L2 sequencers, DEX singletons, or RPC endpoints can experience downtime or congestion.',
-		'Social and execution risk: on-chain invariants verify contract mechanics only, not creator delivery or future demand.'
+		'Market volatility: token prices can drop sharply or go to zero regardless of smart contract protections.',
+		'Liquidity depth: how easily you can trade depends on real buyers and sellers, even when liquidity is permanently locked.',
+		'Smart contract risk: locked, non-upgradeable contracts remove admin rug risks but cannot guarantee zero undiscovered bugs.',
+		'Network and app risk: blockchains, exchanges, or data providers can still experience downtime or congestion.',
+		'Project risk: on-chain rules verify how the code behaves, not whether a creator delivers or buyers stay interested.'
 	] as const;
 
 	let factoryAddress = $derived(
@@ -84,86 +84,86 @@
 		return [
 			{
 				id: 'sibling-registry',
-				title: 'SiblingRegistry Immutable Binding',
+				title: 'Official TheSafe.st Launch',
 				status: isRegistered ? 'verified' : 'unverified',
 				statusLabel: isRegistered ? 'Verified on-chain' : 'Unverified',
 				detail:
-					'All 7 suite contracts (Token, Curve, LP Adapter, FDC, T1 Treasury, BoostVault, CTO Governor) are permanently recorded in the append-only SiblingRegistry.',
+					'All 7 smart contracts for this token are permanently recorded in the official TheSafe.st registry so impostors can be spotted.',
 				proofLabel: registryAddress ? `Registry ${shortenAddress(registryAddress)}` : undefined,
 				proofUrl: registryAddress ? explorerAddressUrl(chainId, registryAddress) : null
 			},
 			{
 				id: 'fixed-supply',
-				title: '1B Fixed Supply Per Chain & Zero Mint Path',
+				title: 'Fixed 1B Supply (No Minting)',
 				status: fixedSupplyOk === true ? 'verified' : fixedSupplyOk === false ? 'warning' : 'unverified',
 				statusLabel:
 					fixedSupplyOk === true
 						? 'Verified on-chain'
 						: fixedSupplyOk === false
 							? 'Supply mismatch'
-							: 'Awaiting RPC read',
-				detail: `Current supply reads ${totalSupplyFormatted} ${launch.symbol} (<= 1B cap with direct 0.30% deflationary burns). No mint function exists in SafeSuperToken bytecode. 1B per chain, separate markets, no bridge in v1.`,
+							: 'Checking chain',
+				detail: `Current supply reads ${totalSupplyFormatted} ${launch.symbol} (at most 1B, and each trade burns 0.30%). No mint function exists. 1B per chain, separate markets, no bridge in v1.`,
 				proofLabel: `Token ${shortenAddress(launch.token)}`,
 				proofUrl: explorerAddressUrl(chainId, launch.token)
 			},
 			{
 				id: 'lp-sealed',
-				title: launch.venue === 0 ? 'Sealed Uniswap V4 LP Position' : 'Burned Uniswap V2 LP Pair',
+				title: launch.venue === 0 ? 'Permanently Locked Liquidity (Uniswap V4)' : 'Permanently Burned Liquidity (Uniswap V2)',
 				status: lpSealed ? 'verified' : launch.graduated ? 'pending' : 'pending',
 				statusLabel: lpSealed
 					? 'Sealed on-chain'
 					: launch.graduated
-						? 'Awaiting seal confirmation'
-						: 'Pending curve graduation',
+						? 'Confirming lock'
+						: 'Pending graduation',
 				detail: lpSealed
-					? `Graduation liquidity is permanently sealed in ${venueLabel(launch.venue)}${
+					? `Pool liquidity is permanently locked on ${venueLabel(launch.venue)}${
 							safety?.sealedPositionId ? ` (Position #${safety.sealedPositionId})` : ''
-						} with zero withdrawal path.`
-					: `Token is currently trading on its immutable BondingCurve. Upon reaching target ETH, liquidity migrates atomically and seals permanently on ${venueLabel(launch.venue)}.`,
+						} with no withdraw function.`
+					: `Currently trading on the launch price curve. Once the ETH goal is reached, liquidity moves automatically and locks permanently on ${venueLabel(launch.venue)}.`,
 				proofLabel: `Adapter ${shortenAddress(launch.lp_adapter)}`,
 				proofUrl: explorerAddressUrl(chainId, launch.lp_adapter)
 			},
 			{
 				id: 'zero-admin',
-				title: 'Zero-Admin Factory, FDC & T1 Treasury',
+				title: 'No Admin Keys or Owner Controls',
 				status: zeroAdmin === true ? 'verified' : zeroAdmin === false ? 'warning' : 'unverified',
 				statusLabel:
 					zeroAdmin === true
 						? 'Verified on-chain'
 						: zeroAdmin === false
-							? 'Bootstrap check failed'
-							: 'Awaiting RPC read',
+							? 'Factory check failed'
+							: 'Checking chain',
 				detail:
-					'TokenFactory has no owner or pause switch after one-time hook binding. FeeDisbursementContract (FDC) and AutonomousTreasury (T1) have zero discretionary withdrawal functions.',
+					'Nobody can pause trading, change fees, or withdraw treasury funds. Every fee split and treasury action runs on fixed on-chain rules.',
 				proofLabel: factoryAddress ? `Factory ${shortenAddress(factoryAddress)}` : `FDC ${shortenAddress(launch.fdc)}`,
 				proofUrl: explorerAddressUrl(chainId, factoryAddress ?? launch.fdc)
 			},
 			{
 				id: 'whale-wall',
-				title: `Permanent ${whaleWallPct}% W1 Whale Wall`,
+				title: `${whaleWallPct}% Max Wallet Limit (Anti-Whale)`,
 				status: 'verified',
-				statusLabel: 'Enforced in bytecode',
-				detail: `Max wallet holding is capped at ${whaleWallPct}% of total supply permanently, with tighter 15-minute opening limits (0.50% wallet / 0.25% tx) to curb launch snipers.`,
+				statusLabel: 'Locked in code',
+				detail: `No wallet can hold more than ${whaleWallPct}% of total supply. Tighter opening caps (0.50% per wallet, 0.25% per buy) slow launch snipers.`,
 				proofLabel: `Curve ${shortenAddress(launch.curve)}`,
 				proofUrl: explorerAddressUrl(chainId, launch.curve)
 			},
 			{
 				id: 'spot-impact',
-				title: `${maxImpactPct}% Max Spot Price Impact Cap`,
+				title: `${maxImpactPct}% Max Price Move Per Trade`,
 				status: 'verified',
-				statusLabel: 'Enforced in bytecode',
-				detail: `Single buys and sells are capped at ${maxImpactPct}% constant-product spot price impact on the curve and via the SafeSuperHook on Uniswap V4, dampening flash-crash dumps.`,
+				statusLabel: 'Locked in code',
+				detail: `No single buy or sell can move the token price more than ${maxImpactPct}%, helping prevent sudden flash crashes.`,
 				proofLabel: `Token ${shortenAddress(launch.token)}`,
 				proofUrl: explorerAddressUrl(chainId, launch.token)
 			},
 			{
 				id: 't2-breaker',
-				title: 'T2 Autonomous Treasury Circuit Breaker',
+				title: 'Automatic Sell-Spike Protection',
 				status: breakerActive ? 'warning' : 'verified',
-				statusLabel: breakerActive ? 'T1 Outflows Paused (1h)' : 'Normal Operation',
+				statusLabel: breakerActive ? 'Treasury Paused (1h)' : 'Normal Operation',
 				detail: breakerActive
-					? `Anomalous 1h sell volume triggered T2 (active until ${new Date(pausedUntilSec * 1000).toLocaleTimeString()}). T1 treasury outflows are paused, while spot trading continues uninterrupted.`
-					: 'Monitors 1h sell volume spikes (> 3x 24h average and >= 1 ETH) to protect T1 treasury reserves for 1h. Spot buys and sells are NEVER paused.',
+					? `A heavy 1-hour sell spike paused automatic treasury spending until ${new Date(pausedUntilSec * 1000).toLocaleTimeString()}. Buying and selling stay open.`
+					: 'If 1-hour sell volume spikes sharply, automatic treasury spending pauses for 1 hour to protect reserves. Buying and selling are NEVER paused.',
 				proofLabel: `Treasury ${shortenAddress(launch.treasury)}`,
 				proofUrl: explorerAddressUrl(chainId, launch.treasury)
 			}
@@ -185,17 +185,16 @@
 				</span>
 			</div>
 			<h2 class="mt-2 text-lg font-bold tracking-tight text-base-content">
-				Verifiable On-Chain Safety Proofs
+				On-Chain Safety Checks
 			</h2>
 			<p class="mt-1 max-w-2xl text-xs leading-relaxed text-base-content/70">
-				Every safeguard below is enforced directly in immutable smart contract bytecode and checked
-				live against the chain. These invariants make launches rug-resistant by verifiable design,
-				never risk-free.
+				Every rule below is locked into the token's smart contracts and checked live on the
+				blockchain. These rules make launches rug-resistant by verifiable design, never risk-free.
 			</p>
 		</div>
 
 		<div class="rounded-lg border border-primary/30 bg-base-100 px-3.5 py-2 text-right font-mono">
-			<div class="text-[11px] uppercase tracking-wider text-base-content/60">Proof Score</div>
+			<div class="text-[11px] uppercase tracking-wider text-base-content/60">Checks Passed</div>
 			<div class="text-lg font-bold text-primary">
 				{verifiedCount} / {checks.length}
 			</div>
@@ -235,12 +234,12 @@
 		<div class="flex items-center gap-2">
 			<span class="badge badge-warning badge-xs font-mono">DISCLOSURE</span>
 			<h3 class="font-mono text-xs font-semibold uppercase tracking-wider text-warning">
-				Residual Risk Notice
+				What Smart Contracts Cannot Protect Against
 			</h3>
 		</div>
 		<p class="mt-2 text-xs text-base-content/85">
-			Rug-resistant architecture removes specific admin and liquidity-drain exploit paths, but market
-			and protocol risks remain:
+			Rug-resistant rules block common admin and liquidity-pull scams, but normal market and
+			technology risks still apply:
 		</p>
 		<ul class="mt-2 space-y-1.5">
 			{#each RESIDUAL_RISKS as risk}

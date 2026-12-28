@@ -244,7 +244,7 @@ test('launch pause banner and disabled launch controls show site-wide while trad
 	await expect(page.getByTestId('launch-pause-banner')).toHaveText(PAUSE_BANNER_TEXT);
 	await connectWallet(page);
 	await prepareBuy(page);
-	await expect(page.getByRole('button', { name: /Buy PHSE on Curve/i })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /Buy PHSE Now/i })).toBeEnabled();
 });
 
 test('TLDR fixed-supply wording appears on home, launch, and token pages', async ({ page }) => {
@@ -263,7 +263,7 @@ test('TLDR fixed-supply wording appears on home, launch, and token pages', async
 	// The Safety Checklist repeats the same fact next to the fixed-supply proof.
 	const fixedSupplyItem = page
 		.locator('li')
-		.filter({ hasText: '1B Fixed Supply Per Chain & Zero Mint Path' });
+		.filter({ hasText: 'Fixed 1B Supply (No Minting)' });
 	await expect(fixedSupplyItem).toContainText(phrase);
 });
 
@@ -301,5 +301,5 @@ test('bundling warning flags three near-cap wallets but never blocks trading', a
 	// The warning is informational only: buying stays open.
 	await connectWallet(page);
 	await prepareBuy(page);
-	await expect(page.getByRole('button', { name: /Buy PHSE on Curve/i })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /Buy PHSE Now/i })).toBeEnabled();
 });

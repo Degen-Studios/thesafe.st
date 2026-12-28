@@ -196,9 +196,9 @@
 <section class="rounded-xl border border-base-300 bg-base-200 p-5" data-testid="curve-price-chart">
 	<div class="flex flex-wrap items-start justify-between gap-3">
 		<div>
-			<h2 class="text-base font-semibold text-base-content">Bonding Curve & Trade Price</h2>
+			<h2 class="text-base font-semibold text-base-content">Price &amp; Progress Chart</h2>
 			<p class="mt-0.5 text-xs text-base-content/65">
-				Constant-product curve ({v0Eth} ETH virtual / {targetEth.toFixed(0)} ETH target, 25x full ramp).
+				Price rises automatically as ETH is raised until {targetEth.toFixed(0)} ETH locks permanent liquidity.
 			</p>
 		</div>
 
@@ -210,7 +210,7 @@
 					: 'btn-ghost border border-base-300'}"
 				onclick={() => (viewMode = 'curve')}
 			>
-				Curve Path
+				Price Curve
 			</button>
 			<button
 				type="button"
@@ -226,21 +226,21 @@
 
 	<div class="mt-3 grid grid-cols-3 gap-2 font-mono text-xs">
 		<div class="rounded-lg border border-base-300 bg-base-100 px-3 py-2">
-			<div class="text-[10px] uppercase text-base-content/55">Spot / 1M {symbol}</div>
+			<div class="text-[10px] uppercase text-base-content/55">Price / 1M {symbol}</div>
 			<div class="mt-0.5 font-semibold text-primary">{formatChartPrice(liveSpotPricePerM)} ETH</div>
 		</div>
 		<div class="rounded-lg border border-base-300 bg-base-100 px-3 py-2">
-			<div class="text-[10px] uppercase text-base-content/55">Vs. Launch Price</div>
+			<div class="text-[10px] uppercase text-base-content/55">Since Launch</div>
 			<div class="mt-0.5 font-semibold text-base-content">
 				{graduated ? 'GRADUATED' : `${priceMultiple.toFixed(2)}x`}
 			</div>
 		</div>
 		<div class="rounded-lg border border-base-300 bg-base-100 px-3 py-2">
-			<div class="text-[10px] uppercase text-base-content/55">Indexed Flow</div>
+			<div class="text-[10px] uppercase text-base-content/55">Buys / Sells</div>
 			<div class="mt-0.5 font-semibold">
-				<span class="text-primary">{tradeStats.buys}B</span>
+				<span class="text-primary">{tradeStats.buys} Buy{tradeStats.buys === 1 ? '' : 's'}</span>
 				<span class="text-base-content/40"> / </span>
-				<span class="text-error">{tradeStats.sells}S</span>
+				<span class="text-error">{tradeStats.sells} Sell{tradeStats.sells === 1 ? '' : 's'}</span>
 			</div>
 		</div>
 	</div>
@@ -317,7 +317,7 @@
 					font-size="9"
 					font-family="JetBrains Mono, monospace"
 				>
-					DEX SEAL ({targetEth.toFixed(0)} ETH)
+					LIQUIDITY LOCKS ({targetEth.toFixed(0)} ETH)
 				</text>
 
 				<!-- Current progress marker -->
@@ -367,11 +367,10 @@
 		{:else if tradeStats.points.length === 0}
 			<div class="flex h-52 flex-col items-center justify-center px-4 text-center">
 				<div class="font-mono text-xs font-semibold text-base-content/75">
-					No Indexed Trades Yet
+					No Trades Yet
 				</div>
 				<p class="mt-1 max-w-sm text-xs text-base-content/55">
-					Spot execution prices appear here automatically once bonding curve buys or sells are
-					indexed.
+					Trade prices will appear here once the first buys or sells are confirmed.
 				</p>
 			</div>
 		{:else}

@@ -170,7 +170,7 @@ async function installMocks(page: Page, cohorts: Record<string, unknown>[] = [])
 }
 
 function panelLocator(page: Page) {
-	return page.locator('section').filter({ hasText: 'Holder Vault & Birthday Boost' });
+	return page.getByTestId('holder-vault-panel');
 }
 
 async function connectWallet(page: Page) {
