@@ -821,7 +821,7 @@ test('standalone /whitepaper renders themed markdown spec, TOC navigation, table
 	await expect(
 		page.getByRole('heading', { name: 'TheSafe.st: SafeSuperToken Whitepaper', level: 1 })
 	).toBeVisible();
-	await expect(page.getByTestId('whitepaper-hero')).toContainText('REVISED 2026-12-25');
+	await expect(page.getByTestId('whitepaper-hero')).toContainText('REVISED 2026-12-28 (V1.1)');
 	await expect(page.getByTestId('whitepaper-article')).toContainText('function addLiquidity');
 	await expect(page.getByTestId('whitepaper-article')).toContainText('Document Control');
 

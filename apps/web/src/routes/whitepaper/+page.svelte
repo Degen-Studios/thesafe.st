@@ -158,7 +158,7 @@
 			</span>
 			<span class="badge badge-secondary badge-outline">BASE · ROBINHOOD CHAIN · SOLANA</span>
 			<span class="badge border border-base-300 bg-base-100/50 text-base-content/75">
-				REVISED 2026-12-25
+				REVISED 2026-12-28 (V1.1)
 			</span>
 		</div>
 

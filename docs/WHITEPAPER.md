@@ -1,7 +1,7 @@
 # TheSafe.st: SafeSuperToken Whitepaper
 
 **TheSafest Product Whitepaper**
-**Status:** Early-stage consolidated design. Brainstorm and early-draft material folded into one implementable outline for architects. Reviewed and revised 2026-11-20; revised 2026-12-03 (multi-chain targets, lock default, sealed-liquidity add path, separate per-chain supply, sibling registry, EVM V4-plus-V2 with no V3, Solana LP plan); revised 2026-12-25 (genesis platform community token for growth and governance; see §7.6, §11); revised 2026-12-27 (v1.1 curve share, curve-sold opening phase, velocity lockup, single-chain launch scope, and W4 Sybil update; see §2.2, §2.3, §2.5, §2.6, §8.4, §11).
+**Status:** Consolidated v1 / v1.1 protocol specification and architecture reference. Reviewed and revised 2026-11-20; revised 2026-12-03 (multi-chain targets, lock default, sealed-liquidity add path, separate per-chain supply, sibling registry, EVM V4-plus-V2 with no V3, Solana LP plan); revised 2026-12-25 (genesis platform community token for growth and governance; see §7.6, §11); revised 2026-12-27 (v1.1 curve share, curve-sold opening phase, velocity lockup, single-chain launch scope, and W4 Sybil update; see §2.2, §2.3, §2.5, §2.6, §8.4, §11); revised 2026-12-28 (live v1 `$SAFEST` record, v1.1 permissionless 1:1 `BurnToClaimMigration`, multi-version `SiblingRegistry` verification, unlock tracker, opt-in link-free XMTP unlock alerts, and admin-free logo/`tokenlist.json` pipeline; see §7.6, §8.6, §8.7, §10, §11).
 **Sources merged:** product-spec.md · lp-adapter-spec.md · treasury-disbursement-spec.md (plus brief §5 multi-DEX / dashboard context). The 2026-11-20 revision applies the 18 approved review recommendations plus the approved audit fixes (see §11). The 2026-12-03 revision is listed in the change log.
 **Audience:** Contract architects, auditors, and product reviewers implementing the SafeSuperToken / factory design
 **Authority:** This whitepaper is the authority. brief.md is a historical brief.
@@ -507,7 +507,7 @@ Outside the 48h windows, the full 0.20% Platform fee stays with the platform and
 
 **Compliance and risk:** The Genesis token is **not** risk-free and carries full market, liquidity, and smart-contract risk (§9.2). It is positioned for community governance, ecosystem growth, and platform utility, never as a risk-free asset or a passive profit-sharing or dividend instrument (§9.3).
 
-**OPEN (engineering):** Genesis token name, ticker, curve preset, exact creator fee rate within 0 to 2%, formal governance charter, and voting / quorum parameters for platform growth proposals.
+**Live v1 Genesis record & v1.1 permissionless migration (Revised 2026-12-28):** The Genesis platform token (`TheSafest` / `$SAFEST`) launched on 2026-12-26 as Token #1 on Base Mainnet (`8453`) and Robinhood Chain (`4663`) at identical CREATE2 address `0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` (0 ETH fair launch, Standard V4 curve, 7-day lockup, 1% / 1% ETH creator fees routed to the 2-of-3 `PLATFORM_TREASURY` Safe `0xB789835b1346554b9704BB82a1AeB013FA67AAE7`; see `docs/GENESIS_TOKEN_CHARTER.md`). For v1.1 on Base (`8453`), `TokenFactory.launchMigrationSuite` deploys an immutable, keyless `BurnToClaimMigration` vault alongside the v1.1 `$SAFEST` suite so Base v1 holders can burn v1 `$SAFEST` and claim v1.1 `$SAFEST` 1:1 on-chain with zero admin keys, zero off-chain snapshots, zero expiration deadline, immediate sellability on claim (no fresh lockup), and an on-chain pre-launch cutoff cap preventing post-launch arbitrage. Migration vault funding is strictly bounded to the 25% graduation burn reserve (`250,000,000` tokens max), leaving the 50% bonding curve (`500M`) and 25% sealed LP (`250M`) untouched. Existing v1 `$SAFEST` markets on Base and Robinhood Chain remain immutable and keep trading normally.
 
 ## 8. Multi-DEX Factory
 
@@ -611,7 +611,9 @@ Standard wallets cannot visualize SafeSuperToken time-locks. The dashboard (a se
 * **Verified sibling badge (Revised 2026-12-03):** official deployments recorded in the SiblingRegistry show a **verified sibling** badge. Anything else using the same name or ticker is labeled **unofficial** (§8.7).
 * **Per-chain stats (Revised 2026-12-03):** each chain shows its own liquidity, holders, whale-wall status, and lock data. The dashboard must not present aggregated metrics that would let a thin chain borrow credibility from a strong one.
 * **Creator Earnings:** ETH earned; claim with a slippage limit
-* **Warnings:** price impact before each buy; before any sell that would forfeit Boost
+* **Warnings:** price impact before each buy; before any sell that would forfeit Boost; and **on-chain bundling warnings (added 2026-12-27)** flagging token pages when multiple wallets buy near the per-tx cap within minutes (informational only; buys and sells remain open).
+* **Unlock tracker & opt-in XMTP alerts (added 2026-12-28):** the sell panel reads on-chain lock buckets directly (with API fallback) to show unlocked vs. locked amounts with local-time countdowns and blocks accidental sells past unlocked balances. Holders may optionally sign an EIP-191 opt-in to receive plain, link-free XMTP DMs from the verified TheSafe.st sender when tokens unlock (opt out anytime; wallets that do not opt in are never messaged).
+* **One-screen instant launch & admin-free listing kit (added 2026-12-28):** `/launch` defaults to safe v1.1 parameters in a single screen with zero curve-skipping and an optional customize drawer; the API indexes `TokenCreated`, validates and strips creator-signed logos into 256x256 PNGs, publishes a monotonically versioned Uniswap-format `tokenlist.json`, and every token page exposes a copyable Submission Kit for GeckoTerminal, BaseScan, and Blockscout (zero auto-submitting).
 * **Revised 2026-12-03: optional Relay on-ramp (later).** After the dashboard exists, it may offer a **Relay** (https://relay.link/) cross-chain funding and buy on-ramp. The user deposits a supported asset (for example ETH, USDC, or SOL) on another Relay-supported chain; a solver funds a **normal home-chain buy**. The user receives a **fresh lot** with a **new timestamp**. This is not a token bridge and does not move origin lots.
 
 Rules for that on-ramp:
@@ -633,7 +635,7 @@ Rules for that on-ramp:
     * **Preferred (B):** the original EVM deployer signs an EIP-712-style typed message (domain, chain IDs, launch ID, Solana mint, nonce, expiry). The Solana-side factory verifies it using the secp256k1 recover syscall. **Anyone may submit the message and pay the fee**, so the launcher only needs the original EVM wallet. The reverse link (Solana mint back to the EVM launch) is recorded too.
     * **Fallback (A):** the launcher connects a Solana wallet once, and that wallet signs a reverse link that the factories record.
 * **Dashboard:** official siblings show a **"verified sibling"** badge. Anything else using the same name or ticker is labeled **unofficial** (§8.6).
-* **Public verification page and API.** A public, read-only page and API should let scanners and wallets (for example DexScreener, GoPlus, and wallets) check whether an address is an official sibling, to reduce false scam flags. This is an **integration goal**, not a promise that those parties will consume it. The API **must read only from on-chain state** (§10).
+* **Public verification page and API (Revised 2026-12-28, live on EVM):** Live at `https://thesafe.st/verify` and `GET https://api.thesafe.st/api/v1/verify/{chain_id}/{address}` (plus cross-chain `GET /api/v1/verify/{address}` and OpenAPI 3.1.0 at `/api/v1/verify/openapi.json`). Reads strictly from live EVM RPC state via `Multicall3` with zero database reads, querying every deployed protocol version's `SiblingRegistry` newest-first so both v1 and v1.1 tokens verify seamlessly side by side. Consumption by third-party scanners and wallets remains an integration goal, not a guarantee.
 * **Honest per-chain stats.** Each chain shows its own liquidity, holders, whale-wall status, and lock data. The dashboard must not present aggregated metrics that would let a thin chain borrow credibility from a strong one.
 
 ## 9. Plain-Language Guarantees + Residual Risks
@@ -706,7 +708,7 @@ All user-facing docs, dashboards, and marketing **must** use §9.1 / §9.2 langu
 | Birthday Boost | **Holder Boost fee slice** and payout asset; commit-reveal timing; engagement metrics; vesting durations; attestation architecture / anti-gaming / privacy |
 | Governance | Quadratic vs snapshot; quorum; vote duration; supermajority level; timelock durations |
 | SaaS marketing | Exploratory only: architecture, gaming, pricing, privacy |
-| Genesis platform token | **Added 2026-12-25 (§7.6):** launched as the canonical Genesis SafeSuperToken on Base under identical safety invariants (no separate looser-rule financing token). Open: name, ticker, curve preset, creator fee rate (0 to 2%), platform governance charter, and growth-proposal voting / quorum rules |
+| Genesis platform token | **Live in v1; v1.1 migration ready (2026-12-28, §7.6):** `$SAFEST` (`TheSafest`) launched on Base (`8453`) & Robinhood Chain (`4663`) at `0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` (Standard V4 curve, 7d lockup, 1%/1% ETH creator fees to 2-of-3 Safe, ratified in `docs/GENESIS_TOKEN_CHARTER.md`). v1.1 adds permissionless 1:1 `BurnToClaimMigration` on Base backed by the 25% graduation burn reserve (`250M` max), unlocked on claim, zero admin/snapshot/deadline |
 | Chain eligibility | Admission reviews for Base (block-time and ordering), Robinhood Chain (block-time and ordering to be completed around the facts already recorded in §2.5 and §8.0), and Solana (full SVM profile in §8.0). **Revised 2026-12-03:** v1 has no bridging, so a timestamp-carrying Base-Robinhood path is not required for admission. |
 | Solana supply | **Revised 2026-12-03: resolved for the first architecture pass:** the Solana mint is an **independent supply with no bridging**. Each chain has its own mint, liquidity, treasury, and fee program. |
 | Solana bonding curve | **Revised 2026-12-03: resolved as a first-party curve:** Solana uses our own immutable bonding curve with virtual reserves and atomic graduation, at parity with §2.6. Not Meteora DBC and not Raydium LaunchLab. Still open, as on EVM: curve shape, virtual reserve size, graduation threshold. |
@@ -716,7 +718,7 @@ All user-facing docs, dashboards, and marketing **must** use §9.1 / §9.2 langu
 | Unified supply | **Not in v1 (Revised 2026-12-03).** A later move to unified supply would **reopen** the per-chain whale wall decision. |
 | Dashboard on-ramp | Optional later Relay funding and buy on-ramp (§8.6): no mint rights, no allowlist, never the only buy path. Not a v1 architecture blocker. |
 | Sibling Solana link | **OPEN (Revised 2026-12-03):** exact verification mechanism for linking a Solana mint to an EVM launch (§8.7). Preferred option B is an EIP-712-style message from the original EVM deployer, verified on Solana with the secp256k1 recover syscall, submittable by anyone. Fallback option A is a one-time Solana wallet signature for the reverse link. Both require replay protection and cross-chain domain separation. One original EVM deployer wallet covers Base and Robinhood Chain. |
-| Verification API | **OPEN (Revised 2026-12-03):** hosting and trust model for the public verification page and API. It **must read only from on-chain state**. Consumption by scanners and wallets is an integration goal, not a promise (§8.7). |
+| Verification API | **Live on EVM (2026-12-28, §8.7):** zero-DB `Multicall3` verifier live at `https://thesafe.st/verify` and `https://api.thesafe.st/api/v1/verify/*` (OpenAPI 3.1.0) supporting multi-version v1 and v1.1 registries. Still open: Solana verifier parity and third-party scanner adoption |
 
 ## Next step
 
@@ -727,16 +729,17 @@ Docs reviewed and revised 2026-11-20 and 2026-12-03. **Next step is contract arc
 | Field | Value |
 | :---- | :---- |
 | Title | TheSafe.st: SafeSuperToken Whitepaper (safest-product) |
-| Path | /workspace/thesafe.st/safesupertoken-whitepaper.md |
+| Path | docs/WHITEPAPER.md |
 | Principle | Safest option always; never claim risk-free; buys never closed |
 | Merged from | product-spec.md, lp-adapter-spec.md, treasury-disbursement-spec.md (+ brief §5 context) |
 | Do not delete | brief.md (historical) |
-| Status | Early-stage consolidated whitepaper; not final protocol rules until promoted into locked design |
+| Status | Live EVM v1 Open Beta & v1.1 implementation specification (Solana SVM design remains pre-implementation) |
 
 ### Change log
 
 | Date | Change |
 | :---- | :---- |
+| 2026-12-28 | Recorded live v1 `$SAFEST` Genesis deployment (`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D` on Base `8453` and Robinhood Chain `4663`) and v1.1 permissionless 1:1 `BurnToClaimMigration` vault (`250M` max reserve from the graduation burn slice, unlocked on claim, zero admin/snapshot/deadline, pre-launch cutoff cap) in §7.6 and §10; documented shipped dashboard/API safety surfaces in §8.6 (bundling warnings, sell-panel unlock tracker, opt-in link-free XMTP unlock alerts, one-screen instant launch, automated 256x256 PNG logo pipeline, `tokenlist.json`, and copyable Submission Kit); updated §8.7 and §10 with the live zero-DB multi-version v1/v1.1 `Multicall3` verification API and `/verify` portal. |
 | 2026-12-27 | v1.1 protocol upgrade specification and W4 Sybil update: reduced bonding-curve sale share from 5/6 to 1/2 (500M curve sale, 250M sealed LP, 250M atomic graduation burn) with exact zero-discontinuity `R = V` presets (Micro 6/6 ETH, Standard 12/12 ETH, Deep 24/24 ETH); replaced fixed 15-minute opening timer with a one-way 25% curve-sold threshold (125M tokens) keeping 0.5% wallet, 0.25% tx, one buy per wallet per block, and chain per-block caps; added velocity-scaled per-lot lockup within `[lockupPeriod, 14 days]` over a rolling 15-minute linearly decaying 25M-token buy volume window; scoped v1.1 launches to single-chain only (1B on one chain until an audited bridge exists; fallback 500M per chain); deployed on a new v1.1 factory leaving v1 tokens untouched; updated W4 Sybil risk in §2.2, §9.2, and §10 as an active residual risk mitigated but not eliminated. |
 | 2026-12-25 | Added §7.6 Genesis Platform Community Token: commits to launching any platform community and growth-governance token as the canonical Genesis SafeSuperToken on Base under identical safety invariants (no separate looser-rule financing token, zero team pre-mint, ETH-only creator fee inflows), defines the strict boundary keeping all deployed token contracts immutable and non-governable, adds §9.2 risk disclosure, and tracks remaining Genesis launch parameters in §10. |
 | 2026-11-14 | Merged three specs into this whitepaper. |

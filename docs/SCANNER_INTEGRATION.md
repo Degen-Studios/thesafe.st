@@ -2,7 +2,7 @@
 
 > **Compliance & Security Scope:** Tokens launched through TheSafe.st are **rug-resistant** by verifiable on-chain design, never risk-free. This verifier confirms deterministic factory deployment, registry inclusion, and live contract invariants directly from EVM RPC state; market volatility, liquidity depth, smart-contract risk, and L2 infrastructure risks remain.
 
-This guide is for token scanners, security engines, wallets, block explorers, and DEX aggregators (such as DexScreener, GoPlus, TokenSniffer, BaseScan, Blockscout, and wallet transaction simulators) integrating TheSafe.st `SafeSuperToken v1` verification badges per [WHITEPAPER.md](WHITEPAPER.md) §8.7.
+This guide is for token scanners, security engines, wallets, block explorers, and DEX aggregators (such as DexScreener, GoPlus, TokenSniffer, BaseScan, Blockscout, and wallet transaction simulators) integrating TheSafe.st `SafeSuperToken` (v1 and v1.1) verification badges and token list assets per [WHITEPAPER.md](WHITEPAPER.md) §8.7.
 
 ---
 
@@ -26,8 +26,10 @@ All verifier routes under `/api/v1/verify/*` are:
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/v1/verify/openapi.json` | OpenAPI 3.1.0 schema for automated client generation |
-| `GET` | `/api/v1/verify/{chain_id}/{address}` | Verify an address against the canonical `SiblingRegistry` on a single EVM chain |
-| `GET` | `/api/v1/verify/{address}` | Cross-chain scan across all configured chains (Base Sepolia `84532`, Base `8453`, Robinhood Chain `4663`) |
+| `GET` | `/api/v1/verify/{chain_id}/{address}` | Verify an address against every deployed canonical `SiblingRegistry` (v1.1 and v1, newest-first) on a single EVM chain |
+| `GET` | `/api/v1/verify/{address}` | Cross-chain scan across all configured chains and protocol versions (Base `8453`, Robinhood Chain `4663`, Base Sepolia `84532`) |
+| `GET` | `/api/v1/tokenlist.json` | Public Uniswap Token Lists JSON (alias `/tokenlist.json`) with monotonic version bumps, CORS, ETag/304, and cache headers |
+| `GET` | `/api/v1/logos/{chain_id}/{token}.png` | Sanitized, metadata-stripped `256x256` PNG logo (alias `/logos/{chain_id}/{token}.png`) published by the token's creator or CTO owner |
 
 ### Classification Taxonomy
 
@@ -42,11 +44,14 @@ All verifier routes under `/api/v1/verify/*` are:
 
 ## 2. Canonical Registry & Contract Addresses
 
-| Network | Chain ID | Status | `TokenFactory` | `SiblingRegistry` | `SafeSuperHook` |
+Multi-version coexistence: the verifier loads every protocol manifest on a chain newest-first (for example `v1.1-8453.json` alongside legacy `8453.json`) in a single `Multicall3` pass, so both v1 and v1.1 tokens return `verified: true` with their matching `registry.siblingRegistry` and `registry.tokenFactory` proof.
+
+| Network | Chain ID | Version & Status | `TokenFactory` | `SiblingRegistry` | `SafeSuperHook` |
 | --- | ---: | --- | --- | --- | --- |
-| **Base Mainnet** | `8453` | Live Open Beta (`v1.0.0-rc1`, Self-Audited / External Audit Pending) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` |
-| **Robinhood Chain** | `4663` | Live Open Beta (`v1.0.0-rc1`, Self-Audited / External Audit Pending) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` |
-| **Base Sepolia** | `84532` | Live Staging (`v1.0.0-rc1`, Self-Audited) | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` |
+| **Base Mainnet** | `8453` | **v1** Live Open Beta (`v1.0.0-rc1`, Self-Audited / External Audit Pending) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` |
+| **Base Mainnet** | `8453` | **v1.1** Single-Chain Factory (Pending Stage B Deploy; manifest `v1.1-8453.json`) | Published on deploy | Published on deploy | Published on deploy |
+| **Robinhood Chain** | `4663` | **v1** Live Open Beta (`v1.0.0-rc1`, Self-Audited / External Audit Pending) | `0x26bcc26C65E62Abade2b582d6DC03DF43e096Ea1` | `0x936EF18c1B983689503d39d009CBD50F2b040c8a` | `0x1c4eCED9f651b6EDe96553FdD08685e71d6E30CC` |
+| **Base Sepolia** | `84532` | **v1** Live Staging (`v1.0.0-rc1`, Self-Audited) | `0x5a01D9602F6387f870D19af430e1CB9faA013048` | `0xcDf4EA2c5e1dE034c07c2A0af60c7411F4c79151` | `0x87Aa018D5D7abABcA7A98334E58A72c7c54b70cC` |
 
 ---
 
@@ -185,3 +190,4 @@ Immediately after `packages/contracts/deployments/8453.json` and `packages/contr
 - [ ] **DexScreener:** Submit `TokenFactory` / `SiblingRegistry` protocol metadata, `https://thesafe.st/verify` deep-link pattern, and Genesis `$SAFEST` (`0xa31080524c3E4aC4B8B063cDb7fE2aCe60EfAd4D`, identical address on Base `8453` and Robinhood Chain `4663`) token profiles.
 - [ ] **GoPlus Security & TokenSniffer:** Share `https://api.thesafe.st/api/v1/verify/openapi.json`, direct `SiblingRegistry.getLaunchByToken(address)` ABI snippet (Section 4.3), and the `v1.0.0-rc1` public review package (`https://thesafe.st/audit`) so automated scanners recognize immutable `SafeSuperToken` suites and zero-withdrawal V4 LP NFT custody.
 - [ ] **Wallet Simulators (MetaMask / Blockaid / Blowfish / Rabby):** Register `thesafe.st` domain, `TokenFactory` address, and `SafeSuperHook` (`0x30CC`) address along with `https://thesafe.st/.well-known/security.txt`.
+- [ ] **Token Lists & Logo Aggregators (Uniswap / GeckoTerminal / DeFiLlama):** Subscribe to `https://api.thesafe.st/api/v1/tokenlist.json` (ETag + `Cache-Control` enabled; every `logoURI` points to a metadata-stripped `256x256` PNG verified on-chain to the token's creator or `CTOGovernor.currentOwner`). Every token page also provides a copyable Listing & Logo Submission Kit at `https://thesafe.st/token/<chain_id>/<address>/submit` with zero form auto-submitting.

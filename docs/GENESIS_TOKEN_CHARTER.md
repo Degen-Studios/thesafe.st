@@ -93,6 +93,14 @@ All launch parameters below are ratified and deployed live on **Base Mainnet (`8
 - `BoostVault`: `0xe37d422f2047f510B8BeDaC45F9133026F4AC462` ([BaseScan](https://basescan.org/address/0xe37d422f2047f510B8BeDaC45F9133026F4AC462#code) / [Blockscout](https://robinhoodchain.blockscout.com/address/0xe37d422f2047f510B8BeDaC45F9133026F4AC462#code))
 - `CTOGovernor`: `0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8` ([BaseScan](https://basescan.org/address/0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8#code) / [Blockscout](https://robinhoodchain.blockscout.com/address/0x7670Eb994AF7D797B09dC5E0B4cC8CbbE54f0cf8#code))
 
+### v1.1 Base Upgrade & Permissionless 1:1 Burn-to-Claim Migration Addendum (2026-12-28)
+
+To bring `$SAFEST` onto the upgraded v1.1 curve economics (50% curve sale / 25% sealed Uniswap V4 LP / 25% graduation burn reserve, 25% curve-sold opening-cap latch, velocity-scaled 3 to 14 day lockups, and single-chain focus on Base `8453`) without touching the immutable v1 contracts, the v1.1 `$SAFEST` relaunch pairs with an immutable, zero-admin `BurnToClaimMigration` vault on Base (`8453`):
+
+- **Permissionless 1:1 exchange:** Any Base v1 `$SAFEST` holder can burn v1 `$SAFEST` and receive v1.1 `$SAFEST` 1:1 on-chain via `/migrate` (or direct contract calls), with zero admin keys, zero off-chain snapshots, and zero expiration deadline.
+- **Unlocked on claim & bounded reserve:** Claimed v1.1 tokens are immediately sellable with no fresh lockup attached. The migration vault is funded strictly from the 25% graduation burn reserve (`250,000,000` tokens max), leaving the 50% bonding curve (`500M`) and 25% permanently sealed LP (`250M`) untouched, and enforces an on-chain pre-launch cutoff cap to block post-launch arbitrage.
+- **Existing v1 markets untouched:** v1 `$SAFEST` on Base (`8453`) and its sibling on Robinhood Chain (`4663`) are immutable and keep trading normally. See [SAFEST_V1_1_MIGRATION_ANNOUNCEMENT.md](SAFEST_V1_1_MIGRATION_ANNOUNCEMENT.md) and Section 8 of [MAINNET_RUNBOOK.md](MAINNET_RUNBOOK.md).
+
 ---
 
 ## Article VII: Compliance & Risk Disclosure

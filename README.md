@@ -1,6 +1,6 @@
-# TheSafe.st (SafeSuperToken v1 Monorepo)
+# TheSafe.st (SafeSuperToken v1 & v1.1 Monorepo)
 
-TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verification platform built around the **SafeSuperToken v1** smart contract architecture.
+TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verification platform built around the **SafeSuperToken v1 and v1.1** smart contract architecture (v1 live in Open Beta on Base `8453` and Robinhood Chain `4663`; v1.1 contract suite and burn-to-claim migration ready for Base `8453` cutover).
 
 > **Compliance & Security Scope:** Launches created through TheSafe.st are **rug-resistant** by verifiable on-chain design, never risk-free. On-chain invariants eliminate admin minting, upgrade rug paths, and LP drainage, while market volatility, liquidity depth, smart contract risk, and infrastructure risk remain.
 
@@ -25,7 +25,8 @@ TheSafe.st is an immutable, zero-admin EVM token launchpad and safety verificati
 ## Live Production Open Beta & Staging Environments
 
 - **Frontend (Cloudflare Workers Custom Domains):** [https://thesafe.st](https://thesafe.st) (and [https://www.thesafe.st](https://www.thesafe.st), mainnet-only network selectors for Base Mainnet `8453` and Robinhood Chain `4663`)
-- **Launch Wizard (`v1.0.0-rc1` Open Beta, External Audit Pending):** [https://thesafe.st/launch](https://thesafe.st/launch)
+- **Launch Wizard & v1.1 Migration Portal:** [https://thesafe.st/launch](https://thesafe.st/launch) (one-screen instant launch with safe v1.1 defaults; new launches temporarily paused until v1.1 Base deploy goes live while existing v1 tokens trade normally) and [https://thesafe.st/migrate](https://thesafe.st/migrate) (permissionless 1:1 `$SAFEST` burn-to-claim portal)
+- **Public Token List & Submission Kits:** [https://api.thesafe.st/api/v1/tokenlist.json](https://api.thesafe.st/api/v1/tokenlist.json) (Uniswap Token Lists JSON with metadata-stripped 256x256 PNGs) and per-token copyable listing kits at `/token/<chainId>/<address>/submit`
 - **Public On-Chain Verifier Portal:** [https://thesafe.st/verify](https://thesafe.st/verify) (zero-DB Multicall3 sibling and invariant checker backed by open-CORS `GET /api/v1/verify/...` and OpenAPI 3.1 spec at `https://api.thesafe.st/api/v1/verify/openapi.json`)
 - **Standalone Protocol Whitepaper, Genesis Charter & Open Security Review:** [https://thesafe.st/whitepaper](https://thesafe.st/whitepaper) (rendered from [docs/WHITEPAPER.md](docs/WHITEPAPER.md)), [https://thesafe.st/genesis](https://thesafe.st/genesis) (rendered from [docs/GENESIS_TOKEN_CHARTER.md](docs/GENESIS_TOKEN_CHARTER.md)), and [https://thesafe.st/audit](https://thesafe.st/audit) (rendered from [docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md) with a privacy-scrubbed public `v1.0.0-rc1` review bundle download and SHA-256 checksum)
 - **Indexer & HTTP/SSE API (Fly.io `iad`, free Let's Encrypt TLS):** [https://api.thesafe.st/health](https://api.thesafe.st/health) (origin `thesafest-api.fly.dev`, strict CORS allowlist for `thesafe.st` and `www.thesafe.st`)
@@ -80,12 +81,13 @@ All 8 frozen `v1.0.0-rc1` protocol singleton contracts are deployed at block `76
 
 Staging Neon PostgreSQL and the `thesafest-api` indexer have been cleanly reset to block `76494946` so pre-mainnet testing exercises only the frozen `v1.0.0-rc1` bytecode (superseding the earlier pre-freeze Base Sepolia deployment at block `76276149`).
 
-## Core Protocol Invariants
+## Core Protocol Invariants (v1 Live & v1.1 Upgrade)
 
 - **Fixed 1B Supply, Zero Mint:** Every `SafeSuperToken` mints `1,000,000,000` tokens once at construction with a direct `0.30%` burn on trades and zero mint authority.
-- **Sealed Liquidity:** Bonding curves graduate atomically to a permanently sealed Uniswap V4 full-range NFT position (via `SafeSuperHook`) or burned Uniswap V2 LP (`0x...dEaD` on chains where V2 is configured).
-- **W1 Whale Wall & 3% Spot Impact Cap:** Permanent `1.00%` max wallet cap (with `0.50%` wallet / `0.25%` tx caps during the opening 15 minutes) and `3.00%` max single-trade spot price impact.
-- **Bounded Linear Unlock Ramp & TWAB Tenure:** Launcher-chosen 3 to 14 day hard lockup across at most 32 daily lot buckets with linear unlock and continuous TWAB tenure discount.
+- **Bonding Curve & Sealed Liquidity:** Curves graduate atomically into permanently sealed Uniswap V4 full-range NFT custody (via `SafeSuperHook`) or burned Uniswap V2 LP (`0x...dEaD` on Base). **v1 (live):** `5/6` (~83.3%) curve sale and `1/6` (~16.7%) LP (`1.5/6`, `3/12`, `6/24` ETH presets). **v1.1:** `50%` (`500M`) curve sale, `25%` (`250M`) permanently sealed LP, and `25%` (`250M`) atomic graduation burn (or permissionless `BurnToClaimMigration` vault reserve) with zero-discontinuity `R = V` presets (`6/6`, `12/12`, `24/24` ETH).
+- **W1 Whale Wall, Opening Caps & 3% Spot Impact Cap:** Permanent `1.00%` max wallet cap, `0.50%` opening wallet cap, `0.25%` opening tx cap, one buy per wallet per block, and `3.00%` max single-trade spot price impact. Opening caps expire after 15 minutes in **v1** and persist via a one-way latch until **25% of the curve (`125M` tokens)** is sold in **v1.1**.
+- **Bounded Linear Unlock Ramp, Velocity Lockup & TWAB Tenure:** Launcher-chosen 3 to 14 day hard lockup across at most 32 daily lot buckets with linear unlock and continuous TWAB tenure discount. **v1.1** adds velocity-scaled lockup extending rapid buy bursts linearly toward 14 days over a rolling 15-minute, 25M-token (2.5% supply) window without ever blocking buys or relocking matured lots.
+- **Single-Chain v1.1 Launches & Permissionless Migration:** **v1.1** launches are single-chain only (Base `8453`) until an audited bridge exists, leaving v1 tokens on Base and Robinhood Chain untouched. `BurnToClaimMigration` enables 1:1 permissionless v1-to-v1.1 `$SAFEST` exchange unlocked immediately on claim with zero admin keys, zero off-chain snapshot, and zero deadline.
 - **Autonomous Treasury (T1/T2/T3) & Keyless FDC:** Zero admin withdrawals. T2 pauses T1 treasury outflows for 1 hour on anomalous sell-volume spikes while spot trading is never paused.
 - **Birthday Boost & CTO Governance:** 48-hour commit-reveal Holder Boost epochs (`keccak256(abi.encode(holder, epochId, salt))`), creator quarterly update qualifiers, 48-hour payout address timelocks, and 14-day TWAB community takeover governance.
 
